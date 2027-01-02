@@ -373,6 +373,7 @@ describe("digest scheduler", () => {
     setEmailSender(capture);
     delete process.env.DIGEST_HOUR_UTC;
     claims = new Map();
+    prismaMock.digestSend.findMany.mockResolvedValue([]);
     prismaMock.digestSend.create.mockImplementation(async ({ data }: { data: { familyId: string; kind: string; period: string } }) => {
       if (claims.has(ck(data))) throw Object.assign(new Error("Unique constraint failed"), { code: "P2002" });
       claims.set(ck(data), {});
@@ -406,6 +407,49 @@ describe("digest scheduler", () => {
       { familyId: "fam-1", email: "a@x", confirmedAt: new Date("2026-10-01T00:00:00Z") },
     ]);
   }
+
+  // Mutant: a create per existing claim logs one uniqueness error per family every 15 minutes.
+  it("skips previously claimed daily digests in bounded batches without trying to insert any again", async () => {
+    const ids = Array.from({ length: 1101 }, (_, i) => `family-${i}`);
+    prismaMock.digestPrefs.findMany.mockResolvedValue(ids.map((familyId) => ({ familyId, dailyEmail: true, weeklyEmail: false })));
+    prismaMock.family.findMany.mockResolvedValue(ids.map((id) => ({ id, timezone: "UTC" })));
+    for (const id of ids) claims.set(ck({ familyId: id, kind: "daily", period: "2026-10-14" }), {});
+    prismaMock.digestSend.findMany.mockImplementation(async ({ where }: { where: { familyId: { in: string[] } } }) =>
+      where.familyId.in.map((familyId) => ({ familyId, kind: "daily", period: "2026-10-14" })),
+    );
+    expect(await runDigestsDue(new Date("2026-10-14T18:15:00Z"))).toEqual({ attempted: 0, sent: 0 });
+    expect(prismaMock.digestSend.create.mock.calls.length).toBe(0);
+    expect(prismaMock.digestSend.findMany).toHaveBeenCalledTimes(3);
+    for (const [args] of prismaMock.digestSend.findMany.mock.calls) {
+      expect(args.where.familyId.in.length).toBeLessThanOrEqual(500);
+      expect(args.where.OR).toEqual([{ kind: "daily", period: "2026-10-14" }]);
+    }
+    expect(capture.sent).toHaveLength(0);
+  });
+
+  // Mutants: ignoring kind, period or family skips a legitimate digest. Omitting the unique insert sends twice.
+  it("keeps families and periods separate and still requires a successful claim after a stale read", async () => {
+    dueFamily();
+    const tick = new Date("2026-10-14T18:15:00Z");
+    prismaMock.digestSend.findMany.mockResolvedValue([
+      { familyId: "fam-1", kind: "daily", period: "2026-10-13" },
+      { familyId: "fam-1", kind: "weekly", period: "2026-10-14" },
+      { familyId: "fam-2", kind: "daily", period: "2026-10-14" },
+    ]);
+    expect(await runDigestsDue(tick)).toEqual({ attempted: 1, sent: 1 });
+    expect(await runDigestsDue(tick)).toEqual({ attempted: 0, sent: 0 });
+    expect(prismaMock.digestSend.create).toHaveBeenCalledTimes(2);
+    expect(capture.sent).toHaveLength(1);
+  });
+
+  // A read outage must leave the original per-family claim and its retry rules in charge.
+  it("falls back to the unique insert if the batch lookup fails", async () => {
+    dueFamily();
+    prismaMock.digestSend.findMany.mockRejectedValueOnce(new Error("read failed"));
+    expect(await runDigestsDue(new Date("2026-10-14T18:15:00Z"))).toEqual({ attempted: 1, sent: 1 });
+    expect(prismaMock.digestSend.findMany).toHaveBeenCalledOnce();
+    expect(capture.sent).toHaveLength(1);
+  });
 
   it("is due from the configured local hour; weekly only on the local Sunday (ADR-0017)", () => {
     expect(digestsDueAt(new Date("2026-10-14T17:30:00Z"), "UTC", 18)).toEqual([]);

@@ -200,6 +200,68 @@ void main() {
     });
   });
 
+  // Mutants: leave `form` out of `inside`; leave the icons of the other fields out.
+  for (final (name, icons, above) in [('Password', 1, false), ('Mot de passe OSRA', 0, false), ('Mot de passe OSRA', 1, true)]) {
+    testWidgets('a form with "$name", $icons icon(s): every name ${above ? 'above' : 'inside'}', (tester) async {
+      final form = [('Email', 0), (name, icons)];
+      await show(
+        tester,
+        (c) => Scaffold(
+          body: Column(children: [
+            for (final (label, icons) in form)
+              FittingLabel(
+                label: label,
+                iconsInField: icons,
+                form: form,
+                builder: (_, inField) => TextField(decoration: InputDecoration(labelText: inField)),
+              ),
+          ]),
+        ),
+        width: 320,
+        scale: 2,
+      );
+      final inField = [for (final f in tester.widgetList<TextField>(find.byType(TextField))) f.decoration!.labelText];
+      expect(inField, above ? [null, null] : ['Email', name]);
+    });
+  }
+
+  // Mutant: take `selectedItemBuilder` out, and the field stays as tall as its longest choice.
+  testWidgets('a FittingDropdown is as tall as the chosen value, not as the longest choice', (tester) async {
+    var value = 'short';
+    late StateSetter set;
+    await show(
+      tester,
+      (c) => Scaffold(
+        body: StatefulBuilder(builder: (_, setState) {
+          set = setState;
+          return Column(children: [
+            const SizedBox(height: 24),
+            FittingDropdown<String>(
+              label: 'Region',
+              value: value,
+              items: const [
+                DropdownMenuItem(value: 'short', child: Text('Other')),
+                DropdownMenuItem(value: 'long', child: Text('United States of America')),
+              ],
+              onChanged: (v) => set(() => value = v!),
+            ),
+          ]);
+        }),
+      ),
+      width: 320,
+      scale: 2,
+    );
+    final field = find.byType(FittingDropdown<String>);
+    final low = tester.getSize(field).height;
+    await tester.tap(field);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('United States of America').last);
+    await tester.pumpAndSettle();
+    expect(value, 'long');
+    expect(tester.getSize(field).height, greaterThan(low + 40));
+    expect(cut(tester), isEmpty);
+  });
+
   group('FittingDropdown', () {
     Widget page(String value, {bool flutter = false}) => Scaffold(
           body: Padding(

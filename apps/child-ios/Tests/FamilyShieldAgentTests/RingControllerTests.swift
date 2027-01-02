@@ -612,6 +612,28 @@ extension RingControllerTests {
                        ["app:old": 100.0])
     }
 
+    /// Mutant: mark an event delivered before a signed request has been accepted.
+    func testRingKeepsAPendingEventUntilTheKeyReturns() async {
+        XCTAssertTrue(AgentIdentityStore.save(AgentIdentity(
+            apiBaseURL: URL(string: "https://api.example.invalid")!, deviceToken: "device-jwt", deviceId: "dev-1",
+            childId: "child-1", familyId: "fam-1", hmacSecret: nil)))
+        var requests: [URLRequest] = []
+        let reporter = RingAlertReporter(sender: { request in
+            requests.append(request)
+            return (201, Data())
+        })
+        let first = await reporter.report(state: .childDismissed, ringId: id, dismissalCount: 2)
+        XCTAssertEqual(first, .pending)
+        XCTAssertTrue(requests.isEmpty)
+        XCTAssertEqual(reporter.pendingEvents().map(\.ringId), [id])
+        AgentIdentityStore.secrets.write("test-key", for: AgentIdentityStore.Keys.hmacSecret)
+        let retry = await reporter.report(state: .childDismissed, ringId: id, dismissalCount: 2)
+        XCTAssertEqual(retry, .delivered)
+        XCTAssertEqual(requests.count, 1)
+        XCTAssertNotNil(requests.first?.value(forHTTPHeaderField: InternalSigner.signatureHeader))
+        XCTAssertTrue(reporter.pendingEvents().isEmpty)
+    }
+
     func testReporterUsesDedupeAndNeverSendsBodyKeys() async throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: AgentIdentityStore.suiteName))
         XCTAssertTrue(AgentIdentityStore.save(AgentIdentity(
