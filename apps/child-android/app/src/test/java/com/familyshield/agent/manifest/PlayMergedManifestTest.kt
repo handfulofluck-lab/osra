@@ -85,6 +85,9 @@ class PlayMergedManifestTest {
             assertFalse(manifest.hasQuery("android.settings.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"))
             assertTrue(manifest.hasQuery("android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS"))
             assertTrue("com.miui.powerkeeper" in manifest.queriedPackages)
+            for (pkg in com.familyshield.agent.capabilities.DuplicateAgentPolicy.KNOWN_PACKAGES) {
+                assertTrue("missing sibling <queries><package> $pkg", pkg in manifest.queriedPackages)
+            }
         }
     }
 

@@ -34,8 +34,10 @@ object VisibleBlockStep {
         sosShowing: Boolean = false,
         elapsedMs: Long = nowMs,
         windowsReadAgain: Boolean = false,
+        isExempt: (String) -> Boolean = { false },
     ): VisibleBlock? {
         for (pkg in EssentialPackages.blockCandidates(active, snapshot.windows)) {
+            if (isExempt(pkg)) continue
             val verdict = evaluate(pkg)
             if (verdict.decision == Decision.ALLOW) continue
             if (sosShowing) {

@@ -208,6 +208,9 @@ class AccessibilityMonitorService : AccessibilityService() {
     private val siteVisits by lazy {
         SuggestiveSiteVisitReporter(api, settings, rules, consentState, serviceScope)
     }
+    private val duplicateAgentDetector by lazy {
+        com.familyshield.agent.capabilities.DuplicateAgentDetector(this)
+    }
 
     /**
      * Antigravity's R2 on #813: whether we held a location grant when the current PermissionController window was
@@ -449,11 +452,15 @@ class AccessibilityMonitorService : AccessibilityService() {
     private val packageChangeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: android.content.Context?, intent: Intent?) {
             packageFacts.refresh()
+            val action = intent?.action ?: return
+            val packageId = intent.data?.schemeSpecificPart ?: return
+            if (action == Intent.ACTION_PACKAGE_REMOVED || action == Intent.ACTION_PACKAGE_REPLACED) {
+                com.familyshield.agent.capabilities.DuplicateAgentRemovalGrace.onPackageRemovedOrReplaced(packageId)
+            }
             // #1066 A: since Android 8 a manifest receiver does not get PACKAGE_ADDED, so this runtime
             // registration is the path that makes the install alert actually fire. It goes through the
             // same delivery object as the catch-up, so one install cannot be checked two ways.
-            if (intent?.action != Intent.ACTION_PACKAGE_ADDED) return
-            val packageId = intent.data?.schemeSpecificPart ?: return
+            if (action != Intent.ACTION_PACKAGE_ADDED) return
             val replacing = intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)
             serviceScope.launch {
                 InstallAlertDelivery(applicationContext, api, settings).deliverFromBroadcast(packageId, replacing)
@@ -524,6 +531,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         override fun onReceive(context: android.content.Context?, intent: Intent?) {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
+                    com.familyshield.agent.capabilities.DuplicateAgentRemovalGrace.clear()
                     com.familyshield.agent.setup.BatteryWayOut.closePages()
                     main.removeCallbacks(foregroundHeartbeat)
                     serviceScope.launch { usage.onScreenOff(System.currentTimeMillis()) }
@@ -810,6 +818,7 @@ class AccessibilityMonitorService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        com.familyshield.agent.capabilities.DuplicateAgentRemovalGrace.clear()
         runCatching { application.unregisterActivityLifecycleCallbacks(lockFocus) }
         lockFocus.close()
         if (activeInstance === this) {
@@ -1487,6 +1496,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             return false
         }
         val sosShowing = SosActivity.isShowing
+        val lockActive = LockState.isActive(this) || isEffectiveLockActive()
         val found = VisibleBlockStep.decide(
             snapshot,
             active,
@@ -1497,6 +1507,17 @@ class AccessibilityMonitorService : AccessibilityService() {
             sosShowing = sosShowing,
             elapsedMs = SystemClock.elapsedRealtime(),
             windowsReadAgain = windowsReadAgain,
+            isExempt = { pkg ->
+                com.familyshield.agent.capabilities.DuplicateAgentRemovalGrace.shouldExemptBlockOverlay(
+                    packageId = pkg,
+                    inForeground = pkg == active,
+                    lockActive = lockActive,
+                    sosShowing = sosShowing,
+                    currentPairingDeviceId = settings.deviceIdSync(),
+                    nowElapsedMs = SystemClock.elapsedRealtime(),
+                    verifySibling = { duplicateAgentDetector.isVerifiedSibling(it) },
+                )
+            },
         )
         if (found == null) {
             pipCover.update(null)

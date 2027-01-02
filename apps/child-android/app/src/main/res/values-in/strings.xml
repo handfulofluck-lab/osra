@@ -188,6 +188,12 @@
     <string name="protection_off_body">Kamu bisa mencopot OSRA Kids sekarang.</string>
     <string name="protection_off_uninstall">Copot pemasangan</string>
     <string name="protection_off_turn_on">Aktifkan lagi perlindungan</string>
+    <string name="duplicate_agent_unpaired_notice">Ada aplikasi OSRA Kids lain di ponsel ini. Cukup satu saja. Untuk tetap menggunakan aplikasi ini, selesaikan pengaturan di sini dulu. Lalu buka aplikasi lainnya, buka Pengaturan orang tua, ketuk \"Hapus perlindungan\", dan copot pemasangannya. Anda akan diminta memasukkan PIN orang tua dua kali. Jika aplikasi itu belum pernah diatur, langsung copot pemasangannya.</string>
+    <string name="duplicate_agent_parent_settings_warning">Ada aplikasi OSRA Kids lain di ponsel ini. Cukup satu saja. Untuk tetap menggunakan aplikasi ini, buka aplikasi lainnya, buka Pengaturan orang tua, ketuk \"Hapus perlindungan\", dan copot pemasangannya. Anda akan diminta memasukkan PIN orang tua dua kali. Jika aplikasi itu belum pernah diatur, langsung copot pemasangannya.</string>
+    <string name="duplicate_agent_open_other_app">Buka aplikasi lain</string>
+    <string name="duplicate_agent_unpaired_notice_unverified">Mungkin ada aplikasi OSRA Kids kedua di ponsel ini, tetapi OSRA tidak dapat memastikan aplikasi itu milik kami. Jangan masukkan PIN orang tua Anda di sana. Siapkan aplikasi ini dulu. Lalu copot pemasangan aplikasi lainnya di Pengaturan ponsel. Jika ponsel tidak mengizinkannya, kirim email ke support@osratech.com.</string>
+    <string name="duplicate_agent_parent_settings_unverified">Mungkin ada aplikasi OSRA Kids kedua di ponsel ini, tetapi OSRA tidak dapat memastikan aplikasi itu milik kami. Jangan masukkan PIN orang tua Anda di sana. Anda hanya perlu satu aplikasi: buka info aplikasi lainnya dan copot pemasangannya. Jika ponsel tidak mengizinkannya, kirim email ke support@osratech.com.</string>
+    <string name="duplicate_agent_open_app_info">Buka info aplikasi</string>
     <string name="setup_error_http">OSRA tidak dapat dijangkau saat ini. Coba lagi dalam beberapa menit. (Kesalahan %1$s)</string>
     <string name="setup_error_unfinished">Ponsel ini tidak dapat dihubungkan. Minta kode baru kepada orang tuamu, lalu coba lagi.</string>
     <string name="onboarding_grant_accessibility_title">Layanan aksesibilitas</string>

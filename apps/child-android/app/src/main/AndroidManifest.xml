@@ -35,6 +35,10 @@
         <!-- Xiaomi's own battery screen. Without this line Android hides it from the store edition, and the
              battery step on a Xiaomi phone opens the wrong page (MiuiAutostartPolicy). -->
         <package android:name="com.miui.powerkeeper" />
+        <!-- ADR-0039 D1: detect if another OSRA Kids edition is installed on the same phone without QUERY_ALL_PACKAGES. -->
+        <package android:name="com.osratech.child" />
+        <package android:name="com.osratech.osrakids" />
+        <package android:name="com.osratech.child.full" />
     </queries>
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>

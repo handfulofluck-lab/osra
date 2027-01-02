@@ -92,6 +92,7 @@ data class WelcomeCopy(
     val transparencyCard: TransparencyCardCopy? = null,
     val roadmapCard: RoadmapCardCopy? = null,
     val footerHint: String? = null,
+    val duplicateAgentNotice: String? = null,
 )
 
 /**
@@ -145,6 +146,8 @@ data class PairingStepCopy(
     val serverLabel: String? = null,
     val serverHint: String? = null,
     val serverGuidance: String? = null,
+    /** ADR-0039 D1: calm notice during unpaired setup when another OSRA Kids app is already installed; no uninstall button. */
+    val duplicateAgentNotice: String? = null,
 )
 
 /**
@@ -265,6 +268,31 @@ fun OnboardingWelcomeScreen(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
+            copy.duplicateAgentNotice?.let { notice ->
+                Spacer(modifier = Modifier.height(OsraTokens.spaces.md))
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(
+                            width = 1.dp,
+                            color = palette.warn,
+                            shape = RoundedCornerShape(radii.card),
+                        ),
+                    color = palette.card,
+                    shape = RoundedCornerShape(radii.card),
+                ) {
+                    Text(
+                        text = notice,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            textDirection = TextDirection.Unspecified,
+                        ),
+                        color = palette.ink,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(OsraTokens.spaces.md),
+                    )
+                }
+            }
             copy.transparencyCard?.let { card ->
                 Spacer(modifier = Modifier.height(OsraTokens.spaces.lg))
                 OsraTransparencyCard(card = card)
@@ -1365,6 +1393,31 @@ fun OnboardingPairingStepScreen(
                             textDirection = TextDirection.Unspecified,
                         ),
                         color = palette.danger,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(OsraTokens.spaces.md),
+                    )
+                }
+            }
+
+            copy.duplicateAgentNotice?.let { notice ->
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(
+                            width = 1.dp,
+                            color = palette.warn,
+                            shape = RoundedCornerShape(radii.card),
+                        ),
+                    color = palette.card,
+                    shape = RoundedCornerShape(radii.card),
+                ) {
+                    Text(
+                        text = notice,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            textDirection = TextDirection.Unspecified,
+                        ),
+                        color = palette.ink,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(OsraTokens.spaces.md),

@@ -54,6 +54,7 @@ class CapabilityReporter @Inject constructor(
 
     private val grants = GrantChecks(context, deviceAdmin)
     private val profiles = ProfileReader(context)
+    private val duplicateAgent = DuplicateAgentDetector(context)
 
     /**
      * The report, or null when this build cannot name itself (see [CapabilitiesPolicy.report]) or when Android refuses one
@@ -111,6 +112,7 @@ class CapabilityReporter @Inject constructor(
                 null
             },
             pinStoreWritable = !secureStore.unreadable,
+            duplicateAgent = DuplicateAgentPolicy.wireValue(duplicateAgent.detect()),
         )
     }
 

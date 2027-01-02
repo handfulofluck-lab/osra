@@ -135,6 +135,11 @@ class PairingActivity : ComponentActivity() {
     /** ADR-0034 A2: a new phone is described from its first minute, beside the claim it makes. */
     @Inject lateinit var capabilityReporter: com.familyshield.agent.capabilities.CapabilityReporter
 
+    /** ADR-0039 D1: detects whether another OSRA Kids edition is installed alongside this app. */
+    private val duplicateAgentDetector by lazy {
+        com.familyshield.agent.capabilities.DuplicateAgentDetector(this)
+    }
+
     /** Issue #229: re-check the call/SMS grants on a permission result and on every resume. */
     @Inject lateinit var commsCapture: CommsCapture
 
@@ -866,6 +871,27 @@ class PairingActivity : ComponentActivity() {
     /** Read inside the pairing page, so a removal that ends while the page is open shows without a redraw. */
     private val removedNotice = mutableStateOf<Pair<String, String>?>(null)
 
+    /** ADR-0039 D1: calm unpaired notice when another OSRA Kids app is installed; no uninstall button. */
+    private val duplicateAgentUnpairedNotice = mutableStateOf<String?>(null)
+
+    private fun refreshDuplicateAgentUnpairedNotice() {
+        val result = duplicateAgentDetector.detect()
+        val selfPaired = settings.isManagedWhenAlreadyActiveSync()
+        duplicateAgentUnpairedNotice.value =
+            if (com.familyshield.agent.capabilities.DuplicateAgentPolicy.showUnpairedNotice(result, selfPaired)) {
+                val installed = result as com.familyshield.agent.capabilities.DuplicateAgentPolicy.DetectionResult.Installed
+                val resId = when (installed.trust) {
+                    com.familyshield.agent.capabilities.DuplicateAgentPolicy.SiblingTrust.OUR_APP ->
+                        R.string.duplicate_agent_unpaired_notice
+                    com.familyshield.agent.capabilities.DuplicateAgentPolicy.SiblingTrust.UNVERIFIED ->
+                        R.string.duplicate_agent_unpaired_notice_unverified
+                }
+                getString(resId)
+            } else {
+                null
+            }
+    }
+
     private fun refreshRemovedNotice() {
         lifecycleScope.launch {
             removedNotice.value = if (settings.removedFromFamily()) {
@@ -880,6 +906,7 @@ class PairingActivity : ComponentActivity() {
         super.onStart()
         closeParentSettingsIfReturnIsStale()
         refreshRemovedNotice()
+        refreshDuplicateAgentUnpairedNotice()
         androidx.core.content.ContextCompat.registerReceiver(
             this,
             unlinkedReceiver,
@@ -995,6 +1022,7 @@ class PairingActivity : ComponentActivity() {
         restoredParentSettingsFromConfigChange = false
         // Issue #229: a grant made in Settings (not through this screen) reaches the logger here.
         commsCapture.onPermissionsChanged()
+        refreshDuplicateAgentUnpairedNotice()
         syncRecentsExclusion()
         lifecycleScope.launch {
             if (RepairHandoffCoordinator.recoverPendingIfNeeded(applicationContext, settings)) {
@@ -1244,6 +1272,7 @@ class PairingActivity : ComponentActivity() {
         syncRecentsExclusion()
         val brand = getString(R.string.brand_header)
         val c05 = ChildUxFlags.c05FirstRunEnabled
+        refreshDuplicateAgentUnpairedNotice()
         replaceWithCompose {
             OnboardingWelcomeScreen(
                 copy = WelcomeCopy(
@@ -1252,6 +1281,7 @@ class PairingActivity : ComponentActivity() {
                     body = getString(R.string.setup_welcome_body),
                     start = getString(R.string.setup_welcome_start),
                     stage = if (c05) SetupStage.CHILD_PHONE else null,
+                    duplicateAgentNotice = duplicateAgentUnpairedNotice.value,
                     transparencyCard = if (c05) buildTransparencyCard() else null,
                     roadmapCard = if (c05) {
                         RoadmapCardCopy(
@@ -1412,6 +1442,7 @@ class PairingActivity : ComponentActivity() {
         skippedPermissionSteps.clear()
         syncRecentsExclusion()
         refreshRemovedNotice()
+        refreshDuplicateAgentUnpairedNotice()
         if (ChildUxFlags.c05FirstRunEnabled) {
             formServer = null
             formCode = null
@@ -1434,6 +1465,9 @@ class PairingActivity : ComponentActivity() {
             // Issue #81: tell whoever holds the phone why it is unpaired; the parent's Allow card says it too.
             if (dataClearedDetected()) {
                 addView(label(getString(R.string.wipe_detected_notice)).apply { setTextColor(0xFFB00020.toInt()) })
+            }
+            duplicateAgentUnpairedNotice.value?.let { notice ->
+                addView(label(notice).apply { textDirection = View.TEXT_DIRECTION_LOCALE })
             }
 
             if (scanError != null) {
@@ -1596,7 +1630,10 @@ class PairingActivity : ComponentActivity() {
             var errorMessage by remember(scanError) { mutableStateOf(scanError) }
 
             OnboardingPairingStepScreen(
-                copy = copy.copy(removedNotice = removedNotice.value),
+                copy = copy.copy(
+                    removedNotice = removedNotice.value,
+                    duplicateAgentNotice = duplicateAgentUnpairedNotice.value,
+                ),
                 code = code,
                 onCodeChange = { updated ->
                     code = updated
@@ -2739,6 +2776,7 @@ class PairingActivity : ComponentActivity() {
         val missing = OnboardingPolicy.missingRequired(rows)
         val openChecklist = { showChecklist(currentOnboardingRows(), firstRun = false) }
         val lines = buildList {
+            duplicateAgentLine()?.let { add(it) }
             add(
                 ParentSettingsLine(
                     text = if (missing.isEmpty()) {
@@ -2803,6 +2841,73 @@ class PairingActivity : ComponentActivity() {
                     repairError = stringResource(R.string.repair_handoff_failed).takeIf { repairState == RepairHandoffState.FAILED },
                 ),
             )
+        }
+    }
+
+    /**
+     * ADR-0039 D1: Parent Settings warning + handoff for a second OSRA Kids package on this phone.
+     * Reachable only inside [showParentSettings] (behind parent PIN, while paired), and
+     * [DuplicateAgentPolicy.parentSettingsTarget] refuses self or unpaired states. Launches the other
+     * app ONLY when its signing certificate matches a known OSRA key; any foreign or unreadable
+     * signature opens Android's App Info page with neutral wording (no mention of Remove protection or
+     * parent PIN). Zero new manifest permissions and no device-admin list query.
+     */
+    private fun duplicateAgentLine(): ParentSettingsLine? {
+        val target = com.familyshield.agent.capabilities.DuplicateAgentPolicy.parentSettingsTarget(
+            ownPackage = packageName,
+            result = duplicateAgentDetector.detect(),
+            selfPaired = settings.isManagedWhenAlreadyActiveSync(),
+        ) ?: return null
+        val launchable = target.trust == com.familyshield.agent.capabilities.DuplicateAgentPolicy.SiblingTrust.OUR_APP &&
+            runCatching { packageManager.getLaunchIntentForPackage(target.siblingPackage) }.getOrNull() != null
+        val route = com.familyshield.agent.capabilities.DuplicateAgentPolicy.openRoute(target.trust, launchable)
+        return when (route) {
+            com.familyshield.agent.capabilities.DuplicateAgentPolicy.SiblingOpenRoute.LAUNCH_OTHER_APP ->
+                ParentSettingsLine(
+                    text = getString(R.string.duplicate_agent_parent_settings_warning),
+                    tone = ParentSettingsTone.WARN,
+                    actionLabel = getString(R.string.duplicate_agent_open_other_app),
+                    onAction = { openDuplicateAgent() },
+                )
+            com.familyshield.agent.capabilities.DuplicateAgentPolicy.SiblingOpenRoute.APP_INFO_FALLBACK ->
+                ParentSettingsLine(
+                    text = getString(R.string.duplicate_agent_parent_settings_unverified),
+                    tone = ParentSettingsTone.WARN,
+                    actionLabel = getString(R.string.duplicate_agent_open_app_info),
+                    onAction = { openDuplicateAgent() },
+                )
+        }
+    }
+
+    private fun openDuplicateAgent() {
+        val target = com.familyshield.agent.capabilities.DuplicateAgentPolicy.parentSettingsTarget(
+            ownPackage = packageName,
+            result = duplicateAgentDetector.detect(),
+            selfPaired = settings.isManagedWhenAlreadyActiveSync(),
+        ) ?: return
+        awaitingExternalSetupReturn = true
+        val launchIntent =
+            if (target.trust == com.familyshield.agent.capabilities.DuplicateAgentPolicy.SiblingTrust.OUR_APP) {
+                runCatching { packageManager.getLaunchIntentForPackage(target.siblingPackage) }.getOrNull()
+            } else {
+                null
+            }
+        when (com.familyshield.agent.capabilities.DuplicateAgentPolicy.openRoute(target.trust, launchIntent != null)) {
+            com.familyshield.agent.capabilities.DuplicateAgentPolicy.SiblingOpenRoute.LAUNCH_OTHER_APP -> {
+                val siblingLaunchIntent = launchIntent ?: return
+                com.familyshield.agent.capabilities.DuplicateAgentRemovalGrace.grant(
+                    ownPackage = packageName,
+                    siblingPackage = target.siblingPackage,
+                    trust = target.trust,
+                    pairingDeviceId = settings.deviceIdSync().orEmpty(),
+                    nowElapsedMs = android.os.SystemClock.elapsedRealtime(),
+                )
+                siblingLaunchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { startActivity(siblingLaunchIntent) }
+            }
+            com.familyshield.agent.capabilities.DuplicateAgentPolicy.SiblingOpenRoute.APP_INFO_FALLBACK -> {
+                runCatching { openSettingsPage(RestrictedSettingsPolicy.appInfoIntent(target.siblingPackage)) }
+            }
         }
     }
 

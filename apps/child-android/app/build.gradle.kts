@@ -160,6 +160,26 @@ android {
         // build time via OSRA_SHADE_HOME_FALLBACK=false or -Posra.shadeHomeFallback=false so CI
         // can report switched-off behavior alongside the switched-on run.
         buildConfigField("boolean", "SHADE_HOME_FALLBACK_ENABLED", "false")
+        // ADR-0039 D1: comma-separated 64-hex SHA-256 signing certificates trusted as our own OSRA Kids
+        // editions when opening a sibling app from Parent settings. Defaults to empty so unconfigured
+        // release builds fail safe to Android's App info page instead of launching an unverified package.
+        val knownSiblingCertsRaw = (
+            System.getenv("OSRA_KNOWN_SIBLING_CERT_SHA256S")
+                ?: project.findProperty("osra.knownSiblingCertSha256s")
+                ?: ""
+            ).toString()
+        val knownSiblingCerts = knownSiblingCertsRaw
+            .split(",")
+            .map { it.trim().lowercase() }
+            .filter { it.isNotEmpty() }
+            .also { list ->
+                val bad = list.firstOrNull { !Regex("^[0-9a-f]{64}$").matches(it) }
+                if (bad != null) {
+                    throw GradleException("OSRA_KNOWN_SIBLING_CERT_SHA256S entries must be 64 hex characters (got '$bad')")
+                }
+            }
+            .joinToString(",")
+        buildConfigField("String", "KNOWN_OSRA_SIBLING_CERT_SHA256S", "\"$knownSiblingCerts\"")
     }
     signingConfigs {
         // ADR-0039 D2: `fullRelease` reads only the OSRA_FULL_* variables, so the Play upload key is never

@@ -44,6 +44,9 @@ object CapabilitiesPolicy {
 
     const val FEATURE_RESET_PIN = "reset_pin"
 
+    /** ADR-0039 D1: wire key reporting whether another OSRA Kids edition is installed on this phone. */
+    const val KEY_DUPLICATE_AGENT = "duplicateAgent"
+
     const val GRANTED = "granted"
     const val MISSING = "missing"
     const val CONFIRMED_UNVERIFIED = "confirmed_unverified"
@@ -96,6 +99,8 @@ object CapabilitiesPolicy {
         val miuiPopupState: String? = null,
         /** #1108: the encrypted store opens, so a PIN reset from the parent app can be kept. */
         val pinStoreWritable: Boolean = false,
+        /** ADR-0039 D1: whether another OSRA Kids edition is installed on this phone; null when unreadable. */
+        val duplicateAgent: Boolean? = null,
     )
 
     /**
@@ -145,6 +150,7 @@ object CapabilitiesPolicy {
             }
         }
         facts.profiles?.let { out["profiles"] = mapOf("others" to it.others, "kinds" to it.kinds) }
+        facts.duplicateAgent?.let { out[KEY_DUPLICATE_AGENT] = it }
         return out
     }
 
@@ -159,13 +165,16 @@ object CapabilitiesPolicy {
         }
 
     /**
-     * #1108: the report as a pairing claim may carry it. An API older than `reset_pin` rejects the whole claim over a
-     * feature it does not know, so the key stays out and the first regular report adds it. The caller must send and
-     * fingerprint this same map: a fingerprint that included the key would suppress that first report.
+     * #1108 / ADR-0039 D1: the report as a pairing claim may carry it. An API older than `reset_pin` or
+     * `duplicateAgent` rejects the whole claim over a key it does not know, so those keys stay out and the
+     * first regular report adds them. The caller must send and fingerprint this same map: a fingerprint that
+     * included either key would suppress that first report.
      */
-    fun forPairingClaim(report: Map<String, Any?>): Map<String, Any?> = report.mapValues { (key, value) ->
-        if (key == "features" && value is Map<*, *>) value.filterKeys { it != FEATURE_RESET_PIN } else value
-    }
+    fun forPairingClaim(report: Map<String, Any?>): Map<String, Any?> = report
+        .filterKeys { it != KEY_DUPLICATE_AGENT }
+        .mapValues { (key, value) ->
+            if (key == "features" && value is Map<*, *>) value.filterKeys { it != FEATURE_RESET_PIN } else value
+        }
 
     /** One state per grant key, in the vocabulary's order. */
     fun grants(facts: CapabilityFacts): Map<String, String> = LinkedHashMap<String, String>().apply {

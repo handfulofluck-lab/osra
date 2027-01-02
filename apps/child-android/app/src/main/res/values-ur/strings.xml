@@ -220,6 +220,12 @@
     <string name="protection_off_body">اب آپ OSRA Kids کو ان انسٹال کر سکتے ہیں۔</string>
     <string name="protection_off_uninstall">ان انسٹال کریں</string>
     <string name="protection_off_turn_on">تحفظ دوبارہ آن کریں</string>
+    <string name="duplicate_agent_unpaired_notice">اس فون پر OSRA Kids کی ایک اور ایپ موجود ہے۔ صرف ایک ہی کافی ہے۔ اگر آپ یہ ایپ رکھنا چاہتے ہیں تو پہلے یہاں سیٹ اپ مکمل کریں۔ پھر دوسری ایپ کھولیں، والدین کی ترتیبات میں جائیں، «تحفظ ہٹائیں» پر ٹیپ کریں اور اسے ان انسٹال کر دیں۔ آپ سے دو بار والدین کا پِن پوچھا جائے گا۔ اگر دوسری ایپ کبھی سیٹ اپ نہیں کی گئی تھی تو بس اسے ان انسٹال کر دیں۔</string>
+    <string name="duplicate_agent_parent_settings_warning">اس فون پر OSRA Kids کی ایک اور ایپ موجود ہے۔ صرف ایک ہی کافی ہے۔ اگر آپ یہ ایپ رکھنا چاہتے ہیں تو دوسری ایپ کھولیں، والدین کی ترتیبات میں جائیں، «تحفظ ہٹائیں» پر ٹیپ کریں اور اسے ان انسٹال کر دیں۔ آپ سے دو بار والدین کا پِن پوچھا جائے گا۔ اگر دوسری ایپ کبھی سیٹ اپ نہیں کی گئی تھی تو بس اسے ان انسٹال کر دیں۔</string>
+    <string name="duplicate_agent_open_other_app">دوسری ایپ کھولیں</string>
+    <string name="duplicate_agent_unpaired_notice_unverified">اس فون پر OSRA Kids کی ایک اور ایپ ہو سکتی ہے، لیکن OSRA اس بات کی تصدیق نہیں کر سکتا کہ وہ ہماری ہے۔ اس میں والدین کا پِن درج نہ کریں۔ پہلے یہ ایپ سیٹ اپ کریں۔ پھر فون کی ترتیبات میں جا کر دوسری ایپ کو ان انسٹال کر دیں۔ اگر فون اس کی اجازت نہ دے تو support@osratech.com پر لکھیں۔</string>
+    <string name="duplicate_agent_parent_settings_unverified">اس فون پر OSRA Kids کی ایک اور ایپ ہو سکتی ہے، لیکن OSRA اس بات کی تصدیق نہیں کر سکتا کہ وہ ہماری ہے۔ اس میں والدین کا پِن درج نہ کریں۔ آپ کو صرف ایک ایپ کی ضرورت ہے: دوسری ایپ کی معلومات کھولیں اور اسے ان انسٹال کر دیں۔ اگر فون اس کی اجازت نہ دے تو support@osratech.com پر لکھیں۔</string>
+    <string name="duplicate_agent_open_app_info">ایپ کی معلومات کھولیں</string>
 
     <string name="setup_error_http">اس وقت OSRA تک رسائی نہیں ہو رہی۔ چند منٹ بعد دوبارہ کوشش کریں۔ (خرابی %1$s)</string>
     <string name="setup_error_unfinished">یہ فون جوڑا نہیں جا سکا۔ اپنے والدین سے نیا کوڈ مانگیں اور دوبارہ کوشش کریں۔</string>

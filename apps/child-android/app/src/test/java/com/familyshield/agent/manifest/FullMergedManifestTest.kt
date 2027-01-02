@@ -95,6 +95,11 @@ class FullMergedManifestTest {
     @Test
     fun `full merged manifest looks for the one-tap battery question`() {
         assertTrue(merged.hasQuery("android.settings.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"))
+        for (manifest in listOf(merged, releaseMerged)) {
+            for (pkg in com.familyshield.agent.capabilities.DuplicateAgentPolicy.KNOWN_PACKAGES) {
+                assertTrue("missing sibling <queries><package> $pkg", pkg in manifest.queriedPackages)
+            }
+        }
     }
 
     @Test

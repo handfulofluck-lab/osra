@@ -955,6 +955,7 @@ class AgentSettings internal constructor(
                 unlinkPendingCache = false
                 unlinkPendingLoaded = true
             }
+            com.familyshield.agent.capabilities.DuplicateAgentRemovalGrace.clear()
             baseUrlCache = baseUrl
             tokenCache = deviceJwt
             deviceIdCache = deviceId
@@ -1001,6 +1002,7 @@ class AgentSettings internal constructor(
 
     /** Clears pairing state (confirmed unlink / re-pair); rules/HMAC stay. */
     suspend fun clearPairing() {
+        com.familyshield.agent.capabilities.DuplicateAgentRemovalGrace.clear()
         transitionMutex.withLock {
             // #1647 follow-up (osra-security#139): run idempotent enrolment cleanup BEFORE removing
             // the durable pairing identifiers (`KEY_DEVICE_ID` / `SECURE_DEVICE_TOKEN`) so an
