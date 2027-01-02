@@ -430,6 +430,7 @@ ${platCol(x.compare.ios)}
 <section class="band dusk" id="computers"><div class="wrap">
 <h2>${esc(d.computers.h2)}</h2>
 <p class="lede">${esc(d.computers.lede)}</p>
+<p class="comp-note"><strong>${esc(x.q1Note)}</strong></p>
 <p class="comp-note">${esc(x.computersNote)}</p>
 <dl class="fixes dl-comp">
 <div><dt>${esc(d.windows.title)} <span class="status later">${esc(d.windows.status)}</span></dt><dd><strong>${esc(x.windowsReq)}</strong><br>${esc(d.windows.text)}</dd></div>

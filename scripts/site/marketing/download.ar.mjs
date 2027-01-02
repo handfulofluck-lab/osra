@@ -37,6 +37,7 @@ export default {
     sosNote:
       "لا يوجد إنترنت؟ يحفظ تطبيق أسرة للأطفال نداء الاستغاثة ويعاود الإرسال عندما يعود الهاتف متصلًا، لمدة تصل إلى 24 ساعة.", // PENDING ARABIC BUREAU REVIEW
   },
+  q1Note: "تطبيق أسرة للأطفال (النسخة الكاملة) وويندوز وماك قريبًا في الربع الأول من 2027.", // PENDING ARABIC BUREAU REVIEW
   computersNote:
     "مشمول في باقة العائلة نفسها من دون شراء منفصل. يعمل بأفضل شكل عندما يكون وليّ الأمر مسؤولًا (Administrator) ويستخدم الطفل حسابًا قياسيًا.", // PENDING ARABIC BUREAU REVIEW
   windowsReq: "ويندوز 10 (22H2) وويندوز 11", // PENDING ARABIC BUREAU REVIEW

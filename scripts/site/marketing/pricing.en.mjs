@@ -89,7 +89,7 @@ export default {
     changeDown:
       "You can change to Family once your children and their devices fit it.",
     taxNote:
-      "Subscriptions are bought inside the OSRA parent app through Google Play or the App Store — never on this website. Before you pay, the store shows the final price in your local currency with any tax.",
+      "Prices are shown in US dollars. Subscriptions are bought inside the OSRA parent app through Google Play or the App Store — never on this website. Before you pay, the store shows the final price in your own currency with any tax.",
   },
 
   trial: {
