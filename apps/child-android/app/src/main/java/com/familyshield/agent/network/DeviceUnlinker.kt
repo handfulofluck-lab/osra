@@ -33,7 +33,8 @@ internal data class UnlinkStep(val name: String, val run: suspend () -> Unit)
  *   than before — an unpaired phone still holding device admin.
  * - **The pending flag is written first and cleared last, and only on full success.** If any step threw, or
  *   the admin grant is still active afterwards, the flag stays set and the next start runs the whole
- *   sequence again; every step is idempotent, so re-running is safe.
+ *   sequence again; every step is idempotent, so re-running is safe. If the first write fails, no removal
+ *   step runs: the still-paired polling path can retry without leaving an unmarked partial removal.
  * - **The sequence cannot be cancelled half-way (#472 review).** On a paired phone the unlink runs
  *   inside `LocationService`'s own scope, and the `location` step stops that service — whose
  *   `onDestroy` cancels the scope. Without [NonCancellable] the later steps (`clearPairing`,
@@ -53,7 +54,8 @@ internal suspend fun runUnlinkSteps(
     adminWaitMs: Long = ADMIN_OFF_WAIT_MS,
     onFailure: (UnlinkStep, Throwable) -> Unit = { _, _ -> },
 ): Boolean = withContext(NonCancellable) {
-    runCatching { markPending() }
+    val pendingMarked = runCatching { markPending() }.isSuccess
+    if (!pendingMarked) return@withContext false
     var allSucceeded = true
     for (step in steps) {
         runCatching { step.run() }.onFailure { failure ->
@@ -133,7 +135,7 @@ class DeviceUnlinker @Inject constructor(
     private val pin: ParentPinStore,
 ) {
 
-    /** True once this has run in this process. */
+    /** True once an unlink ran in this process and was not aborted before any removal step. */
     @Volatile
     var unlinked: Boolean = false
         private set
@@ -149,7 +151,9 @@ class DeviceUnlinker @Inject constructor(
      */
     suspend fun unlink() = running.withLock {
         if (unlinked && settings.deviceId().isNullOrBlank()) return@withLock
-        runUnlinkSteps(
+        var pendingMarked = false
+        unlinked = false
+        val done = runUnlinkSteps(
             steps = buildUnlinkSteps(
                 stopVpn = { FilterVpnService.stop(context) },
                 clearLock = {
@@ -174,6 +178,7 @@ class DeviceUnlinker @Inject constructor(
             markPending = {
                 settings.setUnlinkPending(true)
                 com.familyshield.agent.recovery.ServiceRevivalScheduler.cancelAll(context)
+                pendingMarked = true
             },
             clearPending = { settings.finishUnlink() },
             // The next parent must not find a PIN that somebody else set. "Pair again" keeps it: it only clears the
@@ -182,6 +187,7 @@ class DeviceUnlinker @Inject constructor(
             isAdminActive = { admin.isAdminActive() },
             onFailure = { step, error -> Log.w("DeviceUnlinker", "unlink step ${step.name} failed: ${error.javaClass.simpleName}") },
         )
+        if (!pendingMarked || (!done && !settings.deviceId().isNullOrBlank())) return@withLock
         unlinked = true
         // Issue #471: the unlink runs on a coroutine, so a status screen that is already on top kept
         // saying "device admin: on / web filter: connected" until the activity was recreated — the
