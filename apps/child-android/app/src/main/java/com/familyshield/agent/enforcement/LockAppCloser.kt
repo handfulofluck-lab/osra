@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.util.Log
 import androidx.core.content.ContextCompat
+import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.apps.InstalledAppsCollector
 import com.familyshield.agent.commands.LockActivity
 import com.familyshield.agent.data.RuleRepository
@@ -58,7 +59,16 @@ object LockAppCloser {
                     for (pkg in plan.targetPackages) {
                         runCatching { am.killBackgroundProcesses(pkg) }
                             .onSuccess { killedCount += 1 }
-                            .onFailure { Log.w(TAG, "killBackgroundProcesses failed for $pkg", it) }
+                            .onFailure {
+                                Log.w(
+                                    TAG,
+                                    if (BuildConfig.DEBUG) {
+                                        "killBackgroundProcesses failed for $pkg: ${it.javaClass.simpleName}"
+                                    } else {
+                                        "killBackgroundProcesses failed: ${it.javaClass.simpleName}"
+                                    },
+                                )
+                            }
                     }
                 }
             }

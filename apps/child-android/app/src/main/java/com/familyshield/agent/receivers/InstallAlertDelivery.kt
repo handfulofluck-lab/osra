@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.util.Log
+import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.data.InstallAlertState
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.AlertDto
@@ -120,7 +121,14 @@ class InstallAlertDelivery(
             settings.recordInstallAlert(packageId, now)
             Outcome.SETTLED
         } catch (e: Exception) {
-            Log.w(TAG, "install alert failed for $packageId", e)
+            Log.w(
+                TAG,
+                if (BuildConfig.DEBUG) {
+                    "install alert failed for $packageId: ${e.javaClass.simpleName}"
+                } else {
+                    "install alert failed: ${e.javaClass.simpleName}"
+                },
+            )
             Outcome.RETRYABLE
         }
     }
@@ -142,7 +150,14 @@ class InstallAlertDelivery(
     } catch (e: PackageManager.NameNotFoundException) {
         Facts.Absent
     } catch (e: Exception) {
-        Log.w(TAG, "package metadata unreadable for $packageId", e)
+        Log.w(
+            TAG,
+            if (BuildConfig.DEBUG) {
+                "package metadata unreadable for $packageId: ${e.javaClass.simpleName}"
+            } else {
+                "package metadata unreadable: ${e.javaClass.simpleName}"
+            },
+        )
         Facts.Retryable
     }
 

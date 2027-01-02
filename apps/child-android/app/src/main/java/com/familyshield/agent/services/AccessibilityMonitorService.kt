@@ -1088,7 +1088,16 @@ class AccessibilityMonitorService : AccessibilityService() {
                     foregroundPackage = foreground,
                 )
             }
-            if (foreground != eventPkg) Log.i(TAG, "event package $eventPkg, window in front $foreground (#165)")
+            if (foreground != eventPkg) {
+                Log.i(
+                    TAG,
+                    if (BuildConfig.DEBUG) {
+                        "event package $eventPkg, window in front $foreground (#165)"
+                    } else {
+                        "event package differs from window in front (#165)"
+                    },
+                )
+            }
             usage.recordForeground(foreground, System.currentTimeMillis())
         } else if (foreground == packageName) {
             // #284: the window in front is our own overlay (a block or time-limit screen) while the
@@ -1553,7 +1562,14 @@ class AccessibilityMonitorService : AccessibilityService() {
             }
         }
         if (step.reportBypass) {
-            Log.w(TAG, "block overlay: $pkg still visible in ${layout.name.lowercase()} after the raises; telling the parent (#175)")
+            Log.w(
+                TAG,
+                if (BuildConfig.DEBUG) {
+                    "block overlay: $pkg still visible in ${layout.name.lowercase()} after the raises; telling the parent (#175)"
+                } else {
+                    "block overlay: blocked app still visible in ${layout.name.lowercase()} after the raises; telling the parent (#175)"
+                },
+            )
             TamperAlertWorker.enqueueAndPostImmediately(
                 this,
                 TamperAlertWorker.TYPE_BLOCK_BYPASS,
@@ -1589,7 +1605,11 @@ class AccessibilityMonitorService : AccessibilityService() {
                 try {
                     if (runCatching { root.packageName?.toString() }.getOrNull() != pkg) continue
                     val dismissed = runCatching { root.performAction(AccessibilityNodeInfo.ACTION_DISMISS) }.getOrDefault(false)
-                    Log.i(TAG, "PiP dismiss for $pkg: ${if (dismissed) "accepted" else "not supported"} (#175)")
+                    val outcome = if (dismissed) "accepted" else "not supported"
+                    Log.i(
+                        TAG,
+                        if (BuildConfig.DEBUG) "PiP dismiss for $pkg: $outcome (#175)" else "PiP dismiss: $outcome (#175)",
+                    )
                 } finally {
                     runCatching { root.recycle() }
                 }
@@ -2889,7 +2909,14 @@ class AccessibilityMonitorService : AccessibilityService() {
         val (root, rootPkg) = rootForProtectionPackage(pkg)
         if (root == null) {
             if (rootPkg != null && !TamperScreenPolicy.shouldClassifyWindowRoot(pkg, rootPkg)) {
-                Log.i(TAG, TamperScreenPolicy.formatGuardTransitionSkipLog(pkg, rootPkg, windowClass))
+                Log.i(
+                    TAG,
+                    if (BuildConfig.DEBUG) {
+                        TamperScreenPolicy.formatGuardTransitionSkipLog(pkg, rootPkg, windowClass)
+                    } else {
+                        "guard_skip reason=root_pkg_mismatch windowClass=${windowClass?.substringAfterLast('.') ?: "unknown"}"
+                    },
+                )
             }
             return
         }

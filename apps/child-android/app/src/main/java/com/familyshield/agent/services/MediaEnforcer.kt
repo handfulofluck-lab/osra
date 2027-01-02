@@ -13,6 +13,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
+import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.enforcement.MediaAction
 import com.familyshield.agent.enforcement.MediaBlockPolicy
 
@@ -45,7 +46,7 @@ class MediaEnforcer(
 
     fun onConnected() {
         runCatching { audio?.registerAudioPlaybackCallback(playback, main) }
-            .onFailure { Log.w(TAG, "no playback callback", it) }
+            .onFailure { Log.w(TAG, "no playback callback: ${it.javaClass.simpleName}") }
         // #457 review: sessions live in memory only, so a rebind (OEM kill, update, a UI dump) starts empty
         // until each app posts again. Logged once so a phone run can see it.
         Log.d(TAG, "connected stored=${policy.storedCount}")
@@ -83,11 +84,23 @@ class MediaEnforcer(
                 is MediaAction.Pause -> {
                     val controller = controllers[action.pkg]
                     if (controller == null) {
-                        Log.w(TAG, "pause for ${action.pkg}: no controller")
+                        Log.w(
+                            TAG,
+                            if (BuildConfig.DEBUG) "pause for ${action.pkg}: no controller" else "pause for blocked app: no controller",
+                        )
                     } else {
                         runCatching { controller.transportControls.pause() }
                             .onSuccess { Log.i(TAG, "paused a blocked app's media session (#444 C4)") }
-                            .onFailure { Log.w(TAG, "pause for ${action.pkg} failed", it) }
+                            .onFailure {
+                                Log.w(
+                                    TAG,
+                                    if (BuildConfig.DEBUG) {
+                                        "pause for ${action.pkg} failed: ${it.javaClass.simpleName}"
+                                    } else {
+                                        "pause for blocked app failed: ${it.javaClass.simpleName}"
+                                    },
+                                )
+                            }
                     }
                 }
             }
@@ -102,7 +115,7 @@ class MediaEnforcer(
         val controller = runCatching { MediaController(service, token) }.getOrNull() ?: return
         val callback = object : MediaController.Callback() {
             override fun onPlaybackStateChanged(state: PlaybackState?) {
-                Log.d(TAG, "state $pkg=${state?.state}")
+                if (BuildConfig.DEBUG) Log.d(TAG, "state $pkg=${state?.state}")
                 if (state?.state == PlaybackState.STATE_PLAYING) {
                     logSweep("session $pkg playing")
                     apply(policy.onPlaybackMaybeStarted(isBlocked, ::isPlaying))
@@ -119,11 +132,12 @@ class MediaEnforcer(
         runCatching { controller.registerCallback(callback, main) }
         controllers[pkg] = controller
         callbacks[pkg] = callback
-        Log.d(TAG, "store $pkg")
+        if (BuildConfig.DEBUG) Log.d(TAG, "store $pkg")
     }
 
     /** #457 review: one debug line per sweep, with each stored package's blocked and playing state. */
     private fun logSweep(trigger: String) {
+        if (!BuildConfig.DEBUG) return
         val detail = policy.storedPackages().joinToString { "$it blocked=${isBlocked(it)} playing=${isPlaying(it)}" }
         Log.d(TAG, "sweep ($trigger) stored=${policy.storedCount} [$detail]")
     }
@@ -131,7 +145,7 @@ class MediaEnforcer(
     private fun forget(pkg: String) {
         val controller = controllers.remove(pkg) ?: return
         callbacks.remove(pkg)?.let { runCatching { controller.unregisterCallback(it) } }
-        Log.d(TAG, "forget $pkg")
+        if (BuildConfig.DEBUG) Log.d(TAG, "forget $pkg")
     }
 
     @Suppress("DEPRECATION")

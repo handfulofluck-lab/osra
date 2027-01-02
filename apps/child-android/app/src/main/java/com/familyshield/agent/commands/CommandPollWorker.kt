@@ -55,7 +55,7 @@ class CommandPollWorker(
                 }
                 Result.success()
             } catch (e: Exception) {
-                Log.w(TAG, "command poll failed", e)
+                Log.w(TAG, "command poll failed: ${e.javaClass.simpleName}")
                 if (runAttemptCount < 3) Result.retry() else Result.failure()
             }
         } finally {
@@ -112,7 +112,7 @@ class CommandPollWorker(
             runRecovery: () -> com.familyshield.agent.recovery.ServiceRecoveryPolicy.Plan,
         ): com.familyshield.agent.recovery.ServiceRecoveryPolicy.Plan? =
             runCatching { runRecovery() }
-                .onFailure { Log.w(TAG, "service recovery before command poll failed", it) }
+                .onFailure { Log.w(TAG, "service recovery before command poll failed: ${it.javaClass.simpleName}") }
                 .getOrNull()
         private const val WAKE_CHANNEL: String = "command_poll_wake"
         private const val WAKE_NOTIFICATION_ID: Int = 44

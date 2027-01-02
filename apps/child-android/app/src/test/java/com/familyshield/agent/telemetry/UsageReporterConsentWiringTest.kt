@@ -40,7 +40,14 @@ class UsageReporterConsentWiringTest {
             "a withdrawal racing the post is the expected answer, not a stack",
             body.contains("ConsentPolicy.httpStatusOf(e) == 428"),
         )
-        assertTrue("every other failure still logs with its exception", body.contains("Log.w(TAG, \"live activity post failed\", e)"))
+        assertTrue(
+            "every other failure still logs its exception kind",
+            body.contains("Log.w(TAG, \"live activity post failed: \${e.javaClass.simpleName}\")"),
+        )
+        assertFalse(
+            "live activity failure warning must not pass a raw throwable",
+            body.contains("Log.w(TAG, \"live activity post failed\","),
+        )
     }
 
     @Test
