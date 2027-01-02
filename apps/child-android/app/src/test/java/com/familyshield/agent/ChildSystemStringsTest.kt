@@ -131,6 +131,17 @@ class ChildSystemStringsTest {
     }
 
     @Test
+    fun `the Samsung leftover admin page names its buttons as they are written`() {
+        for (language in listOf("", "-ar", "-fr", "-tr", "-in", "-ms", "-ur")) {
+            val words = stringsFrom("src/main/res/values$language/strings.xml").mapValues { it.value.replace("\\", "") }
+            val recovery = words.getValue("admin_stale_recovery")
+            for (button in listOf("admin_stale_action", "setup_try_activate_again", "c05_grant_device_admin_button")) {
+                assertTrue("values$language must name $button", recovery.contains(words.getValue(button)))
+            }
+        }
+    }
+
+    @Test
     fun `the block screen's Arabic is Karim's approved Q12, verbatim (#506)`() {
         // Karim approved all five at 16:28Z (quoted in full on this PR). Pinned as literals the way #487
         // and #502 pin theirs: a changed word, a dropped line or a partial translation turns this red, and

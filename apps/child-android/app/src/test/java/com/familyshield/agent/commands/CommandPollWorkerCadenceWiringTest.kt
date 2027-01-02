@@ -25,8 +25,11 @@ class CommandPollWorkerCadenceWiringTest {
         val body = source.substring(start, source.indexOf("override suspend fun getForegroundInfo()"))
         assertTrue(body.contains("inputData.getBoolean(KEY_WAKE, false)"))
         assertTrue(
-            "the skip must come before the fetch",
-            body.indexOf("IdleCadence.workerShouldPoll(LocationService.isServiceRunning, wake)") in 0 until body.indexOf("pollOnce()"),
+            "the skip must come before the fetch and check both LocationService and ForegroundCommandHost",
+            body.indexOf("IdleCadence.workerShouldPoll(") in 0 until body.indexOf("pollOnce()") &&
+                body.contains("locationServiceRunning = LocationService.isServiceRunning") &&
+                body.contains("foregroundHostRunning = com.familyshield.agent.services.ForegroundCommandHost.isPollingActive") &&
+                body.contains("wake = wake"),
         )
     }
 

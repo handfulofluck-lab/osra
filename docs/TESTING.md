@@ -19,6 +19,10 @@ these gates exist, see `docs/adr/0005-adversarial-acceptance-gate.md` and
 | iOS + shared macOS core | `.github/workflows/ios-ci.yml` (macOS runner) | Native macOS SwiftPM build + test discovery + tests; iOS SwiftPM and simulator builds | Swift compile/behaviour regressions, or a portable test excluded from macOS |
 | **Hardware** (device) | section 5 | Crash-loop, FGS start, location upload, overlays | Anything the emulator cannot show |
 
+The Android emulator job has 75 minutes for setup, build, instrumentation and reporting together.
+The emulator still has 300 seconds to boot. A job timeout leaves the run incomplete, even if the last
+test printed a pass. Check the final instrumentation summary and the job result before reporting success.
+
 For persistent visible-chat continuity (#1800, ADR-0064), run the focused suites from `apps/child-android` with JDK 17 and `ANDROID_HOME` set:
 
 ```bash
@@ -44,6 +48,12 @@ The fixture checks title wrapping, the Screen time label, both clock settings, l
 clock direction, and 48 dp tap targets. For device evidence, send an Android daily-limit request
 in a paired test family, approve it once, and confirm the child receives the grant. A
 separate decline should close the request with no new bonus.
+
+For scheduled digest claims (#93), run `OSRA_REQUIRE_DATABASE_TESTS=1 pnpm --filter @familyshield/api exec vitest run test/digest-claims-db.test.ts test/email.test.ts`
+with the dedicated loopback `OSRA_TEST_DATABASE_URL` described below. The database test creates
+and drops its own schema and captures mail in memory. Two families on the last Sunday of an
+ISO week need two new claims between them. The following tick must attempt zero inserts.
+The unit tests cover batching, a lost insert race and a failed claim lookup.
 
 For family-local screen time (#1712), run `test/insights-daily-extra-time-db.test.ts` with
 `OSRA_REQUIRE_DATABASE_TESTS=1` and the dedicated loopback database described below.
@@ -95,6 +105,17 @@ shared/staging/production URL. Without the variable the file skips locally; with
 `OSRA_REQUIRE_DATABASE_TESTS=1`, a missing variable is deliberately an error so CI cannot skip it.
 Production application of 0043 belongs only in the approved post-snapshot apply window, documented in the
 PR; this local procedure performs no AWS operation.
+
+For device command and alert recovery (osra-security#301), run from `services/api` with a disposable
+loopback PostgreSQL 16 database named `osra_test_*` and a disposable Redis server. Use IP literals
+on loopback only, without passwords, query strings or fragments. Redis uses its default database.
+Set `OSRA_TEST_DATABASE_URL`, `OSRA_TEST_REDIS_URL` and `OSRA_REQUIRE_DATABASE_TESTS=1`, then run
+`pnpm exec vitest run --maxWorkers=1 --minWorkers=1 test/nightly-recovery-db.test.ts`.
+The suite creates and migrates a unique schema, then drops that schema at teardown. Two test workers
+exit by design with status 83 and 84. Push and mail are simulated. The concurrency checks use
+PostgreSQL blocker information to establish wait order. Run them with the owner of the disposable
+database. Remove the temporary services afterward. Passing these checks does not establish delivery
+on a physical phone.
 
 For flagged chat direction (#1708), the same PostgreSQL suite verifies migration
 `0066_social_event_direction`: older rows remain null, inbound and outbound can be
@@ -1227,7 +1248,8 @@ swift test list
 swift test
 ```
 
-The discovery step requires 495 macOS tests. Named checks include pairing, HMAC signing, rule interpretation,
+The discovery step requires 728 macOS tests, including the four current pairing cases from #2701.
+Named checks include pairing, HMAC signing, rule interpretation,
 localisation, the school-week regressions from #1694, the six native shield tests from #1320, the seven
 helpline sync tests from #1828, the four Screen Time capability reporting tests from #1805 and the fourteen
 decimal-digit, PIN, pairing-code and keycap input tests from #771. Removing
@@ -1337,9 +1359,11 @@ the same value to the native `Info.plist` setting and the Dart `MAPS_API_KEY` de
 receives the scoped secret only on a push to main. Pull requests, scheduled builds, and manual CI dispatches
 use the key-free path. The wrapper logs that the Family map will be unavailable whenever the key is absent.
 An `ipa` build is a store build: the wrapper stops it when the key is absent or `OSRA_TEST_OSM_MAPS` is set.
+It also stops without exactly one `--dart-define=API_BASE=https://…`, and prints the address it checked: that line is
+evidence for the release gate (#633).
 The wrapper test checks both paths with a fake key for the Maps-enabled case. On a private, disposable
 signed-build checkout, inject the same secret into the environment and run
-`bash ios/build-with-maps.sh ipa --release` from `apps/parent-app`, with the usual signing and staging arguments. Use non-verbose output and discard the build checkout afterward because Flutter's
+`bash ios/build-with-maps.sh ipa --release --dart-define=API_BASE=https://…` from `apps/parent-app`, with the usual signing and staging arguments. Use non-verbose output and discard the build checkout afterward because Flutter's
 generated Xcode settings contain encoded Dart defines. The hardware row is a signed iPhone Parent build with
 the Family map opening successfully.
 
@@ -1421,8 +1445,8 @@ builds. Each push to `main` runs in a concurrency group of its own, so a later m
 against real merges on `main`: #356 (the iOS tree) and #352 (this workflow) build it; #344, #348, #349 and #355
 skip it.
 - Two assertions on the committed tree, so a green run is not only "the compiler finished": every
-  `PRODUCT_BUNDLE_IDENTIFIER` is `com.osratech.parent` or its `.RunnerTests` (the Android `applicationId`,
-  decision 2B, #543), and `Info.plist` carries
+  `PRODUCT_BUNDLE_IDENTIFIER` is `com.osratech.parent` or its `.RunnerTests` (the iPhone app's own ID; the
+  Android app has another one since #442), and `Info.plist` carries
   `CFBundleDisplayName = OSRA` with `CFBundleLocalizations = [en, ar]`. Mutant for each: edit
   `ios/Runner.xcodeproj/project.pbxproj` or `ios/Runner/Info.plist` and the job fails.
 
@@ -2002,7 +2026,9 @@ segment and Home safety count should clear while the feed rows remain. Undo shou
 read marks, and an open SOS should stay visible. The menu no longer offers **Dismiss all**.
 
 After a sign-in, alerts from before it stay unread in the list and don't ring. An SOS that is still
-open rings, an urgent alert from the 24 hours before the sign-in rings, and everything after it rings once (#2088). `flutter test test/first_wake_after_sign_in_test.dart`
+open rings, an urgent alert from the 24 hours before the sign-in rings, and everything after it rings once (#2088). An alert that only informs (`kOnlyInforms`,
+`kProtectionOnlyInforms`) and is older than 24 hours by the server's clock waits in the list without ringing; every other
+type still rings once. Each shown alert is noted at once. `flutter test test/first_wake_after_sign_in_test.dart`
 from `apps/parent-app` signs in through the app's own code and runs the real wake. On a phone: leave a few alerts
 unread that aren't urgent, delete the Parent app, install it again and sign in. The next alert must be the only one that rings, and the
 old ones must still be unread in Alerts. Repeat with an SOS left open and with an urgent alert
@@ -2463,7 +2489,7 @@ backslash, control character or shell metacharacter in any element; everything e
 and no scenario needs it (#797). Inside those shapes, `settings put` is limited to the seven restored keys
 in their own table, `input keyevent` to HOME/BACK/ENTER, and `input text` may not contain a digit. Every
 `appops` and `pm clear|uninstall` target, and the manifest's own `package`, must be one of
-`com.osratech.child`, `com.osratech.child.full` or `com.osratech.parent`, matched case-sensitively; the
+`com.osratech.child`, `com.osratech.child.full` or `com.osratech.osraparent`, matched case-sensitively; the
 check runs when the command executes, not only when the manifest is validated. Every ADB call receives
 `-s <serial>` from the runner, and `-Serial` has no default — a run that does not name the handset stops
 with `serial_required`.

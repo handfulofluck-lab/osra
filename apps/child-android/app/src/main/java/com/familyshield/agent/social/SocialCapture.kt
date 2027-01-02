@@ -255,12 +255,14 @@ class SocialCapture @Inject constructor(
             if (candidate.packageName?.toString() == pkg) candidate else { candidate.recycle(); null }
         } ?: return
         val dKey = debounceScopeKey(appKey, profileUserId)
-        synchronized(lock) {
-            if (!bypassDebounce && !SocialHeuristics.shouldCapture(lastCaptureAt[dKey], nowMs)) {
+        val previousCaptureAt = synchronized(lock) {
+            val previous = lastCaptureAt[dKey]
+            if (!bypassDebounce && !SocialHeuristics.shouldCapture(previous, nowMs)) {
                 root.recycle()
                 return
             }
             lastCaptureAt[dKey] = nowMs
+            previous
         }
         val texts = ArrayList<ConversationCapturePolicy.VisibleNode>()
         val listEvidence = ListEvidence()
@@ -364,10 +366,32 @@ class SocialCapture @Inject constructor(
             }
             // #958 / osra-security#116: preserve the bounded longest+newest + UI-noise + draft-exclusion
             // admission boundary for non-WhatsApp apps (never expand to arbitrary feed/comment nodes).
-            val (contact, messages) = SocialHeuristics.extractCandidates(
-                texts.mapNotNull { it.text },
-                draftTexts = texts.filter { it.isEditable || it.isFocused }.mapNotNull { it.text },
-            )
+            // osra#2547 (lead 8185686969): a page with a text field and no message list is a form
+            // (the app's own sign-up pages) — nothing from it is kept. A chat has both, even with one
+            // single message; a list that cannot be read counts as a chat; in doubt it is read.
+            if (SocialHeuristics.isFormPage(
+                    hasTextField = listEvidence.sawEditableField,
+                    hasMessageList = listEvidence.sawListStructure,
+                    pageFullyRead = !listEvidence.walkIncomplete,
+                )
+            ) {
+                synchronized(lock) {
+                    if (lastCaptureAt[dKey] == nowMs) {
+                        if (previousCaptureAt == null) {
+                            lastCaptureAt.remove(dKey)
+                        } else {
+                            lastCaptureAt[dKey] = previousCaptureAt
+                        }
+                    }
+                }
+                return
+            }
+            // #2549: the name comes from the title bar, or it is not known. The page is read either way.
+            val drafts = texts.filter { it.isEditable || it.isFocused }.mapNotNull { it.text?.trim() }
+            // Where the app shows no list, its rows are the list: what #2547 takes as the sign of a chat.
+            val page = if (texts.any { it.insideList }) texts else texts.map { it.copy(insideList = isMessageRow(it)) }
+            val contact = ChatNamePolicy.nameOf(page)
+            val messages = ChatNamePolicy.messagesOf(page, contact, drafts)
             if (messages.isEmpty()) return
             if (!TestChatCaptureGate.allows(context, appKey, contact)) return
             val stableVisit = generationBefore == generationAfter
@@ -376,6 +400,16 @@ class SocialCapture @Inject constructor(
             }
             val windowId = texts.mapNotNull { it.windowId }.distinct().singleOrNull()
             val continuityAtCapture = genericContinuity
+            val pageTexts = page.filter { it.insideList }.ifEmpty { page }
+            val visit = continuityAtCapture.visit(
+                packageId = pkg,
+                userId = profileUserId,
+                windowId = windowId,
+                generation = generationAfter,
+                named = contact != null,
+                lines = pageTexts.mapNotNull { it.text?.trim() }
+                    .filter { it.isNotEmpty() && it !in drafts && !ChatNamePolicy.isPageFurniture(it) },
+            )
             val versionAtCapture = conversationSeen.captureVersion()
             val readAt = queue.readMoment(appKey)
             admissionScope.launch {
@@ -387,8 +421,9 @@ class SocialCapture @Inject constructor(
                     contact = contact,
                     messages = messages,
                     windowGeneration = generationAfter,
-                    allowWindowLink = stableVisit,
+                    allowWindowLink = stableVisit && visit.linked,
                     expectedVersion = versionAtCapture,
+                    anonymousVisit = visit.id,
                 ) { capture ->
                     queue.enqueueDurable(
                         appKey,
@@ -512,6 +547,11 @@ class SocialCapture @Inject constructor(
             listItemIndex = null,
             rowBoundsLeft = null,
             rowBoundsRight = null,
+            parentViewIdResourceName = runCatching { node?.parent?.viewIdResourceName }.getOrElse {
+                listEvidence.sawListStructure = true
+                listEvidence.walkIncomplete = true
+                null
+            },
             listEvidence = listEvidence,
         )
     }
@@ -519,12 +559,40 @@ class SocialCapture @Inject constructor(
     /**
      * #1476 (Kimi Code): the scrollable list's adapter item count, read from its CollectionInfo. The largest
      * scrollable collection on screen is the conversation list; null when none is exposed.
+     * #2547: [sawListStructure] is set for any list-like structure (a scrollable container, collection
+     * info, a collection item, a conversation/message row, or a RecyclerView/ListView/GridView class),
+     * so a page with a text field and no list at all can be told from a chat whose list cannot be read.
+     * [walkIncomplete] is set when the walk could not see the whole page (the character budget cut it,
+     * a child read came back null, or metadata threw): absence is unproven then and no form is concluded.
      */
     internal class ListEvidence(
         var itemCount: Int? = null,
         var containerLeft: Int? = null,
         var containerRight: Int? = null,
+        var sawListStructure: Boolean = false,
+        var sawEditableField: Boolean = false,
+        var walkIncomplete: Boolean = false,
     )
+
+    /**
+     * #2547 (Codex osra-security#260): a view id that names a message or a bubble marks a message row.
+     * Such a row is list evidence on its own, so a chat built of plain message rows (the #958 fixture's
+     * shape) is never read as a form.
+     */
+    private fun isMessageLikeViewId(viewId: String): Boolean {
+        val resourceName = viewId.substringAfterLast('/').substringAfterLast(':').lowercase()
+        if (resourceName.startsWith("error_") || resourceName.startsWith("validation_") ||
+            resourceName.endsWith("_error")
+        ) return false
+        return "message" in resourceName || "bubble" in resourceName
+    }
+
+    /** #2549: a row of a list, or a message by its id. The box to write in and its buttons can carry such an id too. */
+    private fun isMessageRow(node: ConversationCapturePolicy.VisibleNode): Boolean =
+        !node.isEditable && !node.isFocused && (
+            node.listItemIndex != null || node.conversationRowKey != null ||
+                isMessageLikeViewId(node.viewIdResourceName) && !node.fromDescription && !ChatNamePolicy.isControl(node.className)
+            )
 
     private fun collectVisibleText(
         node: AccessibilityNodeInfo?,
@@ -534,11 +602,33 @@ class SocialCapture @Inject constructor(
         listItemIndex: Int?,
         rowBoundsLeft: Int?,
         rowBoundsRight: Int?,
+        parentViewIdResourceName: String?,
         listEvidence: ListEvidence,
+        insideList: Boolean = false,
     ) {
-        if (node == null || !node.isVisibleToUser || budget.length >= MAX_CAPTURE_CHARS) return
+        if (node == null || !node.isVisibleToUser) return
+        // osra#2547 (Codex osra-security#260): a walk cut short by the character budget leaves the rest
+        // of the page unseen — an absent list is unproven then, and the page is read, never dropped as a form.
+        if (budget.length >= MAX_CAPTURE_CHARS) {
+            listEvidence.walkIncomplete = true
+            return
+        }
+        if (runCatching { node.isEditable }.getOrDefault(false)) listEvidence.sawEditableField = true
+        // Metadata is read once, safely, and the values are reused below. A throwing getter is not the
+        // same as missing metadata: the page is in doubt then, so it counts as list-present (read, never
+        // silently dropped) and the walk does not prove a form either.
+        var metadataFailed = false
+        val collectionInfo = runCatching { node.collectionInfo }.getOrElse { metadataFailed = true; null }
+        val collectionItemInfo = runCatching { node.collectionItemInfo }.getOrElse { metadataFailed = true; null }
+        val viewId = runCatching { node.viewIdResourceName.orEmpty() }.getOrElse { metadataFailed = true; "" }
+        val className = runCatching { node.className?.toString().orEmpty() }.getOrElse { metadataFailed = true; "" }
+        if (metadataFailed) {
+            listEvidence.sawListStructure = true
+            listEvidence.walkIncomplete = true
+        }
         if (node.isScrollable) {
-            val rows = node.collectionInfo?.rowCount?.takeIf { it > 0 }
+            listEvidence.sawListStructure = true
+            val rows = collectionInfo?.rowCount?.takeIf { it > 0 }
             val grows = rows != null && rows > (listEvidence.itemCount ?: 0)
             if (grows) listEvidence.itemCount = rows
             if (grows || listEvidence.containerLeft == null) {
@@ -548,9 +638,19 @@ class SocialCapture @Inject constructor(
                     listEvidence.containerRight = listRect.right
                 }
             }
+        } else if (
+            collectionInfo != null || collectionItemInfo != null ||
+                SocialHeuristics.isMessageListClass(className) ||
+                ConversationCapturePolicy.isConversationRow(viewId) || isMessageLikeViewId(viewId)
+        ) {
+            // #2547: a list that is there but cannot be fully read still counts as a list; in doubt the
+            // page is read. Message-shaped rows count too (Codex osra-security#260): a chat with real
+            // message rows and a field is a chat even when no scroll/collection metadata is exposed.
+            // RecyclerView/ListView/GridView class evidence survives pending adapter updates (Ahmed).
+            listEvidence.sawListStructure = true
         }
-        val currentItemIndex = node.collectionItemInfo?.rowIndex?.takeIf { it >= 0 } ?: listItemIndex
-        val isRow = ConversationCapturePolicy.isConversationRow(node.viewIdResourceName.orEmpty())
+        val currentItemIndex = collectionItemInfo?.rowIndex?.takeIf { it >= 0 } ?: listItemIndex
+        val isRow = ConversationCapturePolicy.isConversationRow(viewId)
         val currentRowKey = if (isRow) {
             System.identityHashCode(node).toString()
         } else {
@@ -568,18 +668,25 @@ class SocialCapture @Inject constructor(
                 currentRowRight = null
             }
         }
-        val text = node.text?.toString() ?: node.contentDescription?.toString()
-        if (!text.isNullOrBlank() || ConversationCapturePolicy.isStructuralMarker(node.viewIdResourceName.orEmpty())) {
+        val ownText = node.text?.toString()
+        val text = ownText ?: node.contentDescription?.toString()
+        // #2549: a page that only slides sideways is no list; the title can sit in it.
+        val isList = metadataFailed || runCatching {
+            (node.isScrollable || collectionInfo != null || SocialHeuristics.isMessageListClass(className)) &&
+                SIDEWAYS_CLASSES.none(className::endsWith)
+        }.getOrDefault(true)
+        if (!text.isNullOrBlank() || ConversationCapturePolicy.isStructuralMarker(viewId)) {
             val nodeRect = Rect()
             val hasBounds = runCatching { node.getBoundsInScreen(nodeRect); nodeRect.right > nodeRect.left }.getOrDefault(false)
+            val hasHeight = hasBounds && nodeRect.bottom > nodeRect.top
             out.add(
                 ConversationCapturePolicy.VisibleNode(
                     text = text,
-                    viewIdResourceName = node.viewIdResourceName.orEmpty(),
-                    className = node.className?.toString().orEmpty(),
+                    viewIdResourceName = viewId,
+                    className = className,
                     isEditable = node.isEditable,
                     isFocused = node.isFocused,
-                    parentViewIdResourceName = node.parent?.viewIdResourceName.orEmpty(),
+                    parentViewIdResourceName = parentViewIdResourceName.orEmpty(),
                     conversationRowKey = currentRowKey,
                     windowId = node.windowId,
                     listItemIndex = currentItemIndex,
@@ -587,12 +694,17 @@ class SocialCapture @Inject constructor(
                     boundsRight = if (hasBounds) nodeRect.right else null,
                     rowBoundsLeft = currentRowLeft,
                     rowBoundsRight = currentRowRight,
+                    insideList = insideList,
+                    fromDescription = ownText == null,
+                    boundsTop = if (hasHeight) nodeRect.top else null,
+                    boundsBottom = if (hasHeight) nodeRect.bottom else null,
                 ),
             )
             budget.append(text).append('\n')
         }
         for (i in 0 until node.childCount) {
             val child = node.getChild(i)
+            if (child == null) listEvidence.walkIncomplete = true // an unread child leaves the page unproven
             collectVisibleText(
                 child,
                 budget,
@@ -601,10 +713,15 @@ class SocialCapture @Inject constructor(
                 currentItemIndex,
                 currentRowLeft,
                 currentRowRight,
+                viewId,
                 listEvidence,
+                insideList || isList,
             )
             child?.recycle()
-            if (budget.length >= MAX_CAPTURE_CHARS) return
+            if (budget.length >= MAX_CAPTURE_CHARS) {
+                listEvidence.walkIncomplete = true
+                return
+            }
         }
     }
 
@@ -618,6 +735,7 @@ class SocialCapture @Inject constructor(
     companion object {
         /** Max characters collected from the node tree per accessibility event. */
         const val MAX_CAPTURE_CHARS: Int = 4000
+        private val SIDEWAYS_CLASSES = listOf("ViewPager", "HorizontalScrollView")
         private const val TRAILING_QUIET_MS = 600L
         /** #1453: upper bound on trailing deferral so continuous UI churn cannot starve open-chat capture. */
         const val TRAILING_MAX_WAIT_MS: Long = 2000L

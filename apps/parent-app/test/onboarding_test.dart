@@ -1325,6 +1325,8 @@ void main() {
       expect(
           find.byKey(const ValueKey('onboardingConsentError')), findsOneWidget);
 
+      // The record names the sentence and the box, so both have to be on the page.
+      expect(find.text('Before you add a child, we need to confirm that you are their parent or guardian.'), findsOneWidget);
       await tester.tap(find.byType(CheckboxListTile).first);
       await tester.pumpAndSettle();
       await tester.tap(add);
@@ -1332,7 +1334,11 @@ void main() {
 
       expect(sent, isNotNull);
       expect(sent!['consent'],
-          {'method': 'checkbox_attestation', 'jurisdiction': 'US'},
+          {
+            'method': 'checkbox_attestation',
+            'jurisdiction': 'US',
+            'shownText': {'version': 'child-add-v1', 'locale': 'en'},
+          },
           reason: 'the attestation is the checkbox itself (#1291)');
       await flush(tester);
     });

@@ -9,6 +9,26 @@ import '../../theme/app_tokens.dart';
 /// this app no longer sends or shows them.
 const String kConsentDeclarationMethod = 'checkbox_attestation';
 
+/// The texts a parent can be shown when giving consent for a child. The server keeps the words of each version in every
+/// language (`services/api/src/lib/childConsentText.ts`) and compares them with this app's language files in a test.
+/// Changing `consentNotice`, `consentRegrantNotice` or `p04GuardianConfirm` in any language needs a new version in both.
+enum ChildConsentText {
+  /// `consentNotice` above the box.
+  add('child-add-v1'),
+
+  /// The box alone.
+  addBoxOnly('child-add-box-v1'),
+
+  /// `consentRegrantNotice` above the box.
+  again('child-again-v1');
+
+  const ChildConsentText(this.version);
+  final String version;
+
+  /// Names the text for the consent record. The server looks up the words itself.
+  Map<String, String> shownIn(AppLocalizations l10n) => {'version': version, 'locale': l10n.localeName};
+}
+
 /// The parent's declaration: a notice and the tick-box "I'm this child's parent or legal guardian."
 ///
 /// It replaces the four-method picker (#1291). The sentence is the one the add-child screen already

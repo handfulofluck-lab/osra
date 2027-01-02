@@ -214,10 +214,7 @@ class _SearchEventCard extends StatelessWidget {
                     runSpacing: AppSpace.xs,
                     children: [
                       for (final t in item.concernTypes)
-                        Chip(
-                          visualDensity: VisualDensity.compact,
-                          label: Text(l10n.searchRiskCategory(t), style: Theme.of(context).textTheme.bodySmall),
-                        ),
+                        FittingChip(l10n.searchRiskCategory(t)),
                     ],
                   ),
                 ],

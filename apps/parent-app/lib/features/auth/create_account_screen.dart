@@ -7,6 +7,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/mfa_provider.dart';
 import '../../providers/onboarding_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 import 'auth_messages.dart';
 import 'consent_copy.dart';
 import 'free_trial_card.dart';
@@ -153,12 +154,18 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
   /// UI/UX item 2 on #846: a 48 dp target, brand primary, underlined — a link a parent can see is a link.
   static ButtonStyle consentLinkStyle(BuildContext context) {
     final tokens = context.tokens;
+    final label = Theme.of(context).textTheme.labelLarge;
     return TextButton.styleFrom(
       minimumSize: const Size(48, 48),
       foregroundColor: tokens.primary,
       // #862 UI/UX addendum: these are buttons. An underline breaks at every word gap in Arabic and
       // reads like underscores at large text, so the link colour carries the affordance instead.
-      textStyle: const TextStyle(decoration: TextDecoration.none),
+      // The theme's font, as on every other button; a style of its own would drop it.
+      textStyle: TextStyle(
+        fontFamily: label?.fontFamily,
+        fontFamilyFallback: label?.fontFamilyFallback,
+        decoration: TextDecoration.none,
+      ),
     );
   }
 
@@ -171,6 +178,13 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
     final copy = ref.watch(consentCopyProvider(locale));
     final providerError = authErrorText(l10n, auth.error);
     final shownError = _formError ?? providerError;
+    final form = [
+      (l10n.yourNameLabel, 0),
+      (l10n.emailLabel, 0),
+      (l10n.passwordLabel, 1),
+      (l10n.familyNameLabel, 0),
+      (l10n.regionLabel, 1),
+    ];
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.createAccount)),
@@ -261,94 +275,108 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
                   // UI/UX: identity first, then the family — the order a parent expects to type in. The
                   // keyboard walks down with Next and Done submits; autofill names each field for the
                   // phone's password manager.
-                  TextField(
-                    controller: _displayName,
-                    autofillHints: const [AutofillHints.name],
-                    textInputAction: TextInputAction.next,
-                    decoration: InputDecoration(
-                      labelText: l10n.yourNameLabel,
-                      // B6 (#862 condition 2): a helper or an error is a sentence, and a sentence is
-                      // never cut with an ellipsis at 320 px / 200 % text.
-                      helperMaxLines: 3,
-                      errorMaxLines: 3,
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpace.md),
-                  TextField(
-                    controller: _email,
-                    keyboardType: TextInputType.emailAddress,
-                    autofillHints: const [AutofillHints.email],
-                    textInputAction: TextInputAction.next,
-                    decoration: InputDecoration(
-                      labelText: l10n.emailLabel,
-                      // B6 (#862 condition 2): a helper or an error is a sentence, and a sentence is
-                      // never cut with an ellipsis at 320 px / 200 % text.
-                      helperMaxLines: 3,
-                      errorMaxLines: 3,
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpace.md),
-                  TextField(
-                    controller: _password,
-                    obscureText: _obscured,
-                    autofillHints: const [AutofillHints.newPassword],
-                    textInputAction: TextInputAction.next,
-                    onSubmitted: (_) => _familyNameFocus.requestFocus(),
-                    decoration: InputDecoration(
-                      labelText: l10n.passwordLabel,
-                      // The rule is stated before the error, not only after it (UI/UX item 2).
-                      helperText: l10n.passwordMinHint,
-                      suffixIcon: IconButton(
-                        key: const ValueKey('togglePassword'),
-                        tooltip: _obscured ? l10n.showPassword : l10n.hidePassword,
-                        icon: Icon(_obscured ? Icons.visibility : Icons.visibility_off),
-                        onPressed: () => setState(() => _obscured = !_obscured),
+                  FittingLabel(
+                    label: l10n.yourNameLabel,
+                    form: form,
+                    builder: (context, labelInField) => TextField(
+                      controller: _displayName,
+                      autofillHints: const [AutofillHints.name],
+                      textInputAction: TextInputAction.next,
+                      decoration: InputDecoration(
+                        labelText: labelInField,
+                        // B6 (#862 condition 2): a helper or an error is a sentence, and a sentence is
+                        // never cut with an ellipsis at 320 px / 200 % text.
+                        helperMaxLines: 3,
+                        errorMaxLines: 3,
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
                       ),
-                      // B6 (#862 condition 2): a helper or an error is a sentence, and a sentence is
-                      // never cut with an ellipsis at 320 px / 200 % text.
-                      helperMaxLines: 3,
-                      errorMaxLines: 3,
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
                     ),
                   ),
                   const SizedBox(height: AppSpace.md),
-                  TextField(
-                    controller: _familyName,
-                    focusNode: _familyNameFocus,
-                    textInputAction: TextInputAction.done,
-                    onSubmitted: (_) => _submit(data),
-                    decoration: InputDecoration(
-                      labelText: l10n.familyNameLabel,
-                      // Co-parents see this name, so the field says so (UI/UX recommendation).
-                      helperText: l10n.familyNameHelper,
-                      // B6 (#862 condition 2): a helper or an error is a sentence, and a sentence is
-                      // never cut with an ellipsis at 320 px / 200 % text.
-                      helperMaxLines: 3,
-                      errorMaxLines: 3,
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+                  FittingLabel(
+                    label: l10n.emailLabel,
+                    form: form,
+                    builder: (context, labelInField) => TextField(
+                      controller: _email,
+                      keyboardType: TextInputType.emailAddress,
+                      autofillHints: const [AutofillHints.email],
+                      textInputAction: TextInputAction.next,
+                      decoration: InputDecoration(
+                        labelText: labelInField,
+                        // B6 (#862 condition 2): a helper or an error is a sentence, and a sentence is
+                        // never cut with an ellipsis at 320 px / 200 % text.
+                        helperMaxLines: 3,
+                        errorMaxLines: 3,
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+                      ),
                     ),
                   ),
                   const SizedBox(height: AppSpace.md),
-                  DropdownButtonFormField<String>(
-                    initialValue: _region,
-                    isExpanded: true,
-                    decoration: InputDecoration(
-                      labelText: l10n.regionLabel,
-                      // B6 (#862 condition 2): a helper or an error is a sentence, and a sentence is
-                      // never cut with an ellipsis at 320 px / 200 % text.
-                      helperMaxLines: 3,
-                      errorMaxLines: 3,
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+                  FittingLabel(
+                    label: l10n.passwordLabel,
+                    iconsInField: 1,
+                    form: form,
+                    builder: (context, labelInField) => TextField(
+                      controller: _password,
+                      obscureText: _obscured,
+                      autofillHints: const [AutofillHints.newPassword],
+                      textInputAction: TextInputAction.next,
+                      onSubmitted: (_) => _familyNameFocus.requestFocus(),
+                      decoration: InputDecoration(
+                        labelText: labelInField,
+                        // The rule is stated before the error, not only after it (UI/UX item 2).
+                        helperText: l10n.passwordMinHint,
+                        suffixIcon: IconButton(
+                          key: const ValueKey('togglePassword'),
+                          tooltip: _obscured ? l10n.showPassword : l10n.hidePassword,
+                          icon: Icon(_obscured ? Icons.visibility : Icons.visibility_off),
+                          onPressed: () => setState(() => _obscured = !_obscured),
+                        ),
+                        // B6 (#862 condition 2): a helper or an error is a sentence, and a sentence is
+                        // never cut with an ellipsis at 320 px / 200 % text.
+                        helperMaxLines: 3,
+                        errorMaxLines: 3,
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+                      ),
                     ),
-                    items: [
-                      DropdownMenuItem(value: 'US', child: Text(l10n.regionUS)),
-                      DropdownMenuItem(value: 'EU', child: Text(l10n.regionEU)),
-                      DropdownMenuItem(value: 'UK', child: Text(l10n.regionUK)),
-                      DropdownMenuItem(value: 'OTHER', child: Text(l10n.regionOther)),
-                    ],
-                    onChanged: (v) => setState(() => _region = v ?? 'US'),
+                  ),
+                  const SizedBox(height: AppSpace.md),
+                  FittingLabel(
+                    label: l10n.familyNameLabel,
+                    form: form,
+                    builder: (context, labelInField) => TextField(
+                      controller: _familyName,
+                      focusNode: _familyNameFocus,
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: (_) => _submit(data),
+                      decoration: InputDecoration(
+                        labelText: labelInField,
+                        // Co-parents see this name, so the field says so (UI/UX recommendation).
+                        helperText: l10n.familyNameHelper,
+                        // B6 (#862 condition 2): a helper or an error is a sentence, and a sentence is
+                        // never cut with an ellipsis at 320 px / 200 % text.
+                        helperMaxLines: 3,
+                        errorMaxLines: 3,
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpace.md),
+                  FittingLabel(
+                    label: l10n.regionLabel,
+                    iconsInField: 1,
+                    form: form,
+                    builder: (context, labelInField) => FittingDropdown<String>(
+                      label: labelInField,
+                      value: _region,
+                      items: [
+                        DropdownMenuItem(value: 'US', child: Text(l10n.regionUS)),
+                        DropdownMenuItem(value: 'EU', child: Text(l10n.regionEU)),
+                        DropdownMenuItem(value: 'UK', child: Text(l10n.regionUK)),
+                        DropdownMenuItem(value: 'OTHER', child: Text(l10n.regionOther)),
+                      ],
+                      onChanged: (v) => setState(() => _region = v ?? 'US'),
+                    ),
                   ),
                   const SizedBox(height: AppSpace.lg),
                   if (data.freeTrialDays > 0) ...[
@@ -380,6 +408,8 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
                       value: _accepted,
                       controlAffinity: ListTileControlAffinity.leading,
                       contentPadding: EdgeInsets.zero,
+                      // With large text the sentence takes many lines; the box belongs beside the first.
+                      titleAlignment: isLargeText(context) ? ListTileTitleAlignment.top : null,
                       onChanged: (v) => setState(() {
                         _accepted = v ?? false;
                         if (_accepted) _consentMissing = false;
@@ -417,6 +447,8 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
                       value: _accepted,
                       controlAffinity: ListTileControlAffinity.leading,
                       contentPadding: EdgeInsets.zero,
+                      // With large text the sentence takes many lines; the box belongs beside the first.
+                      titleAlignment: isLargeText(context) ? ListTileTitleAlignment.top : null,
                       onChanged: (v) => setState(() {
                         _accepted = v ?? false;
                         if (_accepted) _consentMissing = false;

@@ -187,8 +187,10 @@ class ProtectionEndTest {
         assertTrue(poller.contains("consent.onReadRefused(response.code(), body)"))
         assertTrue(poller.contains("if (consent.isPaused()) rules.refresh()"))
         assertTrue(poller.contains("val commands = runnable(response.body().orEmpty())"))
+        val host = source("services/ForegroundCommandHost.kt")
+        assertTrue(host.contains("commandPoller.pollOnceWithCadence("))
+        assertFalse("a commands 200 must not switch collection on", host.contains("consentState.onPollStatus(200)"))
         val service = source("services/LocationService.kt")
-        assertTrue(service.contains("val commands = commandPoller.runnable(response.body().orEmpty())"))
         assertFalse("a commands 200 must not switch collection on", service.contains("consentState.onPollStatus(200)"))
     }
 

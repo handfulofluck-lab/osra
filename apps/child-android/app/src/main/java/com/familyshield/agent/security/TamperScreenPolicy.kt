@@ -437,6 +437,7 @@ object TamperScreenPolicy {
         windowTitle: CharSequence? = null,
         batteryList: BatteryListPage? = null,
         batteryPagesOpen: Boolean = false,
+        vpnServiceNames: Set<String> = emptySet(),
     ): TamperScreen = classifyWithReason(
         packageName = packageName,
         texts = texts,
@@ -454,6 +455,7 @@ object TamperScreenPolicy {
         windowTitle = windowTitle,
         batteryList = batteryList,
         batteryPagesOpen = batteryPagesOpen,
+        vpnServiceNames = vpnServiceNames,
     ).screen
 
     /**
@@ -491,13 +493,17 @@ object TamperScreenPolicy {
         batteryList: BatteryListPage? = null,
         /** The parent is in the battery way out after the PIN: see `BatteryWayOut.pagesOpen`. */
         batteryPagesOpen: Boolean = false,
+        /** The names Android's VPN pages show for our VPN service: see [VpnServiceName]. */
+        vpnServiceNames: Set<String> = emptySet(),
     ): TamperClassification {
         val none = TamperClassification(TamperScreen.NONE)
         if (packageName == VPN_DIALOG_PACKAGE) {
             if (!filterProtectionActive) return none
             val dialogText = texts.filterNotNull().map { normalize(it.toString()) }
             val label = normalize(agentLabel)
-            val mentionsAgent = label.isNotEmpty() && dialogText.any { it.contains(label) }
+            // The question names the app inside a sentence, with the package beside a name that isn't Latin.
+            val mentionsAgent = (label.isNotEmpty() && dialogText.any { it.contains(label) }) ||
+                namesVpnService(dialogText, vpnServiceNames) || dialogText.any { namesPackage(it, agentPackage) }
             val managesFilter = simpleName(windowClass) == "ManageDialog" && mentionsAgent
             val confirmByClass = simpleName(windowClass) == "ConfirmDialog"
             val confirmByTitle = dialogText.any { it in VPN_CONSENT_TITLES }
@@ -553,7 +559,17 @@ object TamperScreenPolicy {
         }
         val names = listOf(agentLabel, adminLabel, agentPackage).map { normalize(it) }.filter { it.isNotEmpty() }
         val namesUs = lower.any { t -> names.any { t.contains(it) } }
-        if (!namesUs) return none
+        if (!namesUs) {
+            // Here the VPN service's own name counts, and nowhere else in Settings: it can be an everyday word.
+            val ourVpnPage = packageName == "com.android.settings" && SpecialAccess.VPN in ourSpecialAccess &&
+                simpleName(windowClass) !in NEVER_CLASSES && namesVpnService(lower, vpnServiceNames) &&
+                SPECIAL_ACCESS_WORDS.getValue(SpecialAccess.VPN).any { joinedAll.contains(normalize(it)) }
+            return if (ourVpnPage) {
+                TamperClassification(TamperScreen.SPECIAL_ACCESS, TamperMatchRule.WORDS_SPECIAL_ACCESS, "SPECIAL_ACCESS_WORDS.VPN")
+            } else {
+                none
+            }
+        }
 
         // Antigravity's R1 on #813: NEVER_CLASSES is checked here, before every protection rule below, so the
         // accessibility list, the settings hub and the runtime prompt cannot be caught by the description text or
@@ -666,6 +682,18 @@ object TamperScreenPolicy {
                 TamperClassification(TamperScreen.APP_INFO, TamperMatchRule.WORDS_APP_INFO, "APP_INFO_VERBS")
             else -> none
         }
+    }
+
+    /** Only as a whole text: the Arabic name is an ordinary word and stands in many sentences. */
+    private fun namesVpnService(texts: List<String>, names: Set<String>): Boolean {
+        val ours = names.map { normalize(it).trim() }.filter { it.isNotEmpty() }
+        return texts.any { it.trim() in ours }
+    }
+
+    /** The package as a whole, not the start or the end of a longer one. */
+    private fun namesPackage(text: String, agentPackage: String): Boolean {
+        val ours = normalize(agentPackage)
+        return ours.isNotEmpty() && Regex("(?<![a-z0-9_.])" + Regex.escape(ours) + "(?![a-z0-9_]|\\.[a-z0-9_])").containsMatchIn(text)
     }
 
     private fun isBatteryPageOfWayOut(
