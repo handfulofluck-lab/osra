@@ -27,9 +27,9 @@ enum class PairingFailure {
             else -> UNFINISHED
         }
 
-        /** For the log. The text of any other failure stays out: a JSON error quotes the answer, token and all. */
+        /** For the log. The text of any other failure stays out: a JSON error quotes the answer, a lost connection names the server. */
         fun logLine(e: Throwable): String = when (e) {
-            is ServerAnswer, is IOException, is Unfinished -> "pairing failed: ${e.javaClass.simpleName}: ${e.message}"
+            is ServerAnswer, is Unfinished -> "pairing failed: ${e.javaClass.simpleName}: ${e.message}"
             else -> "pairing failed: ${e.javaClass.simpleName}"
         }
     }

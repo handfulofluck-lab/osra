@@ -108,6 +108,7 @@ object ChildHomePolicy {
             val cut = name.take(length).trimEnd()
             // A direction mark alone is no name; a heart is one. An ellipsis never stands for the whole name.
             if (cut.none { it.category != CharCategory.FORMAT }) break
+            if (!endsInAName(name, cut)) continue
             // AdultsNameFormatter isolates each name; a cut must not leave an isolate open.
             val open = cut.count { it in ISOLATE_STARTS } - cut.count { it == ISOLATE_END }
             val shorter = label.replace(name, cut + "…" + ISOLATE_END.toString().repeat(open.coerceAtLeast(0)))
@@ -115,6 +116,13 @@ object ChildHomePolicy {
             shortest = shorter
         }
         return shortest
+    }
+
+    /** With two or three adults a cut ends in a name, never in the "and" between them. */
+    private fun endsInAName(names: String, cut: String): Boolean {
+        if (names.none { it in ISOLATE_STARTS }) return true
+        val open = cut.count { it in ISOLATE_STARTS } > cut.count { it == ISOLATE_END }
+        return open && cut.substring(cut.indexOfLast { it in ISOLATE_STARTS }).any { it.category != CharCategory.FORMAT }
     }
 
     /**
