@@ -32,7 +32,7 @@ class UsageReportCountersWiringTest {
         assertTrue("it feeds the limit's counters", body.contains("rules.onForegroundEvent(pkg, ts)"))
         assertTrue(
             "and writes the Room row the report is built from",
-            body.contains("usageEventDao().insert(UsageEventEntity(packageId = pkg, timestamp = ts))"),
+            body.contains("usageEventDao().insert(UsageEventEntity(packageId = pkg, timestamp = ts).ownedBy(owner, waitingClock()))"),
         )
     }
 

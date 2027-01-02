@@ -108,6 +108,8 @@ class SocialScanQueue @Inject constructor(
     internal val contextBuffer = MessageContextBuffer()
     private val contextLock = Any()
 
+    /** The settings period the lines in [contextBuffer] belong to. */
+    private var contextPeriod: String? = null
     /** Moves on whenever all context is cleared, so a line that was read before is not added after it. */
     private var contextEpoch = 0L
     private var lastNotificationJob: Job? = null
@@ -138,15 +140,16 @@ class SocialScanQueue @Inject constructor(
     internal val stagedContextSink: StagedChatLineSink = object : StagedChatLineSink {
         override fun onLine(line: StagedChatLine) {
             if (!contextEnabled) return
-            val uploads = synchronized(contextLock) {
+            val (period, uploads) = synchronized(contextLock) {
+                val period = keepContextOfOnePeriodLocked()
                 val out = contextBuffer.recordLine(line)
                 rescheduleContextExpiryLocked(line.observedAtElapsedMs)
-                out
+                period to out
             }
             if (uploads.isNotEmpty()) {
                 scope.launch {
                     for (upload in uploads) {
-                        sendContextUpload(upload)
+                        sendContextUpload(upload, period)
                     }
                 }
             }
@@ -298,6 +301,12 @@ class SocialScanQueue @Inject constructor(
         switchOffMarks.readMoment(app, maxOf(waitingClock(), endedAtMs + 1)).also { newestReadMs = maxOf(newestReadMs, it) }
     }
 
+    /** The settings period and the plan number a line belongs to: those of the moment it was read (ADR-0099). */
+    data class ReadUnder(val consentPeriod: String?, val planVersion: Int?)
+
+    /** For a line that is read now. A line can wait here for a long upload, and a pause can come and go meanwhile. */
+    fun readUnder() = ReadUnder(settings.consentPeriodSync(), settings.planVersionSync())
+
     /**
      * Queues one capture **durably** (plan 2.6: a Room row, so a kill, a reboot or an offline stretch
      * loses nothing) and flushes after [FLUSH_DELAY_MS] of quiet. Dedupe is applied before the row is written, the
@@ -324,6 +333,7 @@ class SocialScanQueue @Inject constructor(
     ) {
         if (text.isBlank()) return
         val readAt = readAtMs ?: readMoment(app)
+        val under = readUnder()
         scope.launch(storeInOrder) {
             enqueueDurable(
                 app,
@@ -338,6 +348,7 @@ class SocialScanQueue @Inject constructor(
                 senderIsService = senderIsService,
                 admittedAtMs = admittedAtMs,
                 readAtMs = readAt,
+                readUnder = under,
             )
         }
     }
@@ -370,7 +381,9 @@ class SocialScanQueue @Inject constructor(
         val observedAtElapsedMs = elapsedClock()
         val admittedAtMs = System.currentTimeMillis()
         val readAt = lines.map { it.app }.distinct().associateWith(::readMoment)
+        val under = readUnder()
         return synchronized(contextLock) {
+            keepContextOfOnePeriodLocked() // first: a new period clears the context, which moves the epoch on
             val observedEpoch = contextEpoch
             val previous = lastNotificationJob
             scope.launch(storeInOrder) {
@@ -388,6 +401,7 @@ class SocialScanQueue @Inject constructor(
                         direction = line.direction,
                         admittedAtMs = admittedAtMs,
                         readAtMs = readAt.getValue(line.app),
+                        readUnder = under,
                         notificationBatch = batch,
                         onNewContextLine = { occurrenceId ->
                             synchronized(contextLock) {
@@ -435,11 +449,13 @@ class SocialScanQueue @Inject constructor(
         arrivedAfterMs: Long? = null,
         isValid: () -> Boolean = { true },
         readAtMs: Long? = null,
+        readUnder: ReadUnder? = null,
         notificationBatch: NotificationLineBatch? = null,
         onNewContextLine: ((occurrenceId: String) -> Unit)? = null,
     ): Boolean {
         if (text.isBlank()) return true
         val readAt = readAtMs ?: readMoment(app)
+        val under = readUnder ?: readUnder()
         return mutex.withLock {
             if (!isValid()) return@withLock false
             if (!deleteWaitingLocked()) return@withLock false
@@ -488,6 +504,9 @@ class SocialScanQueue @Inject constructor(
                 secondCopy = userId > 0,
                 direction = directionToScanWire(direction),
                 scanScope = activeCollectScope,
+                consentPeriod = under.consentPeriod,
+                planVersion = under.planVersion,
+                eventId = java.util.UUID.randomUUID().toString(),
                 senderIsService = senderIsService,
             )
             val insertionResult = runCatching {
@@ -505,12 +524,15 @@ class SocialScanQueue @Inject constructor(
                 Log.w(TAG, "waiting messages full: $droppedForRoom dropped since the app started")
             }
             dedupe.record(app, contact, text, admittedAtMs, source, occurrenceId, userId = userId)
-            if (newlyInserted && !durableId.isNullOrBlank() && lineDecision?.outcome != NotificationLineMarks.Outcome.NEW_WITHOUT_CONTEXT) {
+            // Context is only for lines of the present period.
+            val ofPresentPeriod = under.consentPeriod == settings.consentPeriodSync()
+            if (newlyInserted && ofPresentPeriod && !durableId.isNullOrBlank() && lineDecision?.outcome != NotificationLineMarks.Outcome.NEW_WITHOUT_CONTEXT) {
                 onNewContextLine?.invoke(durableId)
             }
             if (newlyInserted && decision.canSignAndUpload) {
                 if (contextEnabled && insertedRowId != null && !durableId.isNullOrBlank()) {
                     synchronized(contextLock) {
+                        keepContextOfOnePeriodLocked()
                         rememberOccurrenceLocked(insertedRowId, durableId)
                     }
                 }
@@ -547,7 +569,7 @@ class SocialScanQueue @Inject constructor(
      * lines of any other pairing.
      */
     suspend fun flush() {
-        val contextUploads = mutableListOf<MessageContextBuffer.ContextUpload>()
+        val contextUploads = mutableListOf<Pair<String?, MessageContextBuffer.ContextUpload>>()
         mutex.withLock {
             val callerJob = currentCoroutineContext()[Job]
             if (flushJob != null && flushJob !== callerJob) flushJob?.cancel()
@@ -603,9 +625,11 @@ class SocialScanQueue @Inject constructor(
                     .getOrDefault(emptyList())
             }
             val waiting = (oldest + newest.asReversed()).distinctBy { it.id }
-            val batch = ScanQueuePolicy.nextBatch(retry.order(waiting, waiting.size) { it.id }) { retry.isAside(it.id) }
+            val ready = retry.order(waiting, waiting.size) { it.id }.filterNot { retry.isResting(it.id, now) }
+            val batch = ScanQueuePolicy.nextBatch(ready) { retry.isAside(it.id) }
             if (batch.isEmpty()) {
-                if (paceWaitMs > 0L && runCatching { dao.count() }.getOrDefault(0) > 0) armFlushLocked(paceWaitMsLocked())
+                val nextMs = if (paceWaitMs > 0L) paceWaitMsLocked() else retry.firstAloneMs(waitingClock())
+                if (nextMs != null && runCatching { dao.count() }.getOrDefault(0) > 0) armFlushLocked(nextMs)
                 return@withLock
             }
             val childId = settings.childId()
@@ -630,17 +654,24 @@ class SocialScanQueue @Inject constructor(
                         contactUncertain = row.contactUncertain,
                         secondCopy = if (row.secondCopy) true else null,
                         direction = row.direction,
+                        consentPeriod = row.consentPeriod,
+                        eventId = row.eventId,
                         senderIsService = row.senderIsService,
                     )
                 },
-                post = { items -> api.postSocialScanBatch(SocialScanBatchDto(deviceId = deviceId, items = items)).results },
+                post = { items, number -> api.postSocialScanBatch(SocialScanBatchDto(deviceId = deviceId, items = items), number).results },
                 isPermanentRejection = { e -> e is retrofit2.HttpException && ScanQueuePolicy.isRefusal(e.code()) },
                 isImmediateDropReason = { reason -> reason in IMMEDIATE_DROP_REASONS },
                 isPauseReason = { reason -> reason in ScanQueuePolicy.PAUSE_REASONS },
                 isServerFault = { e -> e is retrofit2.HttpException && e.code() >= 500 },
                 retryAfterMs = ScanRetryState::retryAfterMs,
+                isUnfinished = { e ->
+                    e is retrofit2.HttpException &&
+                        ScanQueuePolicy.isUnfinished(e.code(), runCatching { e.response()?.errorBody()?.string() }.getOrNull())
+                },
                 mayContinue = { !deleteWaiting && !consent.isPaused() },
                 mayGo = ::mayGo,
+                planVersion = { it.planVersion },
             ).send(batch, alone = { row -> retry.isAside(row.id) })
             val nowElapsed = elapsedClock()
             for ((row, result) in outcome.sentResults) {
@@ -653,19 +684,20 @@ class SocialScanQueue @Inject constructor(
                 runCatching { dao.delete(row.id) }
                 // #1435: CommsLogger.persist already runs unknown-contact alerting for SMS rows.
                 if (row.app != CommsSmsScanPolicy.APP_KEY) {
-                    row.contact?.let { maybeAlertUnknownContact(it, row.app) }
+                    row.contact?.let { maybeAlertUnknownContact(it, row.app, row.consentPeriod, row.planVersion) }
                 }
                 // Item 7 trigger (Codex 7254047937): `ok` alone is NEVER permission to send context.
                 // Context uploads ONLY with an opaque server receipt issued for a concerning verdict.
                 if (contextEnabled && result.flagged && !result.contextReceipt.isNullOrBlank() && occurrenceId != null) {
-                    val upload = synchronized(contextLock) {
-                        contextBuffer.onConcerningReceipt(
+                    val (period, upload) = synchronized(contextLock) {
+                        keepContextOfOnePeriodLocked() to contextBuffer.onConcerningReceipt(
                             occurrenceId = occurrenceId,
                             receipt = result.contextReceipt,
                             nowElapsedMs = nowElapsed,
+                            planVersion = row.planVersion,
                         )
                     }
-                    if (upload != null) contextUploads += upload
+                    if (upload != null) contextUploads += period to upload
                 }
             }
             // osra-security#113 (#1435): server refused for good (monitoring switch off / invalid SMS source / 403) —
@@ -683,11 +715,17 @@ class SocialScanQueue @Inject constructor(
                 }
                 runCatching { dao.bumpAttempts(row.id) }
             }
+            for (row in outcome.idTaken) {
+                runCatching { dao.setEventId(row.id, java.util.UUID.randomUUID().toString()) }
+            }
             val settled = outcome.sent + outcome.dropped
             retry.answered((settled + outcome.rejected).map { it.id })
             val networkFailure = outcome.failed.isNotEmpty()
             if (networkFailure) {
                 retry.failed(outcome.failed.map { it.id }, outcome.serverFault, waitingClock(), outcome.retryAfterMs)
+            }
+            if (outcome.unfinished.isNotEmpty()) {
+                retry.unfinished(outcome.unfinished.map { it.id }, waitingClock(), outcome.unfinishedAfterMs, outcome.gaveUp)
             }
             if (contextEnabled) {
                 synchronized(contextLock) {
@@ -695,17 +733,24 @@ class SocialScanQueue @Inject constructor(
                 }
             }
             val remaining = runCatching { dao.count() }.getOrDefault(0)
+            val firstAloneMs = retry.firstAloneMs(waitingClock())
+            // The sweep comes in any case, also when the app is gone before its own timer.
+            if (outcome.unfinished.isNotEmpty() && !networkFailure) retryScheduler()
             if (ScanQueuePolicy.retryLater(networkFailure, remaining)) {
                 retryScheduler()
                 reconnectWatcher(::sendWithoutOwnWait)
+            } else if (outcome.gaveUp) {
+                return@withLock
             } else if (ScanQueuePolicy.continueBacklog(batch.size, settled.size, networkFailure, remaining)) {
                 armFlushLocked(FLUSH_DELAY_MS)
             } else if (paceWaitMs > 0L && !networkFailure && remaining > 0) {
                 armFlushLocked(paceWaitMsLocked())
+            } else if (firstAloneMs != null && !networkFailure && remaining > 0) {
+                armFlushLocked(firstAloneMs)
             }
         }
-        for (upload in contextUploads) {
-            sendContextUpload(upload)
+        for ((period, upload) in contextUploads) {
+            sendContextUpload(upload, period)
         }
     }
 
@@ -839,6 +884,19 @@ class SocialScanQueue @Inject constructor(
         contextExpiryJob = null
     }
 
+    /**
+     * Lines from two settings periods never go out together: the first look after a change drops the older ones. Returns
+     * the present period.
+     */
+    private fun keepContextOfOnePeriodLocked(): String? {
+        val present = settings.consentPeriodSync()
+        if (present != contextPeriod) {
+            clearContextStateLocked()
+            contextPeriod = present
+        }
+        return present
+    }
+
     private fun rescheduleContextExpiryLocked(nowElapsedMs: Long) {
         contextExpiryJob?.cancel()
         contextExpiryJob = null
@@ -846,19 +904,20 @@ class SocialScanQueue @Inject constructor(
         val delayMs = contextBuffer.nextExpiryDelayMs(nowElapsedMs) ?: return
         contextExpiryJob = scope.launch {
             delay(delayMs)
-            val expired = synchronized(contextLock) {
+            val (period, expired) = synchronized(contextLock) {
+                val period = keepContextOfOnePeriodLocked()
                 val now = elapsedClock()
                 val drained = contextBuffer.drainExpired(now)
                 rescheduleContextExpiryLocked(now)
-                drained
+                period to drained
             }
             for (upload in expired) {
-                sendContextUpload(upload)
+                sendContextUpload(upload, period)
             }
         }
     }
 
-    private suspend fun sendContextUpload(upload: MessageContextBuffer.ContextUpload) {
+    private suspend fun sendContextUpload(upload: MessageContextBuffer.ContextUpload, period: String?) {
         if (!contextEnabled || (upload.before.isEmpty() && upload.after.isEmpty())) return
         val deviceId = settings.deviceId() ?: return
         runCatching {
@@ -868,7 +927,9 @@ class SocialScanQueue @Inject constructor(
                     receipt = upload.receipt,
                     before = upload.before.takeIf { it.isNotEmpty() }?.map { it.toDto() },
                     after = upload.after.takeIf { it.isNotEmpty() }?.map { it.toDto() },
+                    consentPeriod = period,
                 ),
+                upload.planVersion,
             )
         }
     }
@@ -884,7 +945,7 @@ class SocialScanQueue @Inject constructor(
         )
 
     /** Raises at most one unknown_contact alert per hour for a numeric contact not in the allowlist. */
-    private suspend fun maybeAlertUnknownContact(contact: String, app: String) {
+    private suspend fun maybeAlertUnknownContact(contact: String, app: String, period: String?, planVersion: Int?) {
         val digits = contact.filter { it.isDigit() }
         if (digits.length < Allowlist.MIN_NUMBER_DIGITS) return // a name, not a number
         val allowlist = rules.contactAllowlist()
@@ -904,7 +965,9 @@ class SocialScanQueue @Inject constructor(
                     title = "Unknown contact",
                     body = "Child contacted/received from $digits via $app",
                     metadata = mapOf("contact" to digits),
+                    consentPeriod = period,
                 ),
+                planVersion,
             )
         }
     }

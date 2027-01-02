@@ -42,7 +42,30 @@ internal data class SealedUsageBatch(
     val continuationPkgAtBatchEnd: String? = null,
     val eventTotalMinutes: Int = legacyTotalMinutes,
     val backfillMinutes: Int = 0,
-)
+    /** ADR-0094: when the oldest event in each window was read, by window id, on the waiting clock. */
+    val readAt: Map<String, Long> = emptyMap(),
+    /** The same for [finalRemainderMap]. */
+    val remainderReadAt: Long? = null,
+    /** ADR-0099: the plan number of its events, the lowest when they differ, null when one has none. */
+    val planVersion: Int? = null,
+) {
+    /** The same batch when all windows stay. */
+    fun keepWindows(keep: (UsageWindowDto) -> Boolean): SealedUsageBatch {
+        val left = windows.filter(keep)
+        if (left.size == windows.size) return this
+        val total = left.sumOf { it.totalMinutes }.coerceAtMost(1440)
+        return copy(
+            windows = left,
+            legacyTotalMinutes = total,
+            eventTotalMinutes = total,
+            legacyAppUsage = left
+                .flatMap { it.appUsage }
+                .groupBy { it.packageId }
+                .map { (pkg, list) -> AppUsageDto(pkg, list.sumOf { it.minutes }.coerceAtMost(1440)) }
+                .sortedBy { it.packageId },
+        )
+    }
+}
 
 private data class LocalDaySlice(
     val childLocalDate: String,
@@ -349,6 +372,8 @@ internal class UsageTelemetryBatchCoordinator(
         nowMs: Long,
         carriedMs: Map<String, Long>,
         carriedRemainderDay: String?,
+        /** Where counting stops when that is not now, see [WaitingUsage.firstPause]. */
+        endMs: Long = nowMs,
     ) {
         val zoneId = zoneIdProvider()
         val currentChildLocalDate = Instant.ofEpochMilli(nowMs).atZone(zoneId).toLocalDate().toString()
@@ -364,16 +389,16 @@ internal class UsageTelemetryBatchCoordinator(
             // Codex #1837 (7665058132): drop windows that have aged past the server's 30-day retention
             // horizon so an expired sealed batch can never wedge newer eligible usage forever.
             val pending = if (rawPending != null) {
-                val eligibleWindows = rawPending.windows.filter { w ->
+                val pruned = rawPending.keepWindows { w ->
                     val startMs = runCatching { Instant.parse(w.startedAt).toEpochMilli() }.getOrDefault(Long.MIN_VALUE)
                     startMs >= minEligibleMs
                 }
                 when {
-                    eligibleWindows.size == rawPending.windows.size -> rawPending
-                    eligibleWindows.isEmpty() -> {
+                    pruned === rawPending -> rawPending
+                    pruned.windows.isEmpty() -> {
                         // Entire persisted batch expired outside 30-day retention: advance past it cleanly
                         // without posting expired data, then continue to any newer eligible events.
-                        onBatchCommitted(rawPending.copy(windows = emptyList(), legacyTotalMinutes = 0, legacyAppUsage = emptyList()))
+                        onBatchCommitted(pruned)
                         writePendingBatchJson(null)
                         cursorStartMs = maxOf(cursorStartMs, rawPending.batchEndMs)
                         cursorRemainders = emptyMap()
@@ -381,17 +406,6 @@ internal class UsageTelemetryBatchCoordinator(
                         continue
                     }
                     else -> {
-                        val prunedTotal = eligibleWindows.sumOf { it.totalMinutes }.coerceAtMost(1440)
-                        val pruned = rawPending.copy(
-                            windows = eligibleWindows,
-                            legacyTotalMinutes = prunedTotal,
-                            eventTotalMinutes = prunedTotal,
-                            legacyAppUsage = eligibleWindows
-                                .flatMap { it.appUsage }
-                                .groupBy { it.packageId }
-                                .map { (pkg, list) -> AppUsageDto(pkg, list.sumOf { it.minutes }.coerceAtMost(1440)) }
-                                .sortedBy { it.packageId },
-                        )
                         writePendingBatchJson(SealedUsageBatchCodec.encode(pruned))
                         pruned
                     }
@@ -408,18 +422,18 @@ internal class UsageTelemetryBatchCoordinator(
                     cursorRemainders = emptyMap()
                     cursorRemainderDay = currentChildLocalDate
                 }
-                val events = readEvents(cursorStartMs, nowMs)
+                val events = readEvents(cursorStartMs, endMs)
                 val built = buildBatchOverride?.invoke(
                     events,
                     cursorStartMs,
-                    nowMs,
+                    endMs,
                     zoneId,
                     cursorRemainders,
                     cursorRemainderDay,
                 ) ?: splitUsageAcrossMidnight(
                     events = events,
                     windowStartMs = cursorStartMs,
-                    windowEndMs = nowMs,
+                    windowEndMs = endMs,
                     zoneId = zoneId,
                     ownPackage = ownPackage,
                     carriedMs = cursorRemainders,
@@ -447,7 +461,7 @@ internal class UsageTelemetryBatchCoordinator(
             cursorRemainderDay = batch.finalRemainderDay
             batchesSent += 1
 
-            val shouldDrainNext = batch.hasMoreWindows || (wasPendingReplay && nowMs > batch.batchEndMs)
+            val shouldDrainNext = batch.hasMoreWindows || (wasPendingReplay && endMs > batch.batchEndMs)
             if (!shouldDrainNext) break
         }
     }

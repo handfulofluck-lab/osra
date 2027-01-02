@@ -503,7 +503,7 @@ class SevenDaysWaitingTest {
         pairingChanges("child", "device")
         withTimeout(5_000) { while (phone.marks.toDelete().isNotEmpty()) delay(5) } // with the lines, not at the next flush
         assertEquals(0, db.pendingScanDao().count())
-        assertTrue("also on the phone", app.getSharedPreferences("test_marks", Context.MODE_PRIVATE).all.isEmpty())
+        assertTrue("also on the phone", app.getSharedPreferences("test_marks", Context.MODE_PRIVATE).all.keys.none { !it.startsWith("search:") })
         ruleSet = allOn
         phone.telegram("new family")
         online = true

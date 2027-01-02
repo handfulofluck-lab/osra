@@ -56,6 +56,18 @@ object ScanQueuePolicy {
     private val NOT_ABOUT_THE_LINES = setOf(401, 408, 428, 429)
 
     /**
+     * #1603: the server is there but could not finish one of the request's lines, and says so for the whole request. The
+     * others were finished and get their stored answers next time. Any other 503 is about the server.
+     */
+    fun isUnfinished(httpStatus: Int, body: String?): Boolean = httpStatus == 503 && body != null && UNFINISHED.containsMatchIn(body)
+
+    /** Must match the server's `UPLOAD_UNFINISHED`. */
+    private val UNFINISHED = Regex(""""error"\s*:\s*"try_again"""")
+
+    /** #1603: the server holds another line under this ID. The line gets a new ID, and the answer counts as a refusal. */
+    const val EVENT_ID_REUSED = "event_id_reused"
+
+    /**
      * An item's refusal reasons that only mean "paused": the server knows of a pause before the phone does. An upload
      * never learns whether protection ended for good, so the line waits for the next read of the rules to say so.
      * Must match the reasons of the server's `checkActiveConsent`.

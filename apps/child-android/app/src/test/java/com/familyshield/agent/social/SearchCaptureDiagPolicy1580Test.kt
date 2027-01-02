@@ -72,32 +72,29 @@ class SearchCaptureDiagPolicy1580Test {
 
         val uploaded = SearchCaptureDiagPolicy.formatUploaded(
             engine = "google",
-            attempt = 1,
             httpCode = 201,
             disposition = SearchCaptureDiagPolicy.UploadDisposition.ALERT,
         )
-        assertEquals("search_stage=uploaded engine=google attempt=1 code=201 disposition=alert", uploaded)
+        assertEquals("search_stage=uploaded engine=google code=201 disposition=alert", uploaded)
 
         val refused = SearchCaptureDiagPolicy.formatUploadRefused(engine = "google", httpCode = 401)
         assertEquals("search_stage=upload_refused engine=google code=401", refused)
 
-        val failed = SearchCaptureDiagPolicy.formatUploadFailed(engine = "youtube", attempt = 2, httpCode = 503)
-        assertEquals("search_stage=upload_failed engine=youtube attempt=2 code=503", failed)
+        val failed = SearchCaptureDiagPolicy.formatUploadFailed(engine = "youtube", httpCode = 503)
+        assertEquals("search_stage=upload_failed engine=youtube code=503", failed)
 
         val failedIo = SearchCaptureDiagPolicy.formatUploadFailed(
             engine = "youtube",
-            attempt = 1,
             httpCode = null,
             errorType = "SocketTimeoutException",
         )
-        assertEquals("search_stage=upload_failed engine=youtube attempt=1 error=SocketTimeoutException", failedIo)
+        assertEquals("search_stage=upload_failed engine=youtube error=SocketTimeoutException", failedIo)
 
         val readErr = SearchCaptureDiagPolicy.formatReadError("IllegalStateException: child-synth-8888")
         assertFalse(readErr.contains("child-synth-8888"))
         assertEquals("search_stage=read_error error=IllegalStateException", readErr)
 
-        val exhausted = SearchCaptureDiagPolicy.formatUploadExhausted(engine = "google", attempts = 4)
-        assertEquals("search_stage=upload_exhausted engine=google attempts=4", exhausted)
+        assertEquals("search_stage=dropped_for_room count=4", SearchCaptureDiagPolicy.formatDroppedForRoom(4))
 
         val skipped = SearchCaptureDiagPolicy.formatSkipped(
             pkg = "com.android.chrome",

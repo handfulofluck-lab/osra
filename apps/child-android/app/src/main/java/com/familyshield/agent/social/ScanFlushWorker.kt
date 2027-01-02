@@ -14,7 +14,7 @@ import dagger.hilt.android.EntryPointAccessors
 import java.util.concurrent.TimeUnit
 
 /**
- * Plan 2.6: drains the durable scan queue under a network constraint — a one-shot with backoff after
+ * Plan 2.6: drains the waiting chat lines and searches — a one-shot with backoff after
  * a flush that left rows behind, and a 15-minute periodic sweep as the backstop (after a reboot, after
  * the process was killed with rows still queued).
  */
@@ -24,8 +24,10 @@ class ScanFlushWorker(context: Context, params: WorkerParameters) : CoroutineWor
         return try {
             val entry = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
             val queue = entry.socialScanQueue()
+            val searches = entry.waitingSearches()
             runCatching { queue.flush() }
-            if (queue.pendingCount() > 0 && runAttemptCount < 5) Result.retry() else Result.success()
+            runCatching { searches.flush() }
+            if (queue.pendingCount() + searches.pendingCount() > 0 && runAttemptCount < 5) Result.retry() else Result.success()
         } finally {
             com.familyshield.agent.recovery.WorkerHeartbeat.recordWorkerCompleted()
         }

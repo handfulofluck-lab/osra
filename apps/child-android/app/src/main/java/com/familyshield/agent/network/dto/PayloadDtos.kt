@@ -8,11 +8,15 @@ data class LocationPingDto(
     val lng: Double,
     val accuracyM: Float,
     val timestamp: String,
+    val consentPeriod: String? = null,
 )
 
 /** Batched location upload for POST /v1/location/ping. */
 data class LocationPingBatchDto(
     val pings: List<LocationPingDto>,
+    /** Whose pings these are: the server refuses them when the phone signs for another pairing meanwhile. */
+    val childId: String? = null,
+    val deviceId: String? = null,
 )
 
 /** One app's minutes in a telemetry delta; the contract the server reads (#830). */
@@ -34,6 +38,7 @@ data class UsageWindowDto(
     val childLocalDate: String,
     val totalMinutes: Int,
     val appUsage: List<AppUsageDto>,
+    val consentPeriod: String? = null,
 )
 
 /** Aggregated usage delta for POST /v1/devices/<id>/telemetry. */
@@ -167,4 +172,8 @@ data class AlertDto(
      * does not push again. Null (the default) keeps the #225 duplicate-is-a-no-op rule.
      */
     val attemptCount: Int? = null,
+    /** The settings period the thing happened in. Only for alerts about what the child did. */
+    val consentPeriod: String? = null,
+    /** Only `helpline_visit` and `install_request`: how long ago it happened, by the running clock. */
+    val capturedAgoMs: Long? = null,
 )

@@ -11,7 +11,6 @@ import com.familyshield.agent.network.dto.SearchEventDto
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.Dispatchers
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -69,11 +68,9 @@ class GenericInAppSearch1856Test {
             Mockito.`when`(settings.deviceId()).thenReturn("device-1")
         }
         return SearchCapture(
-            api = api,
-            settings = settings,
+            searches = searchesOn(api, settings, rules, consent),
             rules = rules,
             consent = consent,
-            ioDispatcher = Dispatchers.Unconfined,
             packageCategoryResolver = { pkg -> categories[pkg] },
         )
     }
@@ -754,7 +751,6 @@ class GenericInAppSearch1856Test {
         val loggedLines = CopyOnWriteArrayList<String>()
         var inAppOn = true
         val firstAttemptLatch = CountDownLatch(1)
-        val abortedLatch = CountDownLatch(1)
 
         val api = java.lang.reflect.Proxy.newProxyInstance(
             ApiService::class.java.classLoader,
@@ -784,21 +780,18 @@ class GenericInAppSearch1856Test {
             Mockito.`when`(settings.deviceId()).thenReturn("device-1")
         }
 
+        val searches = searchesOn(api, settings, rules, consent)
         val capture = SearchCapture(
-            api = api,
-            settings = settings,
+            searches = searches,
             rules = rules,
             consent = consent,
-            ioDispatcher = Dispatchers.Unconfined,
             packageCategoryResolver = { pkg -> if (pkg == "com.spotify.music") AppSearchPolicy.CATEGORY_AUDIO else null },
-            retryDelaysMs = longArrayOf(0L, 1L),
         )
 
         Mockito.mockStatic(Log::class.java).use { mockedLog ->
             mockedLog.`when`<Int> { Log.i(anyString(), anyString()) }.thenAnswer { inv ->
                 val msg = inv.getArgument<String>(1)
                 loggedLines.add(msg)
-                if ("reason=switch_off" in msg && "pkg=upload" in msg) abortedLatch.countDown()
                 0
             }
             mockedLog.`when`<Int> { Log.w(anyString(), anyString()) }.thenAnswer { inv ->
@@ -830,9 +823,7 @@ class GenericInAppSearch1856Test {
             )
 
             assertTrue("Initial attempt must run", firstAttemptLatch.await(3, TimeUnit.SECONDS))
-            // delay(1L) resumes on DefaultExecutor, where Log.i is not static-mocked on that thread;
-            // wait briefly and assert only 1 HTTP call was ever made (retry aborted before attempt 2).
-            Thread.sleep(150L)
+            kotlinx.coroutines.runBlocking { searches.flush() }
             assertEquals("No retry HTTP call may fire after in_app_search is turned off", 1, posted.size)
             assertEquals("in_app", posted[0].engine)
         }
