@@ -36,9 +36,10 @@ void main() {
     Object? Function(dynamic req)? commandResponse,
     bool failLocationGet = false,
     bool failGeofencesGet = false,
+    Map<String, dynamic>? familyMe,
   }) {
     final nowIso = DateTime.now().subtract(const Duration(minutes: 4)).toUtc().toIso8601String();
-    final routes = standardRoutes();
+    final routes = standardRoutes(familyMe: familyMe);
     if (child1Platform == 'ios') {
       routes['GET /v1/family/me'] = (_) => familyMeTwoChildren(alexPlatform: 'ios');
     }
@@ -509,5 +510,48 @@ void main() {
         expect(find.byKey(const ValueKey('p13PlaceCard')), findsOneWidget);
       },
     );
+  }
+
+  /// Refresh asks the device for a new position, so it follows the right to read a location.
+  /// Mutants: dropping `if (mayLocate)` shows the button; passing `cardDevice` always makes pulling down send the command.
+  for (final (who, permissions, mayLocate) in [
+    ('without', ['devices', 'alerts'], false),
+    ('with', ['devices', 'location'], true),
+  ]) {
+    testWidgets('a guardian $who the location right: Refresh and pulling down', (tester) async {
+      final cmds = <String>[];
+      final me = familyMeTwoChildren();
+      me['parent'] = {...me['parent'] as Map<String, dynamic>, 'role': 'guardian', 'permissions': permissions};
+      final api = buildApi(sentCommands: cmds, familyMe: me);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            apiClientProvider.overrideWithValue(api),
+            p13LocationEnabledProvider.overrideWithValue(true),
+            placemarkLookupProvider.overrideWithValue(fakePlacemark()),
+            mapAvailableProvider.overrideWithValue((_) => true),
+            googleMapLoadTimeoutProvider.overrideWithValue(null),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const FamilyMapScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('p13RingButton')), findsOneWidget);
+      expect(find.byKey(const ValueKey('p13RefreshButton')), mayLocate ? findsOneWidget : findsNothing);
+
+      int reads() => api.requests.where((r) => r.path == '/v1/location/child-1/latest').length;
+      final before = reads();
+      final done = tester.widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh();
+      await tester.pumpAndSettle();
+      await done;
+      expect(cmds, mayLocate ? ['locate_now'] : isEmpty);
+      expect(reads(), greaterThan(before), reason: 'pulling down still loads the page again');
+    });
   }
 }

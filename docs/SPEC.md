@@ -341,7 +341,9 @@ LocationPing, Geofence, Alert, ConsentRecord (exact shapes as originally specifi
     (roadmap 3.4 — the installed-launchable-app inventory, §14.1a).
     Issue #221 (D1): `/telemetry` also accepts `locationGrant` (`background` | `while_in_use` |
     `none`), stored on `Device.locationGrant` together with `Device.locationGrantReportedAt`;
-    `POST /:id/command {"command":"locate_now"}` answers
+    `POST /:id/command {"command":"locate_now"}` needs, besides `devices`, the same right as reading a
+    location: a guardian without `location` gets `403 { error: "permission_required", permission: "location" }`
+    and nothing is queued. With the right it answers
     `{ published: false, status: "failed", reason: "background_location_missing" | "location_permission_missing" }`
     at once when that stored state cannot support a background fix, with no device round trip. The
     refusal needs a **fresh** report — younger than `LOCATION_GRANT_MAX_AGE_MS` (20 minutes, one
