@@ -14,6 +14,9 @@ import androidx.test.uiautomator.Until
 import com.familyshield.agent.R
 import com.familyshield.agent.capabilities.DuplicateAgentDetector
 import com.familyshield.agent.capabilities.DuplicateAgentPolicy
+import com.familyshield.agent.capabilities.DuplicateAgentRemovalGrace
+import com.familyshield.agent.commands.LockActivity
+import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.security.DeviceAdminManager
 import com.familyshield.agent.security.GuardianAdminReceiver
@@ -62,6 +65,7 @@ class DuplicateAgentEscapeInstrumentedTest {
 
     @Before
     fun setUp() {
+        DuplicateAgentRemovalGrace.clear()
         device = EscapeTestSupport.configureUiDevice(instrumentation)
         EscapeTestSupport.ensureAccessibilityMonitorBound(instrumentation, targetContext)
         EscapeTestSupport.clearLockAndDismiss(targetContext)
@@ -113,6 +117,8 @@ class DuplicateAgentEscapeInstrumentedTest {
 
     @After
     fun tearDown() {
+        DuplicateAgentRemovalGrace.clear()
+        runCatching { EscapeTestSupport.clearLockAndDismiss(targetContext) }
         runCatching {
             val activity = lastPairingActivity
             if (activity != null) {
@@ -233,6 +239,24 @@ class DuplicateAgentEscapeInstrumentedTest {
             siblingOpened,
         )
 
+        // 2b. Ahmed 8302127414 condition 2: while the sibling removal exception is active,
+        //     opening Android App Info for the STAYING app must still raise TamperGuardActivity (PIN).
+        assertTrue(
+            "Removal grace must be active for $SIBLING_PKG right after 'Open other app'",
+            DuplicateAgentRemovalGrace.isGrantedFor(SIBLING_PKG),
+        )
+        EscapeTestSupport.runShell(
+            instrumentation,
+            "am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:$ownPkg",
+        )
+        assertTrue(
+            "Condition 2: App Info of the staying app ($ownPkg) must still raise the PIN gate while sibling removal grace is active " +
+                "(front=${device.currentPackageName}, focus=${EscapeTestSupport.focusSummary(instrumentation)})",
+            device.wait(Until.hasObject(By.pkg(ownPkg).text(pinTitle)), 8_000L) == true,
+        )
+        device.pressHome()
+        device.waitForIdle()
+
         // 3. Open Android App Info for the sibling via shell `am start` (bypasses Android 14 BAL
         //    while the sibling is in the foreground) and uninstall it through Android's UI
         //    (entering the staying app's PIN if its guard steps in on the shared "OSRA Kids" label).
@@ -294,6 +318,46 @@ class DuplicateAgentEscapeInstrumentedTest {
         assertTrue(
             "Staying app must remain an active Device Admin after removing sibling",
             deviceAdmin.isAdminActive(),
+        )
+        val clearDeadline = System.currentTimeMillis() + 3_000L
+        while (System.currentTimeMillis() < clearDeadline && DuplicateAgentRemovalGrace.isGrantedFor(SIBLING_PKG)) {
+            device.waitForIdle(100L)
+        }
+        assertFalse(
+            "Condition 3: removal grace must clear automatically once $SIBLING_PKG is uninstalled",
+            DuplicateAgentRemovalGrace.isGrantedFor(SIBLING_PKG),
+        )
+    }
+
+    /**
+     * Ahmed 8302127414 condition 1: Lock always wins over an active sibling removal exception.
+     *
+     * Mutant that breaks this row: exempting [SIBLING_PKG] inside Lock enforcement or letting
+     * [DuplicateAgentRemovalGrace] run while Lock is active.
+     */
+    @Test
+    fun duplicateAgent_lockWinsEvenWhenRemovalGraceIsActive() {
+        val ownPkg = targetContext.packageName
+        val lockTitle = targetContext.getString(R.string.lock_locked_title)
+        assertTrue(
+            DuplicateAgentRemovalGrace.grant(
+                ownPackage = ownPkg,
+                siblingPackage = SIBLING_PKG,
+                trust = DuplicateAgentPolicy.SiblingTrust.OUR_APP,
+                pairingDeviceId = TEST_DEVICE_ID,
+                nowElapsedMs = android.os.SystemClock.elapsedRealtime(),
+            ),
+        )
+        LockState.set(app, LockActivity.MODE_LOCKED)
+        EscapeTestSupport.runShell(
+            instrumentation,
+            "monkey -p $SIBLING_PKG -c android.intent.category.LAUNCHER 1",
+        )
+        val lockCovered = device.wait(Until.hasObject(By.pkg(ownPkg).text(lockTitle)), 10_000L) == true
+        assertTrue(
+            "Condition 1: LockActivity must cover $SIBLING_PKG even when removal grace is active " +
+                "(front=${device.currentPackageName}, focus=${EscapeTestSupport.focusSummary(instrumentation)})",
+            lockCovered,
         )
     }
 

@@ -2895,6 +2895,13 @@ class PairingActivity : ComponentActivity() {
         when (com.familyshield.agent.capabilities.DuplicateAgentPolicy.openRoute(target.trust, launchIntent != null)) {
             com.familyshield.agent.capabilities.DuplicateAgentPolicy.SiblingOpenRoute.LAUNCH_OTHER_APP -> {
                 val siblingLaunchIntent = launchIntent ?: return
+                com.familyshield.agent.capabilities.DuplicateAgentRemovalGrace.grant(
+                    ownPackage = packageName,
+                    siblingPackage = target.siblingPackage,
+                    trust = target.trust,
+                    pairingDeviceId = settings.deviceIdSync().orEmpty(),
+                    nowElapsedMs = android.os.SystemClock.elapsedRealtime(),
+                )
                 siblingLaunchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 runCatching { startActivity(siblingLaunchIntent) }
             }

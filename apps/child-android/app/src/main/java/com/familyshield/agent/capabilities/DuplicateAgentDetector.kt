@@ -32,6 +32,24 @@ class DuplicateAgentDetector(private val context: Context) {
         )
     }
 
+    /**
+     * Re-verifies a single candidate package on demand (used by [DuplicateAgentRemovalGrace] only
+     * when the package name already matches the active removal grant).
+     */
+    fun isVerifiedSibling(packageName: String): Boolean {
+        if (packageName == context.packageName || packageName !in DuplicateAgentPolicy.KNOWN_PACKAGES) {
+            return false
+        }
+        if (lookup(packageName) != DuplicateAgentPolicy.LookupResult.INSTALLED) return false
+        val trustedCerts = DuplicateAgentPolicy.trustedCertsForBuild(
+            configuredCsv = BuildConfig.KNOWN_OSRA_SIBLING_CERT_SHA256S,
+            ownCertSha256 = if (BuildConfig.DEBUG) readSingleSignerSha256(context.packageName) else null,
+            isDebug = BuildConfig.DEBUG,
+        )
+        return DuplicateAgentPolicy.trustOf(verifySignature(packageName, trustedCerts)) ==
+            DuplicateAgentPolicy.SiblingTrust.OUR_APP
+    }
+
     private fun lookup(packageName: String): DuplicateAgentPolicy.LookupResult = try {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             context.packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0L))

@@ -344,6 +344,179 @@ class DuplicateAgentPolicyTest {
         val detector = sourceFile("app/src/main/java/com/familyshield/agent/capabilities/DuplicateAgentDetector.kt")
         assertTrue("detector must verify sibling certificates via hasSigningCertificate", detector.contains("hasSigningCertificate("))
         assertFalse("release logs must not interpolate packageName", detector.contains("\$packageName"))
+
+        // Wiring checks for DuplicateAgentRemovalGrace (Ahmed 8302127414 conditions 1-5):
+        val policySource = sourceFile("app/src/main/java/com/familyshield/agent/capabilities/DuplicateAgentPolicy.kt")
+        assertFalse("removal grace must be in-memory only (no SharedPreferences)", policySource.contains("SharedPreferences"))
+        assertFalse("removal grace must be in-memory only (no DataStore)", policySource.contains("DataStore"))
+
+        val service = sourceFile("app/src/main/java/com/familyshield/agent/services/AccessibilityMonitorService.kt")
+        assertTrue("service must clear removal grace on screen off", service.contains("ACTION_SCREEN_OFF -> {\n                    com.familyshield.agent.capabilities.DuplicateAgentRemovalGrace.clear()"))
+        assertTrue("service must clear removal grace on package removal/replacement", service.contains("DuplicateAgentRemovalGrace.onPackageRemovedOrReplaced(packageId)"))
+        assertTrue("service must clear removal grace onDestroy", service.contains("override fun onDestroy() {\n        com.familyshield.agent.capabilities.DuplicateAgentRemovalGrace.clear()"))
+        assertTrue("service must gate enforceVisibleBlocks via DuplicateAgentRemovalGrace", service.contains("DuplicateAgentRemovalGrace.shouldExemptBlockOverlay("))
+
+        val settings = sourceFile("app/src/main/java/com/familyshield/agent/data/AgentSettings.kt")
+        assertTrue("AgentSettings must clear removal grace on pairing changes", settings.split("DuplicateAgentRemovalGrace.clear()").size >= 3)
+    }
+
+    /**
+     * Ahmed 8301106994 (3-app phone): if BOTH a verified sibling and an unverified third OSRA
+     * package are installed, UNVERIFIED must win regardless of KNOWN_PACKAGES order so an
+     * impostor is never masked by a genuine sibling.
+     *
+     * Mutant that breaks this test: returning on the first INSTALLED candidate in KNOWN_PACKAGES
+     * order instead of scanning every sibling candidate.
+     */
+    @Test
+    fun `three-app phone prefers UNVERIFIED over OUR_APP regardless of package order`() {
+        val resultFirstVerified = DuplicateAgentPolicy.detect(
+            ownPackage = "com.osratech.child",
+            lookup = { pkg ->
+                if (pkg == "com.osratech.osrakids" || pkg == "com.osratech.child.full") {
+                    LookupResult.INSTALLED
+                } else {
+                    LookupResult.NOT_FOUND
+                }
+            },
+            verifySignature = { pkg ->
+                if (pkg == "com.osratech.osrakids") SignatureCheck.TRUSTED_KEY else SignatureCheck.FOREIGN_KEY
+            },
+        )
+        assertEquals(
+            DetectionResult.Installed("com.osratech.child.full", SiblingTrust.UNVERIFIED),
+            resultFirstVerified,
+        )
+
+        val resultFirstUnverified = DuplicateAgentPolicy.detect(
+            ownPackage = "com.osratech.child",
+            lookup = { pkg ->
+                if (pkg == "com.osratech.osrakids" || pkg == "com.osratech.child.full") {
+                    LookupResult.INSTALLED
+                } else {
+                    LookupResult.NOT_FOUND
+                }
+            },
+            verifySignature = { pkg ->
+                if (pkg == "com.osratech.osrakids") SignatureCheck.FOREIGN_KEY else SignatureCheck.TRUSTED_KEY
+            },
+        )
+        assertEquals(
+            DetectionResult.Installed("com.osratech.osrakids", SiblingTrust.UNVERIFIED),
+            resultFirstUnverified,
+        )
+    }
+
+    /**
+     * Ahmed 8302127414 conditions 1–5 for [DuplicateAgentRemovalWindow].
+     *
+     * Mutants that break these checks:
+     * - Consulting the exception when `lockActive` or `sosShowing` is true (condition 1).
+     * - Exempting Settings / own package / any non-granted package, or invoking `verifySibling`
+     *   on non-matching packages (conditions 2 & 5).
+     * - Allowing grant for `UNVERIFIED` / `ownPackage` / blank pairing ID, or surviving `clear()`,
+     *   `onPackageRemovedOrReplaced`, or pairing-device-ID change (condition 3).
+     * - Using wall-clock or failing to enforce 120 s idle-from-last-foreground or 10 min hard cap
+     *   (condition 4).
+     * - Caching signature trust without re-calling `verifySibling` on active sibling use (condition 5).
+     */
+    @Test
+    fun `removal window enforces Lock and SOS precedence, package scope, early ends, idle and hard cap, and live signature recheck`() {
+        val w = DuplicateAgentRemovalWindow()
+        val own = "com.osratech.child"
+        val sibling = "com.osratech.child.full"
+        val dev = "device-1"
+
+        // Grant refuses unverified, self, unknown, or blank deviceId.
+        assertFalse(w.grant(own, sibling, SiblingTrust.UNVERIFIED, dev, 1_000L))
+        assertFalse(w.grant(own, own, SiblingTrust.OUR_APP, dev, 1_000L))
+        assertFalse(w.grant(own, "com.example.vpn", SiblingTrust.OUR_APP, dev, 1_000L))
+        assertFalse(w.grant(own, sibling, SiblingTrust.OUR_APP, "", 1_000L))
+
+        // Valid grant for verified sibling.
+        assertTrue(w.grant(own, sibling, SiblingTrust.OUR_APP, dev, 10_000L))
+
+        // Condition 1: Lock and SOS win immediately without invoking verifySibling.
+        var sigCalls = 0
+        assertFalse(
+            w.shouldExemptBlockOverlay(sibling, inForeground = true, lockActive = true, sosShowing = false, dev, 11_000L) {
+                sigCalls++; true
+            },
+        )
+        assertFalse(
+            w.shouldExemptBlockOverlay(sibling, inForeground = true, lockActive = false, sosShowing = true, dev, 11_000L) {
+                sigCalls++; true
+            },
+        )
+        assertEquals("Lock/SOS must short-circuit before signature check", 0, sigCalls)
+
+        // Condition 2 & 5: Settings, staying app, or other VPN never exempted and never cost a signature check.
+        for (other in listOf("com.android.settings", "com.android.packageinstaller", own, "com.example.vpn")) {
+            assertFalse(
+                w.shouldExemptBlockOverlay(other, inForeground = true, lockActive = false, sosShowing = false, dev, 11_000L) {
+                    sigCalls++; true
+                },
+            )
+        }
+        assertEquals("Non-sibling packages must cost zero signature checks", 0, sigCalls)
+
+        // Condition 4 & 5: Active verified sibling refreshes 120 s idle window from last foreground,
+        // re-checking signature on each matching call, up to 10 min (600_000 ms) hard cap.
+        assertTrue(
+            w.shouldExemptBlockOverlay(sibling, inForeground = true, lockActive = false, sosShowing = false, dev, 129_999L) {
+                sigCalls++; true
+            },
+        )
+        assertEquals(1, sigCalls)
+        // 119_999 ms after last foreground (129_999 + 119_999 = 249_998) -> still active!
+        assertTrue(
+            w.shouldExemptBlockOverlay(sibling, inForeground = true, lockActive = false, sosShowing = false, dev, 249_998L) {
+                sigCalls++; true
+            },
+        )
+        assertEquals(2, sigCalls)
+        // Touch periodically up to 1 ms before 10 min hard cap (10_000 + 600_000 = 610_000).
+        assertTrue(w.shouldExemptBlockOverlay(sibling, true, false, false, dev, 360_000L) { true })
+        assertTrue(w.shouldExemptBlockOverlay(sibling, true, false, false, dev, 470_000L) { true })
+        assertTrue(w.shouldExemptBlockOverlay(sibling, true, false, false, dev, 580_000L) { true })
+        assertTrue(w.shouldExemptBlockOverlay(sibling, true, false, false, dev, 609_999L) { true })
+        // At 10 min hard cap (610_000), must expire and clear even though foreground was 1 ms ago!
+        assertFalse(w.shouldExemptBlockOverlay(sibling, true, false, false, dev, 610_000L) { true })
+        assertFalse(w.isGrantedFor(sibling))
+
+        // Idle timeout: 120_000 ms without sibling in foreground expires and clears.
+        assertTrue(w.grant(own, sibling, SiblingTrust.OUR_APP, dev, 1_000L))
+        assertFalse(w.shouldExemptBlockOverlay(sibling, true, false, false, dev, 121_000L) { true })
+        assertFalse(w.isGrantedFor(sibling))
+
+        // Non-foreground check does NOT extend idle timer.
+        assertTrue(w.grant(own, sibling, SiblingTrust.OUR_APP, dev, 1_000L))
+        assertTrue(w.shouldExemptBlockOverlay(sibling, inForeground = false, false, false, dev, 100_000L) { true })
+        assertFalse(w.shouldExemptBlockOverlay(sibling, inForeground = true, false, false, dev, 121_000L) { true })
+
+        // Condition 5: Live signature re-check failure (e.g. sibling swapped for foreign APK) clears immediately.
+        assertTrue(w.grant(own, sibling, SiblingTrust.OUR_APP, dev, 1_000L))
+        assertFalse(w.shouldExemptBlockOverlay(sibling, true, false, false, dev, 2_000L) { false })
+        assertFalse(w.isGrantedFor(sibling))
+
+        // Condition 3: Early ends — pairing changed, screen off (clear), package removed/replaced.
+        assertTrue(w.grant(own, sibling, SiblingTrust.OUR_APP, dev, 1_000L))
+        assertFalse(w.shouldExemptBlockOverlay(sibling, true, false, false, "device-2", 2_000L) { true })
+        assertFalse(w.isGrantedFor(sibling))
+
+        assertTrue(w.grant(own, sibling, SiblingTrust.OUR_APP, dev, 1_000L))
+        w.clear()
+        assertFalse(w.isGrantedFor(sibling))
+
+        assertTrue(w.grant(own, sibling, SiblingTrust.OUR_APP, dev, 1_000L))
+        w.onPackageRemovedOrReplaced("com.example.unrelated")
+        assertTrue("removing an unrelated app must not clear sibling grant", w.isGrantedFor(sibling))
+        w.onPackageRemovedOrReplaced(sibling)
+        assertFalse("removing the sibling app must clear the grant immediately", w.isGrantedFor(sibling))
+
+        // Backwards clock step fails closed.
+        assertTrue(w.grant(own, sibling, SiblingTrust.OUR_APP, dev, 50_000L))
+        assertFalse(w.shouldExemptBlockOverlay(sibling, true, false, false, dev, 49_999L) { true })
     }
 
     private fun sourceFile(relative: String): String {

@@ -107,8 +107,9 @@ object DuplicateAgentPolicy {
      * Evaluates whether another OSRA Kids package is installed alongside [ownPackage] and whether
      * its signing certificate matches one of our known keys.
      *
-     * - If any sibling lookup returns [LookupResult.INSTALLED], returns [DetectionResult.Installed]
-     *   with the first installed sibling in [KNOWN_PACKAGES] order and its [SiblingTrust].
+     * - Scans every sibling candidate so an unverified package can never be masked by a genuine
+     *   sibling on a 3-app phone: if any installed sibling is [SiblingTrust.UNVERIFIED], returns
+     *   that sibling first; otherwise returns the first installed [SiblingTrust.OUR_APP] sibling.
      * - If no sibling is confirmed installed and any lookup returned [LookupResult.ERROR], returns
      *   [DetectionResult.Unknown] so the caller omits `duplicateAgent` from the report and shows
      *   neither "all fine" nor a warning.
@@ -120,17 +121,23 @@ object DuplicateAgentPolicy {
         verifySignature: (String) -> SignatureCheck = { SignatureCheck.UNREADABLE },
     ): DetectionResult {
         var sawError = false
+        var firstVerified: DetectionResult.Installed? = null
         for (candidate in siblingPackages(ownPackage)) {
             when (lookup(candidate)) {
-                LookupResult.INSTALLED -> return DetectionResult.Installed(
-                    siblingPackage = candidate,
-                    trust = trustOf(verifySignature(candidate)),
-                )
+                LookupResult.INSTALLED -> {
+                    val trust = trustOf(verifySignature(candidate))
+                    if (trust == SiblingTrust.UNVERIFIED) {
+                        return DetectionResult.Installed(candidate, SiblingTrust.UNVERIFIED)
+                    }
+                    if (firstVerified == null) {
+                        firstVerified = DetectionResult.Installed(candidate, SiblingTrust.OUR_APP)
+                    }
+                }
                 LookupResult.NOT_FOUND -> Unit
                 LookupResult.ERROR -> sawError = true
             }
         }
-        return if (sawError) DetectionResult.Unknown else DetectionResult.NotInstalled
+        return firstVerified ?: if (sawError) DetectionResult.Unknown else DetectionResult.NotInstalled
     }
 
     /**
@@ -201,4 +208,140 @@ object DuplicateAgentPolicy {
         result: DetectionResult,
         selfPaired: Boolean,
     ): String? = parentSettingsTarget(ownPackage, result, selfPaired)?.siblingPackage
+}
+
+/**
+ * Pure JVM, in-memory-only exception window that lets a parent who just passed the PIN gate in
+ * Parent Settings open the **verified** sibling OSRA Kids app without the staying app's
+ * `BlockActivity` (VPN protection, bedtime, daily limit, or routine) immediately covering it.
+ *
+ * Security invariants (Ahmed 8302127414):
+ * 1. **Lock and SOS always win:** when [lockActive] or [sosShowing] is true, returns `false`
+ *    immediately without consulting the grant or calling [verifySibling].
+ * 2. **Only that verified sibling package:** Settings, App Info, Package Installer, and every
+ *    other package return `false` with zero signature cost.
+ * 3. **In-memory only, early end:** never persisted; ends on screen off, pairing change,
+ *    app restart, or removal/replacement of the sibling package.
+ * 4. **Monotonic running clock:** expires [IDLE_TIMEOUT_MS] (120 s) after the last moment the
+ *    verified sibling was in front, and at most [MAX_DURATION_MS] (10 min) after grant.
+ * 5. **Live signature re-check on use:** [verifySibling] runs ONLY when the package name matches
+ *    and the window is active; a failed re-check clears the window immediately.
+ */
+class DuplicateAgentRemovalWindow {
+
+    data class ActiveGrant(
+        val siblingPackage: String,
+        val grantedAtElapsedMs: Long,
+        val lastForegroundElapsedMs: Long,
+        val pairingDeviceId: String,
+    )
+
+    @Volatile
+    private var active: ActiveGrant? = null
+
+    fun grant(
+        ownPackage: String,
+        siblingPackage: String,
+        trust: DuplicateAgentPolicy.SiblingTrust,
+        pairingDeviceId: String,
+        nowElapsedMs: Long,
+    ): Boolean {
+        if (trust != DuplicateAgentPolicy.SiblingTrust.OUR_APP) return false
+        if (siblingPackage == ownPackage || siblingPackage !in DuplicateAgentPolicy.KNOWN_PACKAGES) return false
+        if (pairingDeviceId.isBlank()) return false
+        active = ActiveGrant(
+            siblingPackage = siblingPackage,
+            grantedAtElapsedMs = nowElapsedMs,
+            lastForegroundElapsedMs = nowElapsedMs,
+            pairingDeviceId = pairingDeviceId,
+        )
+        return true
+    }
+
+    fun clear() {
+        active = null
+    }
+
+    fun onPackageRemovedOrReplaced(packageId: String?) {
+        val current = active ?: return
+        if (packageId == null || packageId == current.siblingPackage || packageId in DuplicateAgentPolicy.KNOWN_PACKAGES) {
+            active = null
+        }
+    }
+
+    fun isGrantedFor(packageId: String): Boolean = active?.siblingPackage == packageId
+
+    fun shouldExemptBlockOverlay(
+        packageId: String,
+        inForeground: Boolean,
+        lockActive: Boolean,
+        sosShowing: Boolean,
+        currentPairingDeviceId: String?,
+        nowElapsedMs: Long,
+        verifySibling: (String) -> Boolean,
+    ): Boolean {
+        if (lockActive || sosShowing) return false
+        val current = active ?: return false
+        if (packageId != current.siblingPackage) return false
+        if (currentPairingDeviceId.isNullOrBlank() || currentPairingDeviceId != current.pairingDeviceId) {
+            active = null
+            return false
+        }
+        val sinceGrant = nowElapsedMs - current.grantedAtElapsedMs
+        val sinceFront = nowElapsedMs - current.lastForegroundElapsedMs
+        if (sinceGrant < 0L || sinceFront < 0L || sinceGrant >= MAX_DURATION_MS || sinceFront >= IDLE_TIMEOUT_MS) {
+            active = null
+            return false
+        }
+        if (!verifySibling(packageId)) {
+            active = null
+            return false
+        }
+        if (inForeground) {
+            active = current.copy(lastForegroundElapsedMs = nowElapsedMs)
+        }
+        return true
+    }
+
+    companion object {
+        const val IDLE_TIMEOUT_MS: Long = 120_000L
+        const val MAX_DURATION_MS: Long = 600_000L
+    }
+}
+
+/** Process-local in-memory holder; cleared automatically on process restart (zero persistence). */
+object DuplicateAgentRemovalGrace {
+    private val window = DuplicateAgentRemovalWindow()
+
+    fun grant(
+        ownPackage: String,
+        siblingPackage: String,
+        trust: DuplicateAgentPolicy.SiblingTrust,
+        pairingDeviceId: String,
+        nowElapsedMs: Long,
+    ): Boolean = window.grant(ownPackage, siblingPackage, trust, pairingDeviceId, nowElapsedMs)
+
+    fun clear() = window.clear()
+
+    fun onPackageRemovedOrReplaced(packageId: String?) = window.onPackageRemovedOrReplaced(packageId)
+
+    fun isGrantedFor(packageId: String): Boolean = window.isGrantedFor(packageId)
+
+    fun shouldExemptBlockOverlay(
+        packageId: String,
+        inForeground: Boolean,
+        lockActive: Boolean,
+        sosShowing: Boolean,
+        currentPairingDeviceId: String?,
+        nowElapsedMs: Long,
+        verifySibling: (String) -> Boolean,
+    ): Boolean = window.shouldExemptBlockOverlay(
+        packageId = packageId,
+        inForeground = inForeground,
+        lockActive = lockActive,
+        sosShowing = sosShowing,
+        currentPairingDeviceId = currentPairingDeviceId,
+        nowElapsedMs = nowElapsedMs,
+        verifySibling = verifySibling,
+    )
 }
