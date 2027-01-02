@@ -42,6 +42,7 @@ object RingReentryPolicy {
         "com.familyshield.agent.commands.RingActivity",
         "com.familyshield.agent.security.TamperGuardActivity",
         "com.familyshield.agent.security.TamperGuardTaskActivity",
+        "com.familyshield.agent.security.TamperGuardRingActivity",
     )
 
     /**

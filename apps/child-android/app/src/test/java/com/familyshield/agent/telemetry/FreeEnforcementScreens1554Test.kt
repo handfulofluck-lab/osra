@@ -40,6 +40,7 @@ class FreeEnforcementScreens1554Test {
             "com.familyshield.agent.commands.RingActivity",
             "com.familyshield.agent.security.TamperGuardActivity",
             "com.familyshield.agent.security.TamperGuardTaskActivity",
+            "com.familyshield.agent.security.TamperGuardRingActivity",
             "com.familyshield.agent.sos.SosActivity",
         )) {
             EnforcementScreenTracker.reset()
