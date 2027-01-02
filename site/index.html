@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#F4F8F6" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0E1417" media="(prefers-color-scheme: dark)">
-<title>OSRA: let them explore, stay close</title>
-<meta name="description" content="OSRA helps parents keep children safe on their phones while leaving them room to grow: alerts when a chat looks worrying, fair screen time, web filter, location and SOS. Visible to your child, in seven languages.">
-<meta property="og:title" content="OSRA: let them explore, stay close">
-<meta property="og:description" content="OSRA helps parents keep children safe on their phones while leaving them room to grow: alerts when a chat looks worrying, fair screen time, web filter, location and SOS. Visible to your child, in seven languages.">
+<title>OSRA: protect your child online, from morning to night</title>
+<meta name="description" content="OSRA helps parents protect children online: early alerts from our own AI when a chat looks worrying, a web filter, fair screen time, location and SOS. Visible to your child, in seven languages.">
+<meta property="og:title" content="OSRA: protect your child online, from morning to night">
+<meta property="og:description" content="OSRA helps parents protect children online: early alerts from our own AI when a chat looks worrying, a web filter, fair screen time, location and SOS. Visible to your child, in seven languages.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://osratech.com/">
 <meta property="og:image" content="https://osratech.com/apple-touch-icon.png">
@@ -18,122 +18,99 @@
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="stylesheet" href="/style.css">
-<style>
-@keyframes hero-d { 0% { transform: translate(44.06cqw, -5.68cqw) scale(0.904); } 6.25% { transform: translate(44.22cqw, -4.76cqw) scale(0.925); } 12.5% { transform: translate(42.84cqw, -3.79cqw) scale(0.945); } 18.75% { transform: translate(40.81cqw, -2.99cqw) scale(0.961); } 25% { transform: translate(38.06cqw, -2.4cqw) scale(0.972); } 31.25% { transform: translate(35.08cqw, -2.06cqw) scale(0.977); } 37.5% { transform: translate(31.73cqw, -2.01cqw) scale(0.976); } 43.75% { transform: translate(28.35cqw, -2.32cqw) scale(0.967); } 50% { transform: translate(25.44cqw, -2.69cqw) scale(0.958); } 56.25% { transform: translate(21.92cqw, -2.96cqw) scale(0.95); } 62.5% { transform: translate(18.97cqw, -2.94cqw) scale(0.948); } 68.75% { transform: translate(15.75cqw, -2.79cqw) scale(0.95); } 75% { transform: translate(12.5cqw, -2.5cqw) scale(0.954); } 81.25% { transform: translate(9.19cqw, -2.05cqw) scale(0.962); } 87.5% { transform: translate(6.07cqw, -1.53cqw) scale(0.971); } 93.75% { transform: translate(2.82cqw, -0.82cqw) scale(0.985); } 100% { transform: translate(0cqw, 0cqw) scale(1); } }
-@keyframes school-d { 0% { transform: translate(-65.29cqw, -0.47cqw) scale(1.038); } 6.25% { transform: translate(-61.42cqw, -0.44cqw) scale(1.036); } 12.5% { transform: translate(-56.87cqw, -0.42cqw) scale(1.032); } 18.75% { transform: translate(-52.51cqw, -0.42cqw) scale(1.029); } 25% { transform: translate(-49.05cqw, -0.42cqw) scale(1.026); } 31.25% { transform: translate(-44.66cqw, -0.43cqw) scale(1.022); } 37.5% { transform: translate(-40.04cqw, -0.42cqw) scale(1.018); } 43.75% { transform: translate(-36.08cqw, -0.41cqw) scale(1.015); } 50% { transform: translate(-32.32cqw, -0.39cqw) scale(1.013); } 56.25% { transform: translate(-28.45cqw, -0.38cqw) scale(1.01); } 62.5% { transform: translate(-24.22cqw, -0.37cqw) scale(1.008); } 68.75% { transform: translate(-20.23cqw, -0.36cqw) scale(1.005); } 75% { transform: translate(-16.29cqw, -0.33cqw) scale(1.004); } 81.25% { transform: translate(-12.16cqw, -0.29cqw) scale(1.002); } 87.5% { transform: translate(-8.44cqw, -0.22cqw) scale(1.001); } 93.75% { transform: translate(-4.1cqw, -0.12cqw) scale(1); } 100% { transform: translate(0cqw, 0cqw) scale(1); } }
-@keyframes gate-d { 0% { transform: translate(-71.85cqw, -4.45cqw) scale(0.922); } 6.25% { transform: translate(-67.13cqw, -4.54cqw) scale(0.92); } 12.5% { transform: translate(-62.74cqw, -4.72cqw) scale(0.917); } 18.75% { transform: translate(-58.38cqw, -5.02cqw) scale(0.911); } 25% { transform: translate(-53.77cqw, -5.28cqw) scale(0.905); } 31.25% { transform: translate(-49.33cqw, -5.29cqw) scale(0.905); } 37.5% { transform: translate(-45.01cqw, -5.01cqw) scale(0.91); } 43.75% { transform: translate(-41.3cqw, -4.5cqw) scale(0.919); } 50% { transform: translate(-37.05cqw, -3.68cqw) scale(0.935); } 56.25% { transform: translate(-33.41cqw, -2.96cqw) scale(0.949); } 62.5% { transform: translate(-29.05cqw, -2.29cqw) scale(0.961); } 68.75% { transform: translate(-24.07cqw, -1.67cqw) scale(0.973); } 75% { transform: translate(-19.54cqw, -1.14cqw) scale(0.982); } 81.25% { transform: translate(-15.09cqw, -0.69cqw) scale(0.99); } 87.5% { transform: translate(-9.7cqw, -0.3cqw) scale(0.997); } 93.75% { transform: translate(-4.87cqw, -0.08cqw) scale(1); } 100% { transform: translate(0cqw, 0cqw) scale(1); } }
-@keyframes chat-d { 0% { transform: translate(-46.98cqw, -0.55cqw) scale(0.98); } 6.25% { transform: translate(-43.92cqw, -0.55cqw) scale(0.98); } 12.5% { transform: translate(-41.03cqw, -0.54cqw) scale(0.981); } 18.75% { transform: translate(-38.29cqw, -0.53cqw) scale(0.981); } 25% { transform: translate(-35.68cqw, -0.52cqw) scale(0.981); } 31.25% { transform: translate(-32.34cqw, -0.49cqw) scale(0.982); } 37.5% { transform: translate(-29.89cqw, -0.47cqw) scale(0.983); } 43.75% { transform: translate(-26.63cqw, -0.43cqw) scale(0.985); } 50% { transform: translate(-24.16cqw, -0.4cqw) scale(0.986); } 56.25% { transform: translate(-20.76cqw, -0.36cqw) scale(0.987); } 62.5% { transform: translate(-18.08cqw, -0.32cqw) scale(0.989); } 68.75% { transform: translate(-15.26cqw, -0.28cqw) scale(0.99); } 75% { transform: translate(-12.26cqw, -0.24cqw) scale(0.991); } 81.25% { transform: translate(-8.76cqw, -0.19cqw) scale(0.993); } 87.5% { transform: translate(-5.68cqw, -0.13cqw) scale(0.995); } 93.75% { transform: translate(-2.78cqw, -0.07cqw) scale(0.998); } 100% { transform: translate(0cqw, 0cqw) scale(1); } }
-@keyframes sos-d { 0% { transform: translate(-59.84cqw, -1.14cqw) scale(0.987); } 6.25% { transform: translate(-56.05cqw, -1.15cqw) scale(0.986); } 12.5% { transform: translate(-52.05cqw, -1.14cqw) scale(0.985); } 18.75% { transform: translate(-48.86cqw, -1.13cqw) scale(0.984); } 25% { transform: translate(-44.4cqw, -1.08cqw) scale(0.984); } 31.25% { transform: translate(-41.23cqw, -1.05cqw) scale(0.984); } 37.5% { transform: translate(-37.26cqw, -0.99cqw) scale(0.985); } 43.75% { transform: translate(-33.51cqw, -0.93cqw) scale(0.986); } 50% { transform: translate(-29.89cqw, -0.85cqw) scale(0.987); } 56.25% { transform: translate(-26.32cqw, -0.77cqw) scale(0.988); } 62.5% { transform: translate(-22.71cqw, -0.68cqw) scale(0.989); } 68.75% { transform: translate(-18.97cqw, -0.59cqw) scale(0.991); } 75% { transform: translate(-15.01cqw, -0.48cqw) scale(0.992); } 81.25% { transform: translate(-11.86cqw, -0.39cqw) scale(0.994); } 87.5% { transform: translate(-7.57cqw, -0.27cqw) scale(0.996); } 93.75% { transform: translate(-4.07cqw, -0.16cqw) scale(0.997); } 100% { transform: translate(0cqw, 0cqw) scale(1); } }
-@keyframes extra-d { 0% { transform: translate(-40.27cqw, -0.78cqw) scale(1.006); } 6.25% { transform: translate(-37.76cqw, -0.75cqw) scale(1.006); } 12.5% { transform: translate(-35.31cqw, -0.73cqw) scale(1.005); } 18.75% { transform: translate(-32.08cqw, -0.69cqw) scale(1.004); } 25% { transform: translate(-29.65cqw, -0.67cqw) scale(1.004); } 31.25% { transform: translate(-27.17cqw, -0.63cqw) scale(1.003); } 37.5% { transform: translate(-24.62cqw, -0.6cqw) scale(1.002); } 43.75% { transform: translate(-21.96cqw, -0.56cqw) scale(1.002); } 50% { transform: translate(-20.11cqw, -0.52cqw) scale(1.001); } 56.25% { transform: translate(-17.21cqw, -0.47cqw) scale(1.001); } 62.5% { transform: translate(-14.84cqw, -0.42cqw) scale(1.001); } 68.75% { transform: translate(-12.29cqw, -0.36cqw) scale(1); } 75% { transform: translate(-9.91cqw, -0.3cqw) scale(1); } 81.25% { transform: translate(-7.66cqw, -0.24cqw) scale(1); } 87.5% { transform: translate(-4.94cqw, -0.15cqw) scale(1); } 93.75% { transform: translate(-2.77cqw, -0.09cqw) scale(1); } 100% { transform: translate(0cqw, 0cqw) scale(1); } }
-@keyframes night-d { 0% { transform: translate(-53.13cqw, 6.56cqw) scale(1.113); } 6.25% { transform: translate(-49.44cqw, 5.78cqw) scale(1.098); } 12.5% { transform: translate(-45.99cqw, 4.8cqw) scale(1.078); } 18.75% { transform: translate(-42.89cqw, 3.8cqw) scale(1.058); } 25% { transform: translate(-39.64cqw, 2.87cqw) scale(1.039); } 31.25% { transform: translate(-36.29cqw, 2.17cqw) scale(1.026); } 37.5% { transform: translate(-33cqw, 1.64cqw) scale(1.016); } 43.75% { transform: translate(-29.41cqw, 1.19cqw) scale(1.008); } 50% { transform: translate(-26.09cqw, 0.94cqw) scale(1.004); } 56.25% { transform: translate(-22.7cqw, 0.82cqw) scale(1.003); } 62.5% { transform: translate(-18.93cqw, 0.95cqw) scale(1.008); } 68.75% { transform: translate(-15.59cqw, 1.34cqw) scale(1.019); } 75% { transform: translate(-12.28cqw, 1.71cqw) scale(1.03); } 81.25% { transform: translate(-8.65cqw, 1.79cqw) scale(1.034); } 87.5% { transform: translate(-5.07cqw, 1.44cqw) scale(1.029); } 93.75% { transform: translate(-2.03cqw, 0.8cqw) scale(1.017); } 100% { transform: translate(0cqw, 0cqw) scale(1); } }
-@keyframes close-d { 0% { transform: translate(-56.69cqw, 2.86cqw) scale(1.037); } 6.25% { transform: translate(-52.5cqw, 2.53cqw) scale(1.031); } 12.5% { transform: translate(-48.97cqw, 2.19cqw) scale(1.025); } 18.75% { transform: translate(-44.82cqw, 1.8cqw) scale(1.018); } 25% { transform: translate(-41.44cqw, 1.5cqw) scale(1.013); } 31.25% { transform: translate(-37.9cqw, 1.23cqw) scale(1.008); } 37.5% { transform: translate(-34.21cqw, 0.92cqw) scale(1.003); } 43.75% { transform: translate(-30.38cqw, 0.59cqw) scale(0.997); } 50% { transform: translate(-27.11cqw, 0.35cqw) scale(0.993); } 56.25% { transform: translate(-23.69cqw, 0.16cqw) scale(0.99); } 62.5% { transform: translate(-19.97cqw, 0.04cqw) scale(0.989); } 68.75% { transform: translate(-16.87cqw, 0.08cqw) scale(0.992); } 75% { transform: translate(-13.4cqw, 0.31cqw) scale(0.999); } 81.25% { transform: translate(-10.4cqw, 0.52cqw) scale(1.005); } 87.5% { transform: translate(-7.12cqw, 0.58cqw) scale(1.009); } 93.75% { transform: translate(-3.51cqw, 0.37cqw) scale(1.006); } 100% { transform: translate(0cqw, 0cqw) scale(1); } }
-@keyframes hero-m { 0% { transform: translate(6.62cqw, -19.95cqw) scale(0.837); } 6.25% { transform: translate(6.47cqw, -18.51cqw) scale(0.851); } 12.5% { transform: translate(4.72cqw, -17.13cqw) scale(0.862); } 18.75% { transform: translate(1.91cqw, -15.96cqw) scale(0.872); } 25% { transform: translate(-1.44cqw, -14.94cqw) scale(0.879); } 31.25% { transform: translate(-4.74cqw, -13.8cqw) scale(0.888); } 37.5% { transform: translate(-7.87cqw, -12.79cqw) scale(0.896); } 43.75% { transform: translate(-11.48cqw, -11.88cqw) scale(0.904); } 50% { transform: translate(-15.01cqw, -10.78cqw) scale(0.913); } 56.25% { transform: translate(-17.37cqw, -9.12cqw) scale(0.926); } 62.5% { transform: translate(-17.96cqw, -7.1cqw) scale(0.943); } 68.75% { transform: translate(-16.99cqw, -5.32cqw) scale(0.957); } 75% { transform: translate(-14.74cqw, -3.76cqw) scale(0.97); } 81.25% { transform: translate(-11.53cqw, -2.33cqw) scale(0.982); } 87.5% { transform: translate(-8.29cqw, -1.18cqw) scale(0.991); } 93.75% { transform: translate(-4.17cqw, -0.32cqw) scale(0.998); } 100% { transform: translate(0cqw, 0cqw) scale(1); } }
-@keyframes school-m { 0% { transform: translate(-90.61cqw, -0.43cqw) scale(1.036); } 6.25% { transform: translate(-85.25cqw, -0.4cqw) scale(1.033); } 12.5% { transform: translate(-78.93cqw, -0.39cqw) scale(1.03); } 18.75% { transform: translate(-72.85cqw, -0.41cqw) scale(1.027); } 25% { transform: translate(-68.04cqw, -0.43cqw) scale(1.024); } 31.25% { transform: translate(-61.9cqw, -0.46cqw) scale(1.02); } 37.5% { transform: translate(-55.46cqw, -0.48cqw) scale(1.017); } 43.75% { transform: translate(-49.95cqw, -0.48cqw) scale(1.014); } 50% { transform: translate(-44.73cqw, -0.46cqw) scale(1.012); } 56.25% { transform: translate(-39.35cqw, -0.46cqw) scale(1.01); } 62.5% { transform: translate(-33.47cqw, -0.46cqw) scale(1.007); } 68.75% { transform: translate(-27.94cqw, -0.46cqw) scale(1.005); } 75% { transform: translate(-22.46cqw, -0.44cqw) scale(1.003); } 81.25% { transform: translate(-16.75cqw, -0.38cqw) scale(1.002); } 87.5% { transform: translate(-11.62cqw, -0.3cqw) scale(1.001); } 93.75% { transform: translate(-5.63cqw, -0.16cqw) scale(1); } 100% { transform: translate(0cqw, 0cqw) scale(1); } }
-@keyframes gate-m { 0% { transform: translate(-91.87cqw, -6.22cqw) scale(0.929); } 6.25% { transform: translate(-85.62cqw, -6.35cqw) scale(0.927); } 12.5% { transform: translate(-79.77cqw, -6.6cqw) scale(0.924); } 18.75% { transform: translate(-73.88cqw, -7.02cqw) scale(0.918); } 25% { transform: translate(-67.68cqw, -7.4cqw) scale(0.913); } 31.25% { transform: translate(-61.83cqw, -7.42cqw) scale(0.913); } 37.5% { transform: translate(-56.28cqw, -7.02cqw) scale(0.917); } 43.75% { transform: translate(-51.66cqw, -6.3cqw) scale(0.926); } 50% { transform: translate(-46.52cqw, -5.13cqw) scale(0.941); } 56.25% { transform: translate(-42.13cqw, -4.12cqw) scale(0.953); } 62.5% { transform: translate(-36.77cqw, -3.18cqw) scale(0.965); } 68.75% { transform: translate(-30.59cqw, -2.31cqw) scale(0.975); } 75% { transform: translate(-24.96cqw, -1.57cqw) scale(0.984); } 81.25% { transform: translate(-19.38cqw, -0.95cqw) scale(0.991); } 87.5% { transform: translate(-12.56cqw, -0.41cqw) scale(0.997); } 93.75% { transform: translate(-6.35cqw, -0.1cqw) scale(1); } 100% { transform: translate(0cqw, 0cqw) scale(1); } }
-@keyframes chat-m { 0% { transform: translate(-64.64cqw, -0.79cqw) scale(0.982); } 6.25% { transform: translate(-60.39cqw, -0.79cqw) scale(0.982); } 12.5% { transform: translate(-56.38cqw, -0.78cqw) scale(0.982); } 18.75% { transform: translate(-52.6cqw, -0.77cqw) scale(0.982); } 25% { transform: translate(-48.99cqw, -0.75cqw) scale(0.983); } 31.25% { transform: translate(-44.37cqw, -0.71cqw) scale(0.983); } 37.5% { transform: translate(-40.99cqw, -0.68cqw) scale(0.984); } 43.75% { transform: translate(-36.51cqw, -0.62cqw) scale(0.985); } 50% { transform: translate(-33.11cqw, -0.58cqw) scale(0.987); } 56.25% { transform: translate(-28.43cqw, -0.51cqw) scale(0.988); } 62.5% { transform: translate(-24.76cqw, -0.46cqw) scale(0.989); } 68.75% { transform: translate(-20.88cqw, -0.4cqw) scale(0.991); } 75% { transform: translate(-16.77cqw, -0.34cqw) scale(0.992); } 81.25% { transform: translate(-11.95cqw, -0.27cqw) scale(0.994); } 87.5% { transform: translate(-7.74cqw, -0.19cqw) scale(0.996); } 93.75% { transform: translate(-3.79cqw, -0.1cqw) scale(0.998); } 100% { transform: translate(0cqw, 0cqw) scale(1); } }
-@keyframes sos-m { 0% { transform: translate(-80.16cqw, -1.54cqw) scale(0.988); } 6.25% { transform: translate(-75cqw, -1.56cqw) scale(0.987); } 12.5% { transform: translate(-69.57cqw, -1.55cqw) scale(0.986); } 18.75% { transform: translate(-65.26cqw, -1.53cqw) scale(0.985); } 25% { transform: translate(-59.24cqw, -1.47cqw) scale(0.985); } 31.25% { transform: translate(-54.97cqw, -1.42cqw) scale(0.985); } 37.5% { transform: translate(-49.63cqw, -1.35cqw) scale(0.986); } 43.75% { transform: translate(-44.6cqw, -1.26cqw) scale(0.986); } 50% { transform: translate(-39.76cqw, -1.16cqw) scale(0.987); } 56.25% { transform: translate(-34.99cqw, -1.05cqw) scale(0.989); } 62.5% { transform: translate(-30.18cqw, -0.93cqw) scale(0.99); } 68.75% { transform: translate(-25.19cqw, -0.8cqw) scale(0.991); } 75% { transform: translate(-19.93cqw, -0.65cqw) scale(0.993); } 81.25% { transform: translate(-15.73cqw, -0.53cqw) scale(0.994); } 87.5% { transform: translate(-10.03cqw, -0.37cqw) scale(0.996); } 93.75% { transform: translate(-5.37cqw, -0.22cqw) scale(0.998); } 100% { transform: translate(0cqw, 0cqw) scale(1); } }
-@keyframes extra-m { 0% { transform: translate(-55.7cqw, -1.04cqw) scale(1.006); } 6.25% { transform: translate(-52.23cqw, -1.01cqw) scale(1.006); } 12.5% { transform: translate(-48.84cqw, -0.98cqw) scale(1.005); } 18.75% { transform: translate(-44.37cqw, -0.93cqw) scale(1.004); } 25% { transform: translate(-41cqw, -0.9cqw) scale(1.004); } 31.25% { transform: translate(-37.57cqw, -0.86cqw) scale(1.003); } 37.5% { transform: translate(-34.03cqw, -0.81cqw) scale(1.002); } 43.75% { transform: translate(-30.35cqw, -0.76cqw) scale(1.002); } 50% { transform: translate(-27.8cqw, -0.71cqw) scale(1.002); } 56.25% { transform: translate(-23.78cqw, -0.64cqw) scale(1.001); } 62.5% { transform: translate(-20.5cqw, -0.57cqw) scale(1.001); } 68.75% { transform: translate(-16.98cqw, -0.49cqw) scale(1.001); } 75% { transform: translate(-13.69cqw, -0.41cqw) scale(1); } 81.25% { transform: translate(-10.58cqw, -0.32cqw) scale(1); } 87.5% { transform: translate(-6.82cqw, -0.21cqw) scale(1); } 93.75% { transform: translate(-3.83cqw, -0.12cqw) scale(1); } 100% { transform: translate(0cqw, 0cqw) scale(1); } }
-@keyframes night-m { 0% { transform: translate(-1.72cqw, 18.8cqw) scale(1.178); } 6.25% { transform: translate(-5.99cqw, 18.73cqw) scale(1.179); } 12.5% { transform: translate(-10.17cqw, 18.46cqw) scale(1.177); } 18.75% { transform: translate(-14.3cqw, 17.7cqw) scale(1.17); } 25% { transform: translate(-18.12cqw, 16.38cqw) scale(1.158); } 31.25% { transform: translate(-21.34cqw, 14.94cqw) scale(1.144); } 37.5% { transform: translate(-23.59cqw, 13.38cqw) scale(1.128); } 43.75% { transform: translate(-24.56cqw, 11.6cqw) scale(1.111); } 50% { transform: translate(-23.96cqw, 9.58cqw) scale(1.091); } 56.25% { transform: translate(-21.6cqw, 7.92cqw) scale(1.075); } 62.5% { transform: translate(-18.08cqw, 6.81cqw) scale(1.065); } 68.75% { transform: translate(-14.47cqw, 5.9cqw) scale(1.056); } 75% { transform: translate(-10.99cqw, 4.76cqw) scale(1.045); } 81.25% { transform: translate(-7.7cqw, 3.66cqw) scale(1.035); } 87.5% { transform: translate(-4.4cqw, 2.63cqw) scale(1.026); } 93.75% { transform: translate(-1.65cqw, 1.43cqw) scale(1.015); } 100% { transform: translate(0cqw, 0cqw) scale(1); } }
-@keyframes close-m { 0% { transform: translate(-39.64cqw, 7.99cqw) scale(1.075); } 6.25% { transform: translate(-36.49cqw, 7.84cqw) scale(1.074); } 12.5% { transform: translate(-33.69cqw, 7.64cqw) scale(1.073); } 18.75% { transform: translate(-31.28cqw, 7.42cqw) scale(1.071); } 25% { transform: translate(-28.27cqw, 7.09cqw) scale(1.069); } 31.25% { transform: translate(-25.6cqw, 6.77cqw) scale(1.066); } 37.5% { transform: translate(-22.69cqw, 6.36cqw) scale(1.062); } 43.75% { transform: translate(-19.97cqw, 5.91cqw) scale(1.058); } 50% { transform: translate(-17.31cqw, 5.39cqw) scale(1.053); } 56.25% { transform: translate(-15.06cqw, 4.9cqw) scale(1.048); } 62.5% { transform: translate(-12.23cqw, 4.2cqw) scale(1.041); } 68.75% { transform: translate(-10.03cqw, 3.63cqw) scale(1.036); } 75% { transform: translate(-7.79cqw, 3.05cqw) scale(1.03); } 81.25% { transform: translate(-5.42cqw, 2.4cqw) scale(1.024); } 87.5% { transform: translate(-3.34cqw, 1.71cqw) scale(1.018); } 93.75% { transform: translate(-1.53cqw, 0.93cqw) scale(1.01); } 100% { transform: translate(0cqw, 0cqw) scale(1); } }
-.s-hero { aspect-ratio: 2400 / 1200; } .s-hero .ball { --x: 23.23cqw; --y: 37.69cqw; width: 19.14cqw; transform-origin: 50% 32%; animation-name: hero-d; }
-.s-school { aspect-ratio: 2400 / 1200; } .s-school .ball { --x: 52.41cqw; --y: 31.92cqw; width: 16.92cqw; transform-origin: 50% 32%; animation-name: school-d; }
-.s-gate { aspect-ratio: 2400 / 1200; } .s-gate .ball { --x: 77.08cqw; --y: 32.38cqw; width: 18.27cqw; transform-origin: 50.03% 32%; animation-name: gate-d; }
-.s-chat { aspect-ratio: 2400 / 1200; } .s-chat .ball { --x: 65.88cqw; --y: 34.48cqw; width: 17.27cqw; transform-origin: 49.97% 32%; animation-name: chat-d; }
-.s-sos { aspect-ratio: 2400 / 1200; } .s-sos .ball { --x: 69cqw; --y: 33.22cqw; width: 18.86cqw; transform-origin: 50% 32%; animation-name: sos-d; }
-.s-extra { aspect-ratio: 2400 / 1200; } .s-extra .ball { --x: 34.2cqw; --y: 33.06cqw; width: 16.57cqw; transform-origin: 49.97% 32%; animation-name: extra-d; }
-.s-night { aspect-ratio: 2400 / 1200; } .s-night .ball { --x: 66.61cqw; --y: 35.38cqw; width: 18.11cqw; transform-origin: 50.03% 32%; animation-name: night-d; }
-.s-close { aspect-ratio: 2400 / 1200; } .s-close .ball { --x: 31.35cqw; --y: 36.65cqw; width: 18.48cqw; transform-origin: 50% 32%; animation-name: close-d; }
-@media (max-width: 899px) {
-.s-hero { aspect-ratio: 1000 / 1150; } .s-hero .ball { --x: 27.01cqw; --y: 78.43cqw; width: 29.99cqw; transform-origin: 50.02% 32%; animation-name: hero-m; }
-.s-school { aspect-ratio: 1000 / 1000; } .s-school .ball { --x: 19.17cqw; --y: 58.79cqw; width: 23.21cqw; transform-origin: 50.02% 32%; animation-name: school-m; }
-.s-gate { aspect-ratio: 1000 / 1000; } .s-gate .ball { --x: 55.15cqw; --y: 57.98cqw; width: 23.82cqw; transform-origin: 50% 32%; animation-name: gate-m; }
-.s-chat { aspect-ratio: 1000 / 1000; } .s-chat .ball { --x: 43.66cqw; --y: 63.05cqw; width: 23.93cqw; transform-origin: 50.02% 32%; animation-name: chat-m; }
-.s-sos { aspect-ratio: 1000 / 1000; } .s-sos .ball { --x: 36.15cqw; --y: 60.46cqw; width: 25.4cqw; transform-origin: 50% 32%; animation-name: sos-m; }
-.s-extra { aspect-ratio: 1000 / 1000; } .s-extra .ball { --x: 5.77cqw; --y: 60.88cqw; width: 22.87cqw; transform-origin: 49.98% 32%; animation-name: extra-m; }
-.s-night { aspect-ratio: 1000 / 1150; } .s-night .ball { --x: 35.86cqw; --y: 61.79cqw; width: 25.47cqw; transform-origin: 49.98% 32%; animation-name: night-m; }
-.s-close { aspect-ratio: 1000 / 1050; } .s-close .ball { --x: 33.88cqw; --y: 61.56cqw; width: 27.45cqw; transform-origin: 50.02% 32%; animation-name: close-m; }
-}
-</style>
 </head>
 <body class="mk home run">
 <a class="skip" href="#content">Skip to content</a>
 <header class="top">
 <a class="brand" href="/" aria-label="OSRA"><img src="/icon.svg" alt="" width="32" height="32">OSRA <span lang="ar" dir="rtl">أسرة</span></a>
-<nav aria-label="Site"><a class="wide" href="/features/">Features</a><a class="wide" href="/guide/">Guide</a><a class="wide" href="/help/">Help</a><a class="wide" href="/pricing/">Prices</a><a class="wide" href="/download/">Download</a><a href="/ar/" hreflang="ar" lang="ar">العربية</a><a class="cta" href="mailto:support@osratech.com?subject=OSRA%20beta">Join the beta</a></nav>
+<nav aria-label="Site"><a class="wide" href="/features/">Features</a><a class="wide" href="/how/">How it works</a><a class="wide" href="/guide/">Guide</a><a class="wide" href="/help/">Help</a><a class="wide" href="/pricing/">Prices</a><a class="wide" href="/download/">Download</a><a href="/ar/" hreflang="ar" lang="ar">العربية</a><a class="cta" href="mailto:support@osratech.com?subject=OSRA%20beta">Join the beta</a></nav>
+<details class="menu"><summary>Menu</summary><ul><li><a href="/features/">Features</a></li><li><a href="/how/">How it works</a></li><li><a href="/guide/">Guide</a></li><li><a href="/help/">Help</a></li><li><a href="/pricing/">Prices</a></li><li><a href="/download/">Download</a></li></ul></details>
 </header>
 <main id="content">
 <section class="stop dawn" id="top"><div class="wrap"><div class="say">
-<h1>Let them explore. Stay close.</h1>
-<p class="lede">Friends, learning, games: there is so much good on a phone. OSRA helps you guard your child against the dangers that come with it, and can alert you when something looks wrong.</p>
+<h1>Their day starts online. Your protection should too.</h1>
+<p class="lede">Friends, homework and games live on the phone now. So do strangers, cruel messages and harmful links. OSRA stands by your child from morning to night, and can warn you early.</p>
 <div class="actions"><a class="button" href="mailto:support@osratech.com?subject=OSRA%20beta">Join the beta</a><a class="button ghost" href="#school">See an ordinary day</a></div>
 <p class="fine">Coming soon for Android and iPhone. Windows and Mac coming soon in Q1 2027.</p>
 </div></div>
-<div class="art s-hero"><picture class="set"><source media="(max-width: 899px)" srcset="/art/run/hero-m-en.webp"><img src="/art/run/hero-d-en.webp" alt="" width="2400" height="1200"></picture><picture class="ball"><source media="(max-width: 899px)" srcset="/art/run/hero-m-en-ball.webp"><img src="/art/run/hero-d-en-ball.webp" alt="" width="2400" height="1200"></picture></div>
+<div class="art s-wake"><picture><source media="(max-width: 899px)" srcset="/art/run/wake-m-en.webp" width="1000" height="1100"><img src="/art/run/wake-d-en.webp" alt="" width="1920" height="960" fetchpriority="high"></picture></div>
 </section>
+
+<section class="band" id="why"><div class="wrap">
+<h2>You taught them to cross the road. Who walks with them online?</h2><p class="lede">Protecting a child online is part of being a parent today. You don't have to do it alone.</p>
+<ul class="figures">
+<li><p><b>1 in 6</b> school-aged children experiences cyberbullying.</p><a href="https://www.who.int/europe/news/item/27-03-2024-one-in-six-school-aged-children-experiences-cyberbullying--finds-new-who-europe-study" rel="noopener">WHO Europe, 44 countries and regions, March 2024</a></li>
+<li><p><b>Over 40%</b> of cases in which technology was used to sexually exploit or abuse a child were never shared with anyone.</p><a href="https://www.unicef.org/press-releases/1-5-children-across-21-countries-have-experienced-tech-facilitated-sexual" rel="noopener">UNICEF, 21 countries, September 2026</a></li>
+</ul>
+</div></section>
 
 <section class="stop school" id="school"><div class="wrap"><div class="say">
-<h2><time>07:50</time> Did they get there safely?</h2>
+<h2><time>07:50</time> Did she get there safely?</h2>
 <p>Save places such as school and home, and get an alert when your child arrives or leaves. Need to know now? Ask their phone for its location.</p>
 </div></div>
-<div class="art s-school"><picture class="set"><source media="(max-width: 899px)" srcset="/art/run/school-m-en.webp"><img src="/art/run/school-d-en.webp" alt="" width="2400" height="1200" loading="lazy"></picture><picture class="ball"><source media="(max-width: 899px)" srcset="/art/run/school-m-en-ball.webp"><img src="/art/run/school-d-en-ball.webp" alt="" width="2400" height="1200" loading="lazy"></picture></div>
+<div class="art s-school"><picture><source media="(max-width: 899px)" srcset="/art/run/school-m-en.webp" width="1000" height="1000"><img src="/art/run/school-d-en.webp" alt="" width="1920" height="960" loading="lazy"></picture></div>
 </section>
 
-<section class="stop gate" id="gate"><div class="wrap"><div class="say">
-<h2><time>15:10</time> What might they stumble on?</h2>
-<p>On Android, adult, gambling, drugs and ten more categories of site are blocked from the start. You decide what to add or allow.</p>
+<section class="stop link" id="link"><div class="wrap"><div class="say">
+<h2><time>15:10</time> One wrong link is all it takes.</h2>
+<p>A link in a game or from a friend can lead to gambling, pornography or another harmful site. On Android, once the web filter is set up, 13 kinds of sites are blocked from the start, whoever sent the link. On iPhone, you block single sites.</p>
 </div></div>
-<div class="art s-gate"><picture class="set"><source media="(max-width: 899px)" srcset="/art/run/gate-m-en.webp"><img src="/art/run/gate-d-en.webp" alt="" width="2400" height="1200" loading="lazy"></picture><picture class="ball"><source media="(max-width: 899px)" srcset="/art/run/gate-m-en-ball.webp"><img src="/art/run/gate-d-en-ball.webp" alt="" width="2400" height="1200" loading="lazy"></picture></div>
+<div class="art s-link"><picture><source media="(max-width: 899px)" srcset="/art/run/link-m-en.webp" width="1000" height="1000"><img src="/art/run/link-d-en.webp" alt="" width="1920" height="960" loading="lazy"></picture></div>
 </section>
 
 <section class="stop chat" id="chat"><div class="wrap"><div class="say">
-<h2><time>16:20</time> Is someone hurting them in a chat?</h2>
+<h2><time>16:20</time> Is someone hurting her in a chat?</h2>
 <p>In supported chat and social apps on Android, OSRA checks the text on screen for signs of bullying, grooming and self-harm, and alerts you. Not available in every country yet.</p><div class="talk"><div class="note"><span class="ic"><svg class="icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg></span><p><small>Safety alert</small><b>Possible cyberbullying</b><span>Maya · just now</span></p></div></div>
 </div></div>
-<div class="art s-chat"><picture class="set"><source media="(max-width: 899px)" srcset="/art/run/chat-m-en.webp"><img src="/art/run/chat-d-en.webp" alt="" width="2400" height="1200" loading="lazy"></picture><picture class="ball"><source media="(max-width: 899px)" srcset="/art/run/chat-m-en-ball.webp"><img src="/art/run/chat-d-en-ball.webp" alt="" width="2400" height="1200" loading="lazy"></picture></div>
+<div class="art s-chat"><picture><source media="(max-width: 899px)" srcset="/art/run/chat-m-en.webp" width="1000" height="1000"><img src="/art/run/chat-d-en.webp" alt="" width="1920" height="960" loading="lazy"></picture></div>
 </section>
 
+<section class="stop ai" id="ai"><div class="wrap"><div class="say">
+<h2>Our own AI. Built for one job: seeing danger to a child early.</h2>
+<p class="lede">Nobody can read along in every chat. OSRA's own model looks for the signs of bullying, grooming and self-harm, and OSRA alerts you when something looks wrong.</p>
+</div></div>
+<div class="art s-ai"><picture><source media="(max-width: 899px)" srcset="/art/run/ai-m-en.webp" width="1000" height="1000"><img src="/art/run/ai-d-en.webp" alt="" width="1920" height="960" loading="lazy"></picture></div>
+<div class="wrap below">
+<ul class="four">
+<li><h3>Our own model</h3><p>Trained and run by OSRA for one job, not a general chatbot. The messages it checks are not sent to another company's AI.</p></li>
+<li><h3>Seven languages</h3><p>English, Arabic, Turkish, Urdu, Indonesian, Malay and French, with common chat spellings and Arabic in Latin letters.</p></li>
+<li><h3>It keeps getting better</h3><p>We keep training and testing it. When an improvement is ready, it reaches your family with an update, at no extra cost.</p></li>
+<li><h3>Your messages stay yours</h3><p>No family's messages are used for training today. That would need your separate yes, and it is not offered in the EU, the UK or the US.</p></li>
+</ul>
+<p class="fine">A help, not a guarantee: it can miss a message or get one wrong. It checks supported apps on a child's Android phone. Not available in every country yet.</p>
+</div></section>
+
 <section class="band sand" id="alerts"><div class="wrap">
-<h2>OSRA can tell you when something looks wrong</h2>
-<div class="cols"><p class="lede">A cruel message. A stranger who gets too friendly. Children often keep these to themselves. OSRA gives you a chance to notice, and helps you find the first words.</p>
+<h2>Found early, it can stay a conversation.</h2>
+<div class="cols"><p class="lede">Children often keep it to themselves. An alert gives you the chance to step in before it grows, and OSRA helps you find the first words.</p>
 <figure class="coach"><blockquote>Listen without interrupting; thank them for telling you.</blockquote><figcaption>From the advice in the OSRA app</figcaption></figure></div>
 <ul class="three">
 <li><h3>Alerts, not transcripts</h3><p>You see a short excerpt of what raised the concern. You don't get a copy of every conversation.</p></li>
 <li><h3>Not a collection of chats</h3><p>Chat text that raises no concern is not kept on our servers.</p></li>
-<li><h3>A help, not a guarantee</h3><p>The check can miss a message or get one wrong. Your conversations with your child matter most.</p></li>
+<li><h3>You know your child</h3><p>The check can be wrong. Your conversations with your child matter most.</p></li>
 </ul>
 </div></section>
 
 <section class="stop sos" id="sos"><div class="wrap"><div class="say">
-<h2><time>17:40</time> Could they reach me if something went wrong?</h2>
-<p>One SOS button in OSRA Kids sends you an alert, with the phone's location when it is available. No internet? OSRA Kids keeps the SOS and sends it when the phone is online again.</p>
+<h2><time>17:40</time> Help is one button away.</h2>
+<p>One SOS button in OSRA Kids sends you an alert, with the phone's location when it is available. No internet? OSRA Kids keeps the SOS and tries again when the phone is back online, for up to 24 hours.</p>
 </div></div>
-<div class="art s-sos"><picture class="set"><source media="(max-width: 899px)" srcset="/art/run/sos-m-en.webp"><img src="/art/run/sos-d-en.webp" alt="" width="2400" height="1200" loading="lazy"></picture><picture class="ball"><source media="(max-width: 899px)" srcset="/art/run/sos-m-en-ball.webp"><img src="/art/run/sos-d-en-ball.webp" alt="" width="2400" height="1200" loading="lazy"></picture></div>
+<div class="art s-sos"><picture><source media="(max-width: 899px)" srcset="/art/run/sos-m-en.webp" width="1000" height="1000"><img src="/art/run/sos-d-en.webp" alt="" width="1920" height="960" loading="lazy"></picture></div>
 </section>
 
-<section class="stop extra" id="extra"><div class="wrap"><div class="say">
+<section class="stop ask" id="ask"><div class="wrap"><div class="say">
 <h2><time>19:20</time> “Can I have 30 more minutes?”</h2>
-<p>She asks from her phone. You answer from yours, in one tap.</p>
+<p>Maya asks from her phone. You answer from yours, in one tap.</p>
 </div></div>
-<div class="art s-extra"><picture class="set"><source media="(max-width: 899px)" srcset="/art/run/extra-m-en.webp"><img src="/art/run/extra-d-en.webp" alt="" width="2400" height="1200" loading="lazy"></picture><picture class="ball"><source media="(max-width: 899px)" srcset="/art/run/extra-m-en-ball.webp"><img src="/art/run/extra-d-en-ball.webp" alt="" width="2400" height="1200" loading="lazy"></picture></div>
+<div class="art s-ask"><picture><source media="(max-width: 899px)" srcset="/art/run/ask-m-en.webp" width="1000" height="1000"><img src="/art/run/ask-d-en.webp" alt="" width="1920" height="960" loading="lazy"></picture></div>
 </section>
 
-<section class="stop night" id="night"><div class="wrap"><div class="say">
-<h2><time>21:00</time> Are they still awake?</h2>
+<section class="stop sleep" id="sleep"><div class="wrap"><div class="say">
+<h2><time>21:00</time> Asleep. And so can you be.</h2>
 <p>Set a bedtime, and their apps rest until morning. The ones you always allow stay open.</p>
 </div></div>
-<div class="art s-night"><picture class="set"><source media="(max-width: 899px)" srcset="/art/run/night-m-en.webp"><img src="/art/run/night-d-en.webp" alt="" width="2400" height="1200" loading="lazy"></picture><picture class="ball"><source media="(max-width: 899px)" srcset="/art/run/night-m-en-ball.webp"><img src="/art/run/night-d-en-ball.webp" alt="" width="2400" height="1200" loading="lazy"></picture></div>
+<div class="art s-sleep"><picture><source media="(max-width: 899px)" srcset="/art/run/sleep-m-en.webp" width="1000" height="1000"><img src="/art/run/sleep-d-en.webp" alt="" width="1920" height="960" loading="lazy"></picture></div>
 </section>
-
-<section class="band dark" id="trust"><div class="wrap">
-<h2>Your family's life is not our product</h2><p class="lede">You are trusting us with something precious. This is what we do with that trust.</p>
-<ul class="four">
-<li><h3>No ads, no selling data</h3><p>OSRA shows no ads, and we do not sell your family's data.</p></li>
-<li><h3>Stored in the EU</h3><p>Family data is stored in Frankfurt, Germany.</p></li>
-<li><h3>Not kept forever</h3><p>Location history is deleted after 30 days, and message excerpts after 90.</p></li>
-<li><h3>In your language</h3><p>English, Arabic, Turkish, Urdu, Indonesian, Malay and French.</p></li>
-</ul>
-<p class="more"><a href="/privacy">Read our privacy policy</a></p>
-</div></section>
 
 <section class="band kids" id="room"><div class="wrap side">
 <div><h2>They grow up with it, not against it</h2><p class="lede">Rules feel fairer when you can see them. So OSRA Kids is made for your child too.</p><ul class="say2">
@@ -151,10 +128,10 @@
 </ul></div>
 <img class="plate" src="/art/run/rules-m-en.webp" alt="The Edit rules screen: daily limit, bedtime, school hours, web filter, apps and routines. The Web filter screen, with 13 recommended categories blocked." width="1200" height="1100" loading="lazy"></div>
 <ul class="four">
-<li><h3>Act in the moment</h3><p>Give extra time, pause the internet, lock the phone or make it ring, and see when the phone confirms it.</p></li>
-<li><h3>App by app</h3><p>Block one, limit one, or keep one always open. You hear about it when a new app is installed.</p></li>
-<li><h3>Parent together</h3><p>Invite the other parent or a guardian. They manage the same children with their own login.</p></li>
-<li><h3>Hard to switch off</h3><p>Set a parent PIN to protect OSRA Kids, and get an alert if protection is turned off.</p></li>
+<li><h3>Act in the moment</h3><p>Lock the phone, pause the internet or make the phone ring, and see when the phone confirms it. On Android, you can also give extra time.</p></li>
+<li><h3>App by app</h3><p>On Android: block one app, limit another, keep a third always open. You get an alert when a new app is installed.</p></li>
+<li><h3>Parent together</h3><p>Invite the other parent, or a guardian whose permissions you choose. Each has their own login.</p></li>
+<li><h3>Hard to switch off</h3><p>On Android, a parent PIN protects OSRA Kids, and you get an alert if protection is turned off.</p></li>
 </ul>
 </div></section>
 
@@ -185,11 +162,22 @@
 <p class="more"><a href="/pricing/">See plans and prices</a></p>
 </div></section>
 
+<section class="band dark" id="trust"><div class="wrap">
+<h2>Your family's life is not our product</h2><p class="lede">You are trusting us with something precious. This is what we do with that trust.</p>
+<ul class="four">
+<li><h3>No ads, no selling data</h3><p>OSRA shows no ads, and we do not sell your family's data.</p></li>
+<li><h3>Stored in the EU</h3><p>Family data is stored in Frankfurt, Germany.</p></li>
+<li><h3>Not kept forever</h3><p>Location history is deleted after 30 days, and message excerpts after 90.</p></li>
+<li><h3>In your language</h3><p>English, Arabic, Turkish, Urdu, Indonesian, Malay and French.</p></li>
+</ul>
+<p class="more"><a href="/privacy">Read our privacy policy</a></p>
+</div></section>
+
 <section class="band" id="platforms"><div class="wrap">
 <h2>What works on which phone</h2><p class="lede">Each system allows different things. We would rather tell you now.</p>
 <div class="systems">
 <section><h3>Android</h3><p class="when">Coming soon</p><ul><li>Everything on this page</li><li>Android 8.0 or later</li><li>Parent app and OSRA Kids</li></ul></section>
-<section><h3>iPhone and iPad</h3><p class="when">Coming soon</p><ul><li>App blocking and bedtime, through Apple's Screen Time</li><li>Location, requests and SOS</li><li>Single sites can be blocked</li><li>No chat checks on a child's iPhone</li><li>Parent app and OSRA Kids</li></ul></section>
+<section><h3>iPhone and iPad</h3><p class="when">Coming soon</p><ul><li>App blocking and bedtime, through Apple's Screen Time</li><li>Location, requests and SOS</li><li>Extra time from your phone: not yet</li><li>Single sites can be blocked</li><li>No chat checks on a child's iPhone</li><li>Parent app and OSRA Kids</li></ul></section>
 <section><h3>Windows</h3><p class="when">Coming soon in Q1 2027</p><ul><li>OSRA Kids for your child's PC</li><li>What it can do differs from a phone</li></ul></section>
 <section><h3>Mac</h3><p class="when">Coming soon in Q1 2027</p><ul><li>OSRA Kids for your child's Mac</li></ul></section>
 </div>
@@ -203,23 +191,23 @@
 <details><summary>Does OSRA read my child's messages?</summary><p>On Android, it checks the text on screen in supported chat, social, video and game apps for warning signs. You can switch off any of these apps. When something raises a concern, you see an alert and a short excerpt, kept encrypted. OSRA Kids from Google Play does not read SMS, call logs or the content of notifications.</p></details>
 <details><summary>Will it block things my child needs?</summary><p>You choose. Keep school apps always open, allow a site the filter blocks, or give extra time for one evening. Your child can ask you from their own phone.</p></details>
 <details><summary>When can I get OSRA, and what does it cost?</summary><p>A closed beta is coming soon on Android and iPhone. Email us to join it. At launch there are two plans, after 14 days free. Family costs US$0.99 a month for the first 3 months, then US$1.49. Family Plus costs US$1.69 a month for the first 3 months, then US$2.49. These launch prices are for families that subscribe by 30 April 2027. You buy inside the app, through Google Play or the App Store.</p></details>
-<details><summary>Can two parents use it?</summary><p>Yes. The family owner invites a second parent or guardian, who manages the same children with their own login.</p></details>
+<details><summary>Can two parents use it?</summary><p>Yes. The family owner invites the other parent, or a guardian and chooses their permissions. Each has their own login.</p></details>
 <details><summary>How do I delete my account?</summary><p>From the parent app, or by email. Everything is described on our delete account page.</p></details>
 </div>
 </div></section>
 
 <section class="stop close" id="join"><div class="wrap"><div class="say">
-<h2>Safe devices, peaceful homes.</h2>
+<h2>Be there, even when you can't be next to them.</h2>
 <p class="lede">Join the closed beta. Tell us which phones your family uses, and we will send you an invitation.</p>
-<div class="actions"><a class="button" href="mailto:support@osratech.com?subject=OSRA%20beta">Join the beta</a><a class="button ghost" href="/guide/">Read the guide</a></div>
+<div class="actions"><a class="button" href="mailto:support@osratech.com?subject=OSRA%20beta">Join the beta</a><a class="button ghost" href="/pricing/">See plans and prices</a></div>
 </div></div>
-<div class="art s-close"><picture class="set"><source media="(max-width: 899px)" srcset="/art/run/close-m-en.webp"><img src="/art/run/close-d-en.webp" alt="" width="2400" height="1200" loading="lazy"></picture><picture class="ball"><source media="(max-width: 899px)" srcset="/art/run/close-m-en-ball.webp"><img src="/art/run/close-d-en-ball.webp" alt="" width="2400" height="1200" loading="lazy"></picture></div>
+<div class="art s-close"><picture><source media="(max-width: 899px)" srcset="/art/run/close-m-en.webp" width="1000" height="1000"><img src="/art/run/close-d-en.webp" alt="" width="1920" height="960" loading="lazy"></picture></div>
 </section>
 </main>
 <footer>
 <div class="foot">
 <div><a class="brand" href="/" aria-label="OSRA"><img src="/icon.svg" alt="" width="32" height="32">OSRA <span lang="ar" dir="rtl">أسرة</span></a><p>Safe devices, peaceful homes.</p></div>
-<div><h4>Product</h4><ul><li><a href="/features/">Features</a></li><li><a href="/#how">How it works</a></li><li><a href="/pricing/">Prices</a></li><li><a href="/download/">Download</a></li><li><a href="/guide/">Guide</a></li></ul></div>
+<div><h4>Product</h4><ul><li><a href="/features/">Features</a></li><li><a href="/how/">How it works</a></li><li><a href="/pricing/">Prices</a></li><li><a href="/download/">Download</a></li><li><a href="/guide/">Guide</a></li></ul></div>
 <div><h4>Support</h4><ul><li><a href="/help/">Help</a></li><li><a href="mailto:support@osratech.com">support@osratech.com</a></li><li><a href="/delete-account">Delete your account</a></li></ul></div>
 <div><h4>Legal</h4><ul><li><a href="/privacy">Privacy policy</a></li><li><a href="/terms">Terms of use</a></li></ul></div>
 </div>

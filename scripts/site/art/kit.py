@@ -138,7 +138,9 @@ def tree(x,y,z=0,s=1,m='sea',kind=0):
     else:
         for i,(r,h) in enumerate(((.55,.0),(.42,.38),(.27,.72))): cyl(x,y,z+(.4+h)*s,r*s,.3*s,m,bev=.12*s)
 def cloud(x,y,z,s=1,m='white'):
+    before=set(bpy.data.objects)
     for a,b,r in ((-.75,0,.38),(-.25,.16,.56),(.38,.08,.48),(.85,-.04,.32)): ball(x+a*s,y,z+b*s,r*s,m,(1,.62,1))
+    for o in set(bpy.data.objects)-before: o.visible_shadow=False # its shadow would fall far off, without anything to belong to
 def area(loc,at,size,power,col='#FFFFFF'):
     l=bpy.data.lights.new('a','AREA'); l.energy=power; l.size=size; l.color=lin(col)[:3]; o=bpy.data.objects.new('a',l); bpy.context.collection.objects.link(o)
     o.location=loc;o.rotation_euler=(Vector(at)-Vector(loc)).to_track_quat('-Z','Y').to_euler(); return o

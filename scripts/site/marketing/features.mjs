@@ -1,9 +1,11 @@
-// Features page (/features/ and /ar/features/) in the marble-run design (docs/design/WEBSITE.md section 8).
-// Built around OSRA's five distinct launch strengths with honest per-OS limits and verbatim Arabic Bureau copy.
+// Features page (/features/ and /ar/features/) in the child's-day design (docs/design/WEBSITE.md section 8, no balls).
+// Centerpieces OSRA's own AI model (reusing Home's verified c.ai and c.alert copy verbatim in both languages),
+// followed by confirmed Lock, offline-queued SOS (retrying up to 24 hours), safer web and daily limits,
+// Android + iPhone together, child visibility, and the store-edition phone comparison table.
 const WORDS = {
   en: {
     title: "OSRA features",
-    description: "What sets OSRA apart on Android and iPhone: confirmed device Lock, offline-queued SOS, safety alerts in seven languages, both phones in one family, and an app your child can see.",
+    description: "What sets OSRA apart on Android and iPhone: OSRA's own safety AI in seven languages, confirmed device Lock, offline-queued SOS, both phones in one family, and an app your child can see.",
     hero: {
       h1: "Built for the moments that matter",
       lede: "A Lock that confirms it reached your child's phone, SOS that waits through lost signal, safety alerts in seven languages, both Android and iPhone in one family, and rules your child can see.",
@@ -11,8 +13,6 @@ const WORDS = {
       secondary: "Read the guide",
     },
     pillars: {
-      h2: "Five things OSRA does differently",
-      lede: "Designed around real family phones — weak signal, mixed devices, and clear rules you share together.",
       lock: {
         kicker: "Confirmed controls",
         title: "A Lock that tells you it arrived",
@@ -22,14 +22,7 @@ const WORDS = {
       sos: {
         kicker: "Offline-ready emergency help",
         title: "SOS that waits until the phone is online again",
-        text: "One SOS button in OSRA Kids alerts parents with the phone's location when available. If there is no internet, OSRA Kids keeps the SOS for up to 24 hours, tells your child it is waiting, and sends it when the phone is online again.",
         detail: "Paired with Saved places (arrival and departure alerts for home, school, or other places) and Locate now. Location history is deleted after 30 days.",
-      },
-      languages: {
-        kicker: "Seven languages",
-        title: "Alerts and advice in your family's language",
-        text: "Both apps and parent alerts work in seven languages: English, Arabic, French, Turkish, Urdu, Indonesian and Malay. On Android where available and with your consent, OSRA checks text on screen in supported chat, social, video and game apps for signs of bullying, grooming, threats, hate and self-harm — sending a short excerpt and advice for the first conversation.",
-        detail: "Chat safety alerts work on Android only, not on a child's iPhone. Not available in every country yet. They can miss a message or get one wrong.",
       },
       phones: {
         kicker: "Android and iPhone together",
@@ -48,7 +41,7 @@ const WORDS = {
       h2: "Daily limits, app rules and safer browsing",
       lede: "Set a steady routine for school days and weekends, and adjust it whenever family life changes.",
       appsText: "On Android: allow, block, set daily per-app limits, keep school apps always open, and hear when a new app is installed. On iPhone: app blocking and up to 20 always-allowed apps through Apple's Screen Time, picked on the child's iPhone.",
-      webText: "On Android: 13 recommended site categories blocked from the start, single-site allow and block lists, SafeSearch, and YouTube Restricted Mode. On iPhone: single-site filtering with up to 50 blocked and 50 allowed sites.",
+      webText: "On Android: 13 recommended site categories blocked from the start once the web filter is set up, single-site allow and block lists, SafeSearch, and YouTube Restricted Mode. On iPhone: single-site filtering with up to 50 blocked and 50 allowed sites.",
     },
     compare: {
       h2: "What works on each phone",
@@ -59,7 +52,7 @@ const WORDS = {
         ["App rules", "Allow, block, per-app limits, always allowed, new-app alerts", "App blocking and up to 20 always-allowed apps picked on the child's iPhone (no single-app limit)"],
         ["Web filter", "13 categories, single sites, SafeSearch, YouTube Restricted Mode", "Single sites (up to 50 blocked and 50 allowed)"],
         ["Controls from your phone", "Lock (Confirmed by device), Pause internet, Extra time, Ring", "Lock (Confirmed by device), Pause apps and sites, Ring (iOS 26 or later); Extra time not yet"],
-        ["Location, places, SOS and requests", "Saved places, Locate now, offline-queued SOS (up to 24 hours), Ask to open", "Saved places, Locate now, offline-queued SOS (up to 24 hours), Request access"],
+        ["Location, places, SOS and requests", "Saved places, Locate now, offline-queued SOS (retries up to 24 hours), Ask to open", "Saved places, Locate now, offline-queued SOS (retries up to 24 hours), Request access"],
         ["Chat and search safety alerts", "Supported apps on screen, with consent. Not available in every country yet.", "Not available on a child's iPhone"],
         ["Child visibility and languages", "Always visible; seven languages (EN, AR, FR, TR, UR, ID, MS)", "Always visible; seven languages (EN, AR, FR, TR, UR, ID, MS)"],
       ],
@@ -75,8 +68,6 @@ const WORDS = {
       secondary: "اقرأ الدليل",
     },
     pillars: {
-      h2: "خمسة أشياء يفعلها تطبيق أسرة بطريقته",
-      lede: "صُمّم لهواتف العائلات كما هي: اتصال ضعيف أحيانًا، وأجهزة مختلفة، وقواعد واضحة تتفقون عليها معًا.",
       lock: {
         kicker: "أوامر مؤكّدة",
         title: "قفل يخبرك بأنه وصل",
@@ -86,14 +77,7 @@ const WORDS = {
       sos: {
         kicker: "مساعدة عند الطوارئ، حتى بلا إنترنت",
         title: "استغاثة تنتظر حتى يعود الهاتف متصلًا",
-        text: "زر واحد للاستغاثة في تطبيق أسرة للأطفال ينبّه الوالدين، مع موقع الهاتف إذا كان متاحًا. وإن لم يكن هناك إنترنت، يحفظ التطبيق الاستغاثة حتى 24 ساعة، ويخبر طفلك بأنها قيد الانتظار، ويرسلها عندما يعود الهاتف متصلًا.",
         detail: "ومعها الأماكن المحفوظة، مع تنبيه عند الوصول إلى المنزل أو المدرسة أو مكان آخر وعند المغادرة، و«تحديد الموقع الآن». ويُحذف سجل المواقع الجغرافية بعد 30 يومًا.",
-      },
-      languages: {
-        kicker: "سبع لغات",
-        title: "تنبيهات ونصائح بلغة عائلتك",
-        text: "يعمل التطبيقان وتنبيهات الوالدين بسبع لغات: العربية والإنجليزية والفرنسية والتركية والأردية والإندونيسية والملايوية. وعلى أندرويد، بعد موافقتك، يفحص تطبيق أسرة النص الظاهر على الشاشة في تطبيقات المحادثة والتواصل والفيديو والألعاب المدعومة بحثًا عن علامات التنمّر والاستدراج والتهديد والكراهية وإيذاء النفس. ويرسل إليك مقتطفًا قصيرًا ونصيحة تساعدك على بدء الحديث.",
-        detail: "تنبيهات المحادثات تعمل على أندرويد فقط، لا على آيفون طفلك. وهي غير متاحة في كل البلدان بعد. وقد لا يلتقط الفحص بعض الرسائل، وقد يخطئ أحيانًا.",
       },
       phones: {
         kicker: "أندرويد وآيفون معًا",
@@ -135,11 +119,29 @@ export default function features(c, { esc, p, open2, pic2, plate, arrived, page 
   const f = WORDS[c.lang];
   const P = f.pillars;
   const cmp = f.compare;
+  const list = (items, cls = "four") => `<ul class="${cls}">\n${items.map((x) => `<li><h3>${esc(x.title)}</h3><p>${esc(x.text)}</p></li>`).join("\n")}\n</ul>`;
   const openMore = `
 <div class="actions"><a class="button" href="${p(c, "/download/")}">${esc(f.hero.primary)}</a><a class="button ghost" href="${p(c, "/guide/")}">${esc(f.hero.secondary)}</a></div>
 <p class="fine">${esc(c.hero.fine)}</p>`;
 
-  const body = `${open2(c, { h1: f.hero.h1, lede: f.hero.lede, more: openMore, scene: "hero" })}
+  const body = `${open2(c, { h1: f.hero.h1, lede: f.hero.lede, more: openMore, scene: "wake" })}
+<section class="band sand" id="early"><div class="wrap">
+<h2>${esc(c.alert.h2)}</h2>
+<div class="cols"><p class="lede">${esc(c.alert.lede)}</p>
+<figure class="coach"><blockquote>${esc(c.alert.coach)}</blockquote><figcaption>${esc(c.alert.coachNote)}</figcaption></figure></div>
+${list(c.alert.facts, "three")}
+</div></section>
+
+<section class="stop ai" id="ai"><div class="wrap"><div class="say">
+<h2>${esc(c.ai.h2)}</h2>
+<p class="lede">${esc(c.ai.lede)}</p>
+</div></div>
+${pic2(c, "ai")}
+<div class="wrap below">
+${list(c.ai.items, "four")}
+<p class="fine">${esc(c.ai.fine)}</p>
+</div></section>
+
 <section class="band" id="lock"><div class="wrap side">
 <div>
 <p class="feat-kicker">${esc(P.lock.kicker)}</p>
@@ -155,42 +157,13 @@ ${arrived(c)}
 <section class="stop sos" id="sos"><div class="wrap"><div class="say">
 <p class="feat-kicker">${esc(P.sos.kicker)}</p>
 <h2>${esc(P.sos.title)}</h2>
-<p>${esc(P.sos.text)}</p>
+<p>${esc(c.worries.rows[4].a)}</p>
 <p class="feat-detail">${esc(P.sos.detail)}</p>
 </div></div>
 ${pic2(c, "sos")}
 </section>
 
-<section class="stop chat" id="languages"><div class="wrap"><div class="say">
-<p class="feat-kicker">${esc(P.languages.kicker)}</p>
-<h2>${esc(P.languages.title)}</h2>
-<p>${esc(P.languages.text)}</p>
-<p class="feat-detail">${esc(P.languages.detail)}</p>
-</div></div>
-${pic2(c, "chat")}
-</section>
-
-<section class="band kids" id="phones"><div class="wrap side">
-<div>
-<p class="feat-kicker">${esc(P.phones.kicker)}</p>
-<h2>${esc(P.phones.title)}</h2>
-<p class="lede">${esc(P.phones.text)}</p>
-<p class="feat-detail">${esc(P.phones.detail)}</p>
-</div>
-${plate(c, "duo-m", `${c.hero.parentAlt} ${c.hero.kidsAlt}`)}
-</div></section>
-
-<section class="band dusk" id="visible"><div class="wrap side flip">
-<div>
-<p class="feat-kicker">${esc(P.visible.kicker)}</p>
-<h2>${esc(P.visible.title)}</h2>
-<p class="lede">${esc(P.visible.text)}</p>
-<p class="feat-detail">${esc(P.visible.detail)}</p>
-</div>
-${plate(c, "pair-m", c.guide.alts.pair)}
-</div></section>
-
-<section class="band sand" id="limits"><div class="wrap side">
+<section class="band kids" id="limits"><div class="wrap side">
 <div>
 <h2>${esc(f.limits.h2)}</h2>
 <p class="lede">${esc(f.limits.lede)}</p>
@@ -200,6 +173,26 @@ ${plate(c, "pair-m", c.guide.alts.pair)}
 </ul>
 </div>
 ${plate(c, "rules-m", c.guide.alts.rules)}
+</div></section>
+
+<section class="band dusk" id="phones"><div class="wrap side flip">
+<div>
+<p class="feat-kicker">${esc(P.phones.kicker)}</p>
+<h2>${esc(P.phones.title)}</h2>
+<p class="lede">${esc(P.phones.text)}</p>
+<p class="feat-detail">${esc(P.phones.detail)}</p>
+</div>
+${plate(c, "duo-m", `${c.hero.parentAlt} ${c.hero.kidsAlt}`)}
+</div></section>
+
+<section class="band sand" id="visible"><div class="wrap side">
+<div>
+<p class="feat-kicker">${esc(P.visible.kicker)}</p>
+<h2>${esc(P.visible.title)}</h2>
+<p class="lede">${esc(P.visible.text)}</p>
+<p class="feat-detail">${esc(P.visible.detail)}</p>
+</div>
+${plate(c, "pair-m", c.guide.alts.pair)}
 </div></section>
 
 <section class="band" id="compare"><div class="wrap">
