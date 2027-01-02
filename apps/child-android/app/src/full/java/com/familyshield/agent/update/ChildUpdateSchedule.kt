@@ -72,6 +72,9 @@ internal object ChildUpdateSchedule {
     fun showForegroundUpdate(activity: Activity, shownUpdate: String?): String? {
         resumePending(activity)
         val state = FullUpdateState(activity)
+        if (state.waitsForInstallPermission() && !activity.packageManager.canRequestPackageInstalls()) {
+            return showInstallPermission(activity, state.pendingVersion(), shownUpdate)
+        }
         val action = state.foregroundUpdate() ?: return shownUpdate
         val updateKey = "${action.version}:${action.action}"
         if (updateKey == shownUpdate || activity.isFinishing || activity.isDestroyed) return shownUpdate
@@ -102,6 +105,22 @@ internal object ChildUpdateSchedule {
             else -> return shownUpdate
         }
         dialog.show()
+        return updateKey
+    }
+
+    /** What the parent's alert asks for: open OSRA Kids, tap Continue. Back from Settings, the update goes on by itself. */
+    private fun showInstallPermission(activity: Activity, version: Long, shownUpdate: String?): String? {
+        val updateKey = "$version:permission"
+        if (updateKey == shownUpdate || activity.isFinishing || activity.isDestroyed) return shownUpdate
+        AlertDialog.Builder(activity)
+            .setTitle(R.string.full_update_blocked_title)
+            .setMessage(R.string.full_update_permission)
+            .setPositiveButton(R.string.full_update_guide_continue) { _, _ ->
+                runCatching { activity.startActivity(installPermissionSettings(activity)) }
+                    .onFailure { android.util.Log.w("FullUpdate", "update_permission_settings_unavailable") }
+            }
+            .setNegativeButton(R.string.full_update_guide_not_now, null)
+            .show()
         return updateKey
     }
 

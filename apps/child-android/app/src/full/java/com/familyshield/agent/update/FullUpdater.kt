@@ -305,7 +305,7 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
                     // #1704: MIUI/OEM blocked background installation before any prompt. Show a
                     // child install notification pointing at the retained verified APK (no
                     // re-download, never regressing behind a newer retained build) and alert the
-                    // parent at once (at most once per target build).
+                    // parent if it still waits after an hour (#2647; at most once per target build).
                     val noticeTarget = RetainedUpdatePolicy.effectiveNoticeTargetVersion(
                         callbackTargetVersion = targetVersion,
                         currentRetained = state.retainedUpdate(),
@@ -323,8 +323,7 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
                     UpdateBlockedNotifier.reportBlocked(
                         context = context,
                         targetVersion = targetVersion,
-                        reason = if (noticeAvailable) FullUpdateResultPolicy.REASON_SYSTEM_BLOCKED
-                            else FullUpdateResultPolicy.REASON_NOTIFICATIONS_BLOCKED,
+                        reason = FullUpdateResultPolicy.blockedReason(noticeAvailable),
                     )
                 }
             }

@@ -12,12 +12,33 @@ import androidx.work.WorkerParameters
 import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.R
 import com.familyshield.agent.di.WorkerEntryPoint
+import com.familyshield.agent.setup.SetupCompletionStore
 import dagger.hilt.android.EntryPointAccessors
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.time.Instant
 import java.util.Base64
+
+/** Android's page where this app is allowed to install its own updates. */
+internal fun installPermissionSettings(context: Context): Intent = Intent(
+    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+    Uri.fromParts("package", context.packageName, null),
+)
+
+/**
+ * The parent hears it an hour later if it is still so (#2647), not only from the server's 24 h check. During setup the item
+ * is still on the list of steps, so nothing is sent before setup is complete.
+ */
+internal fun reportInstallPermissionOff(
+    context: Context,
+    deviceId: String?,
+    targetVersion: Long,
+    report: (Context, Long, String) -> Unit = UpdateBlockedNotifier::reportBlocked,
+) {
+    if (!SetupCompletionStore.isCompletedForDevice(context, deviceId)) return
+    report(context, targetVersion, FullUpdateResultPolicy.blockedReason(FullUpdateNotice.isAvailable(context)))
+}
 
 class FullUpdateWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
@@ -101,14 +122,14 @@ class FullUpdateWorker(context: Context, params: WorkerParameters) : Worker(cont
         val canInstall = applicationContext.packageManager.canRequestPackageInstalls()
         if (!canInstall) {
             store.recordPermissionMissing(manifest.versionCode)
+            val deviceId = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
+                .agentSettings().deviceIdSync()
+            reportInstallPermissionOff(applicationContext, deviceId, manifest.versionCode)
             if (!store.mayShowPermissionNotice(manifest.versionCode, now)) {
                 val previous = store.updateReport()
                 return UpdateCheckOutcome(previous?.lastResult ?: "prompted", previous?.failureCode)
             }
-            val settings = Intent(
-                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                Uri.fromParts("package", applicationContext.packageName, null),
-            )
+            val settings = installPermissionSettings(applicationContext)
             if (FullUpdateNotice.show(applicationContext, settings, R.string.full_update_permission)) {
                 store.permissionNoticePosted(manifest.versionCode, now)
             }
@@ -288,6 +309,20 @@ internal class FullUpdateState internal constructor(private val prefs: SharedPre
             .commit()
     }
 
+    /** #2647: the claimed alert is planned for later. */
+    fun startBlockedAlertWait(enrollmentKey: String, targetVersion: Long) = synchronized(blockedLock) {
+        prefs.edit()
+            .putString("blocked_alert_waits", FullUpdateResultPolicy.blockedClaimKey(enrollmentKey, targetVersion))
+            .commit()
+    }
+
+    /** True for the one caller that ends the wait of exactly this alert. */
+    fun endBlockedAlertWait(enrollmentKey: String, targetVersion: Long): Boolean = synchronized(blockedLock) {
+        val claim = FullUpdateResultPolicy.blockedClaimKey(enrollmentKey, targetVersion) ?: return false
+        if (prefs.getString("blocked_alert_waits", null) != claim) return false
+        prefs.edit().remove("blocked_alert_waits").commit()
+    }
+
     /** Atomically publishes [candidate] as one serialized tuple under [retainedLock], never regressing. */
     fun saveRetainedUpdateIfNewer(candidate: RetainedUpdateMetadata): Boolean = synchronized(retainedLock) {
         val current = readRetainedUnlocked()
@@ -393,6 +428,10 @@ internal class FullUpdateState internal constructor(private val prefs: SharedPre
             version, now, previousVersion, prefs.getLong("last_install_at", 0L), outstandingSession,
         )
     }
+
+    /** True while the waiting build could not be installed because the install permission is off. */
+    fun waitsForInstallPermission(): Boolean =
+        pendingVersion().let { it > 0L && it == prefs.getLong("install_permission_missing_version", 0L) }
 
     fun recordPermissionMissing(version: Long) {
         prefs.edit().putLong("install_permission_missing_version", version).apply()
