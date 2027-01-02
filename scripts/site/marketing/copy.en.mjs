@@ -179,6 +179,79 @@ export default {
     link: "Read the full guide",
   },
 
+  // The apps a family downloads from this site itself. Held back until each has its first release (WEBSITE.md 7.1).
+  apps: {
+    guide: "Read the full guide",
+    android: {
+      title: "OSRA Kids Full for Android",
+      description: "Download OSRA Kids Full, the OSRA child app for Android that can also watch for danger in calls, texts and message notifications.",
+      h1: "OSRA Kids Full",
+      lede: "The OSRA Kids app for your child's Android phone, with calls, texts and message notifications added. You choose what is turned on.",
+      button: "Download for Android",
+      here: "For your child's phone, not yours.",
+      there: { title: "Scan this with your child's phone", text: "or open osratech.com/android on it.", link: "Download the file here", alt: "QR code with the address of this page" },
+      privacy: "Privacy notice for OSRA Kids Full",
+      needs: "Android 8.0 or later. Free to download from osratech.com.",
+      adds: {
+        title: "What Full adds",
+        items: [
+          "Message alerts even when the chat app is closed, read from its notifications",
+          "Calls and texts, if you allow them: who called or wrote and when, the beginning of each text, and a check of texts for danger",
+          "Updates that come straight from OSRA",
+        ],
+      },
+      install: {
+        h2: "Install it in five steps",
+        lede: "Have your child's phone in your hand and open this page on it. The words can differ a little from phone to phone.",
+        before: "Is OSRA Kids from Google Play on this phone? Remove it first, with your parent PIN. Use only one edition, and pair the phone again afterwards.",
+        after: 'When OSRA Kids is installed, you can turn "Allow from this source" off for Chrome again.',
+        steps: [
+          { title: "Download", text: 'On your child\'s phone, tap "Download for Android" on this page.' },
+          { title: "Open the file", text: 'When the download finishes, tap "Open".' },
+          { title: "Allow Chrome", text: 'If Android asks, turn on "Allow from this source" and go back.' },
+          { title: "Install", text: 'Tap "Install". Samsung may stop you here.', link: { to: "samsung", text: "Samsung Auto Blocker" } },
+          { title: "Install anyway", text: 'If Google Play Protect warns you, tap "More details", then "Install anyway".' },
+        ],
+      },
+      warn: {
+        h2: "Why Android may warn you",
+        lede: "Android is careful with every app that doesn't come from Google Play. Here is what you may see.",
+        items: [
+          { icon: "shield", title: "Google Play Protect", text: "It may say that the app can monitor the phone. That is true: it is what a parental control app does, and why your child can always see it." },
+          { id: "samsung", icon: "phone", title: "Samsung Auto Blocker", text: 'It can stop the install, and later the updates too. In Settings, open "Security and privacy", then "Auto Blocker", and turn it off. You can turn it on again afterwards, but then turn it off for each update of OSRA Kids Full.' },
+          { icon: "lock", title: "Restricted setting", text: "Android may show this when you turn on accessibility. OSRA Kids then shows you, step by step, how to allow it." },
+        ],
+      },
+      pair: {
+        h2: "Then pair it with your phone",
+        lede: "You need the OSRA app on your own phone, with your child added.",
+        steps: [
+          { title: "Scan the code", text: 'Open OSRA Kids on your child\'s phone, tap "Scan QR code" and point the camera at the code on your phone. Then tap "Confirm and pair".' },
+          { title: "Allow the phone", text: 'On your phone, check that it names this phone and tap "Allow".' },
+          { title: "Turn on what it needs", text: "Set a parent PIN. OSRA Kids then asks for each permission and says why." },
+        ],
+      },
+      versus: {
+        h2: "Two editions of OSRA Kids",
+        lede: "Google Play limits what a parental control app may read. The edition from Google Play stays within those limits. Full is for parents who want more, and who install it themselves.",
+        cols: ["From Google Play", "Full, from this page"],
+        rows: [
+          ["Location, app limits, bedtime, web filter, SOS", "Yes", "Yes"],
+          ["Checks chats on the screen for danger", "Yes", "Yes"],
+          ["Checks message notifications", "No", "Yes"],
+          ["Calls and texts", "No", "Yes, if you turn them on"],
+          ["Updates", "Google Play", "This website"],
+        ],
+        note: "Calls, texts and the check of message notifications are not available in the United States. The chat check can miss some messages and can be wrong.",
+      },
+      trust: [
+        { icon: "download", title: "Only from osratech.com", text: "Never install OSRA Kids Full from a link or a file somebody sends you. Android refuses an update that OSRA hasn't signed." },
+        { icon: "bolt", title: "It stays up to date", text: "OSRA Kids Full looks for updates itself. For some updates Android asks for a tap on your child's phone." },
+        { icon: "chat", title: "Talk about it first", text: "OSRA Kids is always visible on the phone. Tell your child what it does and why. It is for your own child, never for another adult." },
+      ],
+    },
+  },
+
   guide: {
     title: "OSRA guide",
     description: "How to set up OSRA: install the apps, pair your child's devices, set rules, and use location, alerts and SOS.",

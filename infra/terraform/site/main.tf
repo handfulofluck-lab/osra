@@ -21,6 +21,7 @@ locals {
     png   = "image/png"
     ico   = "image/x-icon"
     woff2 = "font/woff2"
+    webp  = "image/webp"
   }
 }
 

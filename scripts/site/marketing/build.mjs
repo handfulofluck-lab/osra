@@ -6,6 +6,7 @@
  *   site/download/index.html   site/ar/download/index.html   downloads
  *   site/install/index.html    site/ar/install/index.html    where the Parent app's "Send install link" leads
  *   site/guide/index.html      site/ar/guide/index.html      the public guide
+ *   site/android/index.html    site/ar/android/index.html    OSRA Kids Full for Android (held back, see appPage)
  *
  * and gives the legal pages (privacy, terms, delete-account in both languages) the same top bar and footer, leaving their text
  * untouched. Words live in copy.en.mjs / copy.ar.mjs and guide.en.html / guide.ar.html; style in site/style.css
@@ -105,7 +106,7 @@ function footer(c) {
 }
 
 function page(c, { key, path, alt, title, description, body }) {
-  return `${head(c, { title, description, path, alt })}<body class="mk${key === "home" ? " home" : ""}">
+  return `${head(c, { title, description, path, alt })}<body class="mk${key === "home" ? " home" : key in APP ? " app" : ""}">
 ${topbar(c, key, alt)}<main id="content">
 ${body}</main>
 ${footer(c)}</body>
@@ -294,6 +295,70 @@ ${i.steps.map((s) => `<li><h2 style="font-size: 18px; line-height: 24px; margin:
   return page(c, { key: "install", path: p(c, "/install/"), alt: c.lang === "ar" ? "/install/" : "/ar/install/", title: i.title, description: i.description, body });
 }
 
+// The page of an app a family downloads from this site itself. No other page links to it, and site-pages.yml leaves
+// it out of what is published until that app's first release has its security sign-off. The button leads to a fixed
+// address; the release puts the newest signed file there.
+// `privacy` is the address of the app's signed privacy notice, with its link text as `privacy` in both copy files.
+// Without it the page keeps a marked empty place and must not go online.
+const APP = {
+  android: { file: "/android/osra-kids-full.apk", on: "phone", privacy: "/privacy/kids-full/", icon: "/android/img/icon.svg", pics: ["s1", "s2", "s3", "s4", "s5"] },
+};
+function appPage(c, key) {
+  const a = c.apps[key], x = c.apps, f = APP[key];
+  const card = (k) => `<article class="card"${k.id ? ` id="${k.id}"` : ""}><span class="tile">${icons[k.icon]}</span><h3>${esc(k.title)}</h3><p>${esc(k.text)}</p></article>`;
+  const h2 = (t, l) => `<div class="section-head"><h2>${esc(t)}</h2>${l ? `<p>${esc(l)}</p>` : ""}</div>`;
+  const body = `<section class="hero"><div class="wrap">
+<div>
+<div class="get"><img src="${f.icon}" alt="" width="72" height="72"><h1>${esc(a.h1)}</h1></div>
+<p class="lede">${esc(a.lede)}</p>
+<div class="here ${f.on}"><p>${esc(a.here)}</p><a class="button" href="${f.file}" download>${esc(a.button)}</a></div>
+<div class="there ${f.on}">${f.on === "phone" ? `<img src="/${key}/img/qr-${c.lang}.svg" alt="${esc(a.there.alt)}" width="148" height="148">` : ""}<div><p class="big">${esc(a.there.title)}</p><p>${a.there.text}</p>${a.there.link ? `<p><a href="${f.file}" download>${esc(a.there.link)}</a></p>` : ""}</div></div>
+<p class="fine">${esc(a.needs)}</p>
+${f.privacy ? `<p class="fine"><a href="${p(c, f.privacy)}">${esc(a.privacy)}</a></p>` : "<!-- PLACE FOR THE PRIVACY NOTICE of this app: must be linked here before the page goes online (WEBSITE.md 7.1) -->"}
+</div>
+<div class="card appside"><h2 style="font-size: 1.375rem; line-height: 1.875rem">${esc(a.adds.title)}</h2><ul class="ticks">${a.adds.items.map((t) => `<li>${icons.check}<span>${esc(t)}</span></li>`).join("")}</ul></div>
+</div></section>
+
+<section class="band alt"><div class="wrap">
+${h2(a.install.h2, a.install.lede)}
+<p class="before">${esc(a.install.before)}</p>
+<ol class="steps pics">
+${a.install.steps.map((s, i) => `<li><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p>${s.link ? `<p><a href="#${s.link.to}">${esc(s.link.text)}</a></p>` : ""}<img src="/${key}/img/${f.pics[i]}-${c.lang}.webp" alt="" width="280" height="216" loading="lazy"></li>`).join("\n")}
+</ol>
+<p class="after">${esc(a.install.after)}</p>
+</div></section>
+
+<section class="band"><div class="wrap">
+${h2(a.warn.h2, a.warn.lede)}
+<div class="grid three">
+${a.warn.items.map(card).join("\n")}
+</div>
+</div></section>
+
+<section class="band alt"><div class="wrap">
+${h2(a.pair.h2, a.pair.lede)}
+<ol class="steps">
+${a.pair.steps.map((s) => `<li><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p></li>`).join("\n")}
+</ol>
+<p class="more"><a href="${p(c, "/guide/")}">${esc(x.guide)}</a></p>
+</div></section>
+
+<section class="band"><div class="wrap">
+${h2(a.versus.h2, a.versus.lede)}
+<div class="versus stack"><table role="table">
+<tr role="row"><th scope="col" role="columnheader"></th>${a.versus.cols.map((t) => `<th scope="col" role="columnheader">${esc(t)}</th>`).join("")}</tr>
+${a.versus.rows.map((r) => `<tr role="row"><th scope="row" role="rowheader">${esc(r[0])}</th><td role="cell" data-label="${esc(a.versus.cols[0])}">${esc(r[1])}</td><td role="cell" data-label="${esc(a.versus.cols[1])}">${esc(r[2])}</td></tr>`).join("\n")}
+</table></div>
+<p class="fine">${esc(a.versus.note)}</p>
+</div></section>
+
+<section class="band alt"><div class="wrap grid three">
+${a.trust.map(card).join("\n")}
+</div></section>
+`;
+  return page(c, { key, path: p(c, `/${key}/`), alt: c.lang === "ar" ? `/${key}/` : `/ar/${key}/`, title: a.title, description: a.description, body });
+}
+
 function guide(c, html) {
   const g = c.guide;
   const content = html.replace(/<!--[\s\S]*?-->\s*/, "");
@@ -338,11 +403,15 @@ const pages = {
   "ar/download/index.html": download(ar),
   "install/index.html": install(en),
   "ar/install/index.html": install(ar),
+  "android/index.html": appPage(en, "android"),
+  "ar/android/index.html": appPage(ar, "android"),
   "guide/index.html": guide(en, readFileSync(join(HERE, "guide.en.html"), "utf8")),
   "ar/guide/index.html": guide(ar, readFileSync(join(HERE, "guide.ar.html"), "utf8")),
 };
 for (const [f, c, alt] of [
   ["privacy/index.html", en],
+  ["privacy/kids-full/index.html", en, "/ar/privacy/kids-full/"],
+  ["ar/privacy/kids-full/index.html", ar, "/privacy/kids-full/"],
   ["terms/index.html", en],
   ["delete-account/index.html", en, "/ar/delete-account"],
   ["ar/delete-account/index.html", ar, "/delete-account"],

@@ -106,9 +106,8 @@ page differs from its sources.
   beyond "coming soon" and "Mac 2027".
 - **Downloads.** Store buttons are greyed "coming with the beta" until the listings are live, then the official store
   badges replace them. No installer is linked from GitHub Pages. The site names only apps a
-  family can get, so OSRA Kids Full has no card (2026-12-24): it isn't released, and Google Play lets neither a
-  monitoring app nor its listing lead to a version outside the store. Whether and where it gets a page is decided
-  before its own release, together with its security gate.
+  family can get, so OSRA Kids Full has no card and no link (2026-12-24): it isn't released, and Google Play lets
+  neither a monitoring app nor its listing lead to a version outside the store. Its own page is held back, see 7.1.
 - **Social row.** `SOCIAL` in `build.mjs` is empty until OSRA's accounts exist; an empty list renders no row.
   `--preview-social` fills it with placeholders for review screenshots only.
 - **Arabic goes live only when its Bureau has signed.** `ARABIC_PUBLISHED` in `build.mjs` controls the English pages'
@@ -117,3 +116,26 @@ page differs from its sources.
 - **Opening and closing in dark** use the `card` colour, not `primary`, so a full-width section is not a wall of
   light mint.
 - **No script.** The FAQ uses `details`/`summary`; nothing on these pages needs JavaScript.
+
+### 7.1 Pages of the apps that come from this site
+
+`/android/` and `/ar/android/` (OSRA Kids Full, ADR-0039) are written by the same script (`appPage` in `build.mjs`,
+words under `apps` in the two copy files). They are finished pages, not announcements.
+
+- **Privacy notice.** `/privacy/kids-full/` and `/ar/privacy/kids-full/` hold sections 1 to 6 of the notice for OSRA Kids Full word for word, without
+  the passages about group titles, which come in when that feature is live. Its date is set on the day it goes online.
+- **Held back.** `site-pages.yml` removes both pages and both notices before publishing and stops if a page that goes out names them. The
+  lines come out only in the change that releases the app, after its `Security-signoff:` and its signed privacy
+  notice.
+- **The button** leads to one fixed address, `/android/osra-kids-full.apk`. The release puts the newest signed file
+  there. The file is never committed.
+- **Every line is read again on the release build** before the page goes online, and what the build doesn't do comes out.
+- **The page fits the device it is opened on.** From 900 px it shows a QR code with the page's own address and the
+  download only as a text link; below that the button, with "For your child's phone, not yours." above it. A page for
+  a computer app does it the other way round. CSS decides, there is no script.
+- **Tables turn into blocks** (`.stack`) when the reader's text size leaves no room for columns. Nothing that says what is
+  kept, or for how long, may sit off the screen.
+- **Warnings are explained before they appear:** Google Play Protect, Samsung's Auto Blocker, Android's restricted setting.
+  Auto Blocker also stops *updates* of apps from outside Samsung's and Google's stores (Samsung's support page, read
+  31 December 2026), so the page never says only "turn it on again".
+- **Drawings** come from `scripts/site/full-install-art/`. They show where to tap, and are not screenshots.
