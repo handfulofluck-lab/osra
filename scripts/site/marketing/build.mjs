@@ -96,6 +96,7 @@ function topbar(c, current, alt) {
 <header class="top">
 <a class="brand" href="${c.root}" aria-label="OSRA"><img src="/icon.svg" alt="" width="32" height="32">OSRA <span lang="ar" dir="rtl">أسرة</span></a>
 <nav aria-label="${esc(c.nav.site)}">${navLinks(c).map(([key, href, label]) => link(href, label, key)).join("")}${showOther(c) ? `<a href="${alt}" hreflang="${c.other.lang}" lang="${c.other.lang}">${esc(c.other.label)}</a>` : ""}<a class="cta" href="${c.beta}">${esc(c.nav.join)}</a></nav>
+<details class="menu"><summary>${esc(c.nav.menu)}</summary><ul>${navLinks(c).map(([key, href, label]) => `<li><a href="${href}"${current === key ? ' aria-current="page"' : ""}>${esc(label)}</a></li>`).join("")}</ul></details>
 </header>
 `;
 }
@@ -122,7 +123,7 @@ function footer(c) {
 // Pages in the look of the day (WEBSITE.md section 8). The others follow one by one.
 const RUN = new Set(["home", "pricing", "guide", "help"]);
 function page(c, { key, path, alt, title, description, body }) {
-  return `${head(c, { title, description, path, alt }).replace("</head>", `${sceneRules(c)}</head>`)}<body class="mk home${RUN.has(key) ? " run" : " inner"}">
+  return `${head(c, { title, description, path, alt })}<body class="mk home${RUN.has(key) ? " run" : " inner"}">
 ${topbar(c, key, alt)}<main id="content">
 ${body}</main>
 ${footer(c)}</body>
@@ -162,33 +163,17 @@ const choose = (legend, [aLabel, aHtml], [bLabel, bHtml], id = "phone") => `<div
 <div class="part b">${bHtml}</div>
 </div>`;
 
-// The 3D scenes (docs/design/WEBSITE.md section 8): a marble run drawn by scripts/site/art/. The ring is the parent, the
-// amber ball the child. Each scene is composed twice, wide (-d) and for a phone (-m), and once per direction of reading.
-// The ball is a picture of its own, so the style sheet can roll it along the track; scenes.json says where it runs.
+// The scenes (docs/design/WEBSITE.md section 8): one child's day, drawn by scripts/site/art/. Each scene is composed twice,
+// wide (-d) and for a phone (-m), and once per direction of reading. scenes.json holds their sizes.
 const SCENES = JSON.parse(readFileSync(join(HERE, "scenes.json"), "utf8"));
-const used = new Set(); // moving scenes of the page being built; head() writes their rules
 const pic2 = (c, name, alt = "", eager = false) => {
-  const { d, m } = SCENES[`${name}-d-${c.lang}`] ? { d: SCENES[`${name}-d-${c.lang}`], m: SCENES[`${name}-m-${c.lang}`] } : {};
-  const img = (part) => `<picture${part ? ' class="ball"' : ' class="set"'}><source media="(max-width: 899px)" srcset="/art/run/${name}-m-${c.lang}${part}.webp"><img src="/art/run/${name}-d-${c.lang}${part}.webp" alt="${part ? "" : esc(alt)}" width="${d.w}" height="${d.h}"${eager ? "" : ' loading="lazy"'}></picture>`;
-  used.add(name);
-  return `<div class="art s-${name}">${img("")}${img("-ball")}</div>`;
+  const { d, m } = SCENES[name];
+  const src = (k) => `/art/run/${name}-${k}-${c.lang}.webp`;
+  return `<div class="art s-${name}"><picture><source media="(max-width: 899px)" srcset="${src("m")}" width="${m[0]}" height="${m[1]}"><img src="${src("d")}" alt="${esc(alt)}" width="${d[0]}" height="${d[1]}"${eager ? ' fetchpriority="high"' : ' loading="lazy"'}></picture></div>`;
 };
 // One picture for every width (a plate with phones or houses on it).
 const plate = (c, name, alt, { lang = c.lang, h = 1100 } = {}) => `<img class="plate" src="/art/run/${name}-${lang}.webp" alt="${esc(alt)}" width="1200" height="${h}" loading="lazy">`;
-function sceneRules(c) {
-  const one = (name, k) => {
-    const s = SCENES[`${name}-${k}-${c.lang}`], n = (x) => +x.toFixed(2);
-    const [x0, y0, x1] = s.box, fx = ((s.ball[0] - x0) / (x1 - x0)) * 100;
-    return [`.s-${name} { aspect-ratio: ${s.w} / ${s.h}; } .s-${name} .ball { --x: ${n(x0)}cqw; --y: ${n(y0)}cqw; width: ${n(x1 - x0)}cqw; transform-origin: ${n(fx)}% 32%; animation-name: ${name}-${k}; }`,
-      `@keyframes ${name}-${k} { ${s.path.map(([x, y, z], i) => `${n((i / (s.path.length - 1)) * 100)}% { transform: translate(${x}cqw, ${y}cqw) scale(${z}); }`).join(" ")} }`];
-  };
-  const names = [...used]; used.clear();
-  if (!names.length) return "";
-  const d = names.map((x) => one(x, "d")), m = names.map((x) => one(x, "m"));
-  return `<style>\n${[...d, ...m].map((x) => x[1]).join("\n")}\n${d.map((x) => x[0]).join("\n")}\n@media (max-width: 899px) {\n${m.map((x) => x[0]).join("\n")}\n}\n</style>\n`;
-}
-
-// The way of a command, drawn as the ball coming closer: sent, received, done.
+// The way of a command in three steps: sent, received, done.
 const arrived = (c) => `<section class="band deep2" id="commands"><div class="wrap">
 <h2>${esc(c.guide.sent.h2)}</h2><p class="lede">${esc(c.guide.sent.lede)}</p>
 <ol class="sent">
@@ -213,12 +198,29 @@ ${pic2(c, name)}
 <div class="actions"><a class="button" href="${c.beta}">${esc(h.primary)}</a><a class="button ghost" href="#school">${esc(h.secondary)}</a></div>
 <p class="fine">${esc(h.fine)}</p>
 </div></div>
-${pic2(c, "hero", "", true)}
+${pic2(c, "wake", "", true)}
 </section>
 
+<section class="band" id="why"><div class="wrap">
+<h2>${esc(c.need.h2)}</h2><p class="lede">${esc(c.need.lede)}</p>
+<ul class="figures">
+${c.need.facts.map((x) => `<li><p><b>${esc(x.n)}</b> ${esc(x.text)}</p><a href="${x.href}" rel="noopener"${c.lang === "ar" ? ' hreflang="en"' : ""}>${esc(x.source)}</a></li>`).join("\n")}
+</ul>
+</div></section>
+
 ${stop("school", m[0].time, w[0].q, w[0].a)}
-${stop("gate", m[1].time, w[2].q, w[2].a)}
+${stop("link", m[1].time, w[2].q, w[2].a)}
 ${stop("chat", "16:20", w[1].q, w[1].a, alert)}
+<section class="stop ai" id="ai"><div class="wrap"><div class="say">
+<h2>${esc(c.ai.h2)}</h2>
+<p class="lede">${esc(c.ai.lede)}</p>
+</div></div>
+${pic2(c, "ai")}
+<div class="wrap below">
+${list(c.ai.items, "four")}
+<p class="fine">${esc(c.ai.fine)}</p>
+</div></section>
+
 <section class="band sand" id="alerts"><div class="wrap">
 <h2>${esc(c.alert.h2)}</h2>
 <div class="cols"><p class="lede">${esc(c.alert.lede)}</p>
@@ -227,14 +229,8 @@ ${list(c.alert.facts, "three")}
 </div></section>
 
 ${stop("sos", "17:40", w[4].q, w[4].a)}
-${stop("extra", m[2].time, m[2].title, m[2].text)}
-${stop("night", m[3].time, w[3].q, w[3].a)}
-<section class="band dark" id="trust"><div class="wrap">
-<h2>${esc(c.trust.h2)}</h2><p class="lede">${esc(c.trust.lede)}</p>
-${list(c.trust.items, "four")}
-<p class="more"><a href="/privacy"${c.lang === "ar" ? ' hreflang="en"' : ""}>${esc(c.trust.link)}</a></p>
-</div></section>
-
+${stop("ask", m[2].time, m[2].title, m[2].text)}
+${stop("sleep", m[3].time, w[3].q, w[3].a)}
 <section class="band kids" id="room"><div class="wrap side">
 <div><h2>${esc(c.room.h2)}</h2><p class="lede">${esc(c.room.lede)}</p>${list(c.room.items)}</div>
 ${plate(c, "duo-m", `${c.hero.parentAlt} ${c.hero.kidsAlt}`)}
@@ -252,6 +248,12 @@ ${arrived(c)}
 <h2>${esc(c.pricing.h2)}</h2><p class="lede">${esc(c.pricing.short)}</p>
 ${plans(c)}
 <p class="more"><a href="${p(c, "/pricing/")}">${esc(c.pricing.link)}</a></p>
+</div></section>
+
+<section class="band dark" id="trust"><div class="wrap">
+<h2>${esc(c.trust.h2)}</h2><p class="lede">${esc(c.trust.lede)}</p>
+${list(c.trust.items, "four")}
+<p class="more"><a href="/privacy"${c.lang === "ar" ? ' hreflang="en"' : ""}>${esc(c.trust.link)}</a></p>
 </div></section>
 
 <section class="band" id="platforms"><div class="wrap">
@@ -272,7 +274,7 @@ ${c.faq.items.map((x) => `<details><summary>${esc(x.q)}</summary><p>${esc(x.a)}<
 <section class="stop close" id="join"><div class="wrap"><div class="say">
 <h2>${esc(c.closing.h2)}</h2>
 <p class="lede">${esc(c.closing.lede)}</p>
-<div class="actions"><a class="button" href="${c.beta}">${esc(c.closing.primary)}</a><a class="button ghost" href="${p(c, "/guide/")}">${esc(c.closing.secondary)}</a></div>
+<div class="actions"><a class="button" href="${c.beta}">${esc(c.closing.primary)}</a><a class="button ghost" href="${p(c, "/pricing/")}">${esc(c.closing.secondary)}</a></div>
 </div></div>
 ${pic2(c, "close")}
 </section>
@@ -331,7 +333,7 @@ function download(c) {
 <span class="status">${esc(d.soon)}</span>
 ${stores(d)}</div>${pic}</article>`;
   const comp = (a, ic) => `<article class="card plat"><div class="head"><span class="tile">${icons[ic]}</span><h3>${esc(a.title)}</h3></div><span class="status later">${esc(a.status)}</span><p>${esc(a.text)}</p></article>`;
-  const body = `${opening({ h1: d.h1, lede: d.lede, fine: d.kicker })}
+  const body = `${opening({ h1: d.h1, lede: d.lede, actions: `<a class="button ghost" href="${p(c, "/pricing/")}">${esc(c.pricing.link)}</a>`, fine: d.kicker })}
 <section class="band"><div class="wrap gets">
 ${app(d.parent, shot(c, "parent-home", c.hero.parentAlt))}
 ${app(d.kids, shot(c, "kids-home", c.hero.kidsAlt, KIDS))}
