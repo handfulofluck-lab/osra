@@ -245,6 +245,38 @@ void main() {
     expect(find.textContaining('No connection'), findsNothing);
   });
 
+  // #2484. Mutant: say that it did not work, without the reason.
+  testWidgets('P-05 Allow for a first device without a trial or subscription says what is needed', (tester) async {
+    final now = DateTime(2026, 11, 26, 17, 45);
+    final api = buildApi(
+      expiresAt: now.add(const Duration(minutes: 10)),
+      claimResponse: () => {'claimId': 'claim-1', 'status': 'pending', 'model': 'Pixel 8'},
+      approveResponse: () => const FakeHttpError(402, {'error': 'plan_required'}),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          apiClientProvider.overrideWithValue(api),
+          p05PairEnabledProvider.overrideWithValue(true),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: PairingQrScreen(childId: 'child-1', childName: 'Alex', clock: () => now),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('p05ConfirmLinkButton')), 200);
+    await tester.tap(find.byKey(const ValueKey('p05ConfirmLinkButton')));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text('To connect your first device, your family needs a subscription.'), findsOneWidget);
+  });
+
   testWidgets('#1179 P-05 switch OFF falls back to legacy PairingQrScreen', (tester) async {
     final now = DateTime(2026, 11, 26, 17, 45);
     final api = buildApi(expiresAt: now.add(const Duration(minutes: 10)));

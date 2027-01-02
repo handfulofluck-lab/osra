@@ -7,11 +7,11 @@ import { createHash, randomBytes } from "node:crypto";
 import { Prisma, type FamilyPurchase } from "@prisma/client";
 import { prisma } from "../db.js";
 import { announceService } from "./pausedDevices.js";
-import { resumeService } from "./servicePause.js";
+import { resumeService, withoutStore } from "./servicePause.js";
 import { decryptSecret, encryptSecret, isEncryptedSecret } from "./secretVault.js";
 
 /** `grant` is an admin-created finite period, not a store purchase. */
-export type EntitlementSource = "google_play" | "app_store" | "web" | "grant";
+export type EntitlementSource = "google_play" | "app_store" | "web" | "grant" | "trial";
 /** The family has the plan. */
 export type GrantingState = "active" | "grace";
 /**
@@ -132,7 +132,9 @@ export interface EntitlementResponse {
   auto_renews: boolean;
   until: string | null;
   source: EntitlementSource | null;
-  manage_on: Exclude<EntitlementSource, "grant"> | null;
+  manage_on: Exclude<EntitlementSource, "grant" | "trial"> | null;
+  /** #2484: when the family's free days end or ended. Missing without a trial, and once a purchase has ended it. */
+  trial_until?: string;
 }
 
 export type EntitlementWarning = (
@@ -281,7 +283,7 @@ function coverage(row: { status: string; expiresAt: Date | null }, now: Date): C
  * also while a payment is open, on hold or paused. A plan OSRA gave itself is never paid for.
  */
 export function paidPlanRuns(row: { source: string; status: string; expiresAt: Date | null }, now = new Date()): boolean {
-  if (row.source === "grant") return false;
+  if (withoutStore(row.source)) return false;
   return isSuspended(row.status as EntitlementState) || ["covers", "missing_expiry"].includes(coverage(row, now));
 }
 
@@ -420,20 +422,28 @@ class PrismaEntitlementStore implements EntitlementStore {
       if (refused) return { result: "refunded", state };
       const applied = { result: "applied" as const, state: reportedState(data) };
       if (!isGranting(state)) return applied;
+      // The free days that are left end with a purchase (Karim, 28 December 2026, #617), not with a late notice about one
+      // whose last day has passed: that one gives the family nothing.
+      if (!withoutStore(change.source) && isGranting(applied.state)) {
+        await tx.familyPurchase.updateMany({
+          where: { familyId: change.familyId, source: "trial", status: { in: ["active"] }, expiresAt: { gt: effectiveAt } },
+          data: { status: "superseded", endedAt: effectiveAt, cause: "replaced" },
+        });
+      }
       // #2024: a payment ends a pause at once, in the same step, so the two can never disagree.
       resumed = await resumeService(tx, change.familyId, new Date());
       if (existing && isGranting(existing.status as EntitlementState)) return applied;
-      // An admin grant charged nobody, so it is never the other half of a double payment.
+      // An admin grant and a trial charged nobody, so they are never the other half of a double payment.
       const other = await tx.familyPurchase.findFirst({
         where: {
           familyId: change.familyId,
-          source: { not: "grant" },
+          source: { notIn: ["grant", "trial"] },
           status: { in: ["active", "grace"] },
           expiresAt: { gt: effectiveAt },
           NOT: { source: change.source, storeRefHash },
         },
       });
-      return other && change.source !== "grant"
+      return other && !withoutStore(change.source)
         ? { ...applied, duplicateOf: other.source as EntitlementSource }
         : applied;
     });
@@ -616,6 +626,8 @@ export async function entitlement(
     b.expiresAt!.getTime() - a.expiresAt!.getTime() || b.lastVerifiedAt.getTime() - a.lastVerifiedAt.getTime(),
   );
   const best = eligible[0];
+  const trial = rows.find((row) => row.source === "trial" && row.status === "active" && row.expiresAt);
+  const trialUntil = trial ? { trial_until: trial.expiresAt!.toISOString() } : {};
   if (best) {
     const source = best.source as EntitlementSource;
     return {
@@ -624,7 +636,8 @@ export async function entitlement(
       until: best.expiresAt!.toISOString(),
       auto_renews: best.autoRenews,
       source,
-      manage_on: source === "grant" ? null : source,
+      manage_on: withoutStore(source) ? null : source,
+      ...trialUntil,
     };
   }
   // No plan, but the family can fix a payment or resume in the store: say which store, so the app can send
@@ -640,11 +653,12 @@ export async function entitlement(
       until: null,
       auto_renews: suspended.autoRenews,
       source,
-      manage_on: source === "grant" ? null : source,
+      manage_on: withoutStore(source) ? null : source,
+      ...trialUntil,
     };
   }
-  const paidBefore = rows.some((row) => row.source !== "grant" && row.status !== "abandoned");
-  return { plan: null, status: paidBefore ? "ended" : "none", until: null, auto_renews: false, source: null, manage_on: null };
+  const paidBefore = rows.some((row) => !withoutStore(row.source) && row.status !== "abandoned");
+  return { plan: null, status: paidBefore ? "ended" : "none", until: null, auto_renews: false, source: null, manage_on: null, ...trialUntil };
 }
 
 export function isGranting(state: EntitlementState): state is GrantingState {

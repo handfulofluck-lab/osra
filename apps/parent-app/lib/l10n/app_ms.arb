@@ -2080,5 +2080,18 @@
   "alertAfterRestoreDevices": "Peranti: jika anda menyambungkan peranti dalam tempoh tersebut, sambungkannya semula. Buka halaman anak anda dan ketik Gandingkan peranti.",
   "alertAfterRestoreTime": "{time} ({zone})",
   "alertAfterRestoreButton": "Semak tetapan",
-  "deleteAccountStillBilled": "Memadamkan akaun tidak membatalkan langganan anda. Batalkan dahulu di {store}, atau anda akan terus dicaj."
+  "deleteAccountStillBilled": "Memadamkan akaun tidak membatalkan langganan anda. Batalkan dahulu di {store}, atau anda akan terus dicaj.",
+  "trialSignupTitle": "{days, plural, other{{days} hari percuma}}",
+  "trialSignupStart": "Hari percuma bermula apabila anda mengesahkan alamat e-mel. Anda tidak memerlukan kaedah pembayaran, dan tiada bayaran dikenakan secara automatik. Anda boleh melanggan pada bila-bila masa.",
+  "trialSignupPrice": "Selepas hari percuma, harga langganan ialah {month} sebulan atau {year} setahun.",
+  "trialSignupPriceLater": "{store} memaparkan harga sebelum anda melanggan.",
+  "trialSignupEnd": "Jika anda tidak melanggan, OSRA dijeda selepas hari percuma dan berhenti melindungi peranti anak anda.",
+  "trialActive": "Percubaan percuma anda sedang berjalan.",
+  "trialDaysLeft": "{days, plural, other{Tinggal {days} hari. Percubaan percuma tamat pada {date}.}}",
+  "trialNoCharge": "Tiada bayaran dikenakan secara automatik. Tanpa langganan, OSRA dijeda selepas percubaan percuma dan berhenti melindungi peranti anak anda.",
+  "trialLostDays": "{days, plural, other{Jika melanggan sekarang, anda membayar hari ini dan kehilangan {days} hari percuma yang tinggal.}}",
+  "trialEnding": "Percubaan percuma anda tamat pada {date}. Tanpa langganan, OSRA kemudian berhenti melindungi peranti anak anda.",
+  "trialEnded": "Percubaan percuma anda telah tamat. OSRA memerlukan langganan untuk melindungi peranti anak anda.",
+  "pairNeedsPlan": "Untuk menyambungkan peranti pertama, keluarga anda memerlukan langganan.",
+  "planFinalPrice": "Sebelum anda membayar, {store} memaparkan harga akhir termasuk cukai, jika ada."
 }
