@@ -580,6 +580,15 @@ void main() {
       expect(await const FlutterSecureStorage().read(key: 'jwt'), isNull);
     });
 
+    testWidgets('the page says to make the mailbox safe first', (tester) async {
+      await pumpScreen(tester, const MfaRecoveryScreen(), FakeApiClient(mfaRoutes()));
+
+      expect(
+        find.textContaining('first change the password of your email account and sign out all other devices there'),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('a rejected recovery shows the single generic message', (tester) async {
       final api = FakeApiClient(mfaRoutes(
         recover: (_) => const FakeHttpError(401, {'error': 'invalid_recovery'}),

@@ -193,7 +193,7 @@
   "mfaResetDoneTitle": "Verifikasi dua langkah Anda telah diatur ulang",
   "mfaResetDoneBody": "Ini terjadi pada {when}. Autentikator lama dan kode pemulihan lama tidak berfungsi lagi, dan Anda telah dikeluarkan dari semua perangkat.",
   "mfaResetDoneNext": "Jika itu Anda, siapkan autentikator baru di aplikasi OSRA.",
-  "mfaResetDoneNotYou": "Jika bukan Anda, buka OSRA dan ketuk \"Lupa kata sandi?\" di layar masuk untuk memilih kata sandi baru. Jika OSRA kemudian meminta kode yang tidak Anda miliki, ketuk \"Kehilangan autentikator Anda?\". Lalu beri tahu orang tua lain di keluarga Anda.",
+  "mfaResetDoneNotYou": "Jika bukan Anda, ubah dulu kata sandi akun email Anda dan keluarkan semua perangkat lain di sana. Lalu buka OSRA dan ketuk \"Lupa kata sandi?\" di layar masuk untuk memilih kata sandi baru. Jika OSRA kemudian meminta kode yang tidak Anda miliki, ketuk \"Kehilangan autentikator Anda?\". Lalu beri tahu orang tua lain di keluarga Anda.",
   "mfaResetOtherStartedTitle": "Salah satu orang tua meminta pengaturan ulang verifikasi dua langkah",
   "mfaResetOtherReminderTitle": "Verifikasi dua langkah salah satu orang tua segera dapat diatur ulang",
   "mfaResetOtherBody": "{who} meminta pengaturan ulang verifikasi dua langkah untuk akun OSRA miliknya. Ini dapat dilakukan mulai {when}.",

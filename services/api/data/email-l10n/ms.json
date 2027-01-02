@@ -193,7 +193,7 @@
   "mfaResetDoneTitle": "Pengesahan dua langkah anda telah ditetapkan semula",
   "mfaResetDoneBody": "Ini berlaku pada {when}. Apl pengesah lama dan kod pemulihan lama tidak lagi berfungsi, dan anda telah dilog keluar daripada semua peranti.",
   "mfaResetDoneNext": "Jika itu anda, sediakan apl pengesah baharu dalam apl OSRA.",
-  "mfaResetDoneNotYou": "Jika bukan anda, buka OSRA dan ketik \"Terlupa kata laluan?\" pada skrin log masuk untuk memilih kata laluan baharu. Jika OSRA kemudian meminta kod yang anda tidak ada, ketik \"Hilang pengesah anda?\". Kemudian beritahu ibu bapa lain dalam keluarga anda.",
+  "mfaResetDoneNotYou": "Jika bukan anda, tukar dahulu kata laluan akaun e-mel anda dan log keluar semua peranti lain di sana. Kemudian buka OSRA dan ketik \"Terlupa kata laluan?\" pada skrin log masuk untuk memilih kata laluan baharu. Jika OSRA kemudian meminta kod yang anda tidak ada, ketik \"Hilang pengesah anda?\". Kemudian beritahu ibu bapa lain dalam keluarga anda.",
   "mfaResetOtherStartedTitle": "Salah seorang ibu bapa meminta penetapan semula pengesahan dua langkah",
   "mfaResetOtherReminderTitle": "Pengesahan dua langkah salah seorang ibu bapa boleh ditetapkan semula tidak lama lagi",
   "mfaResetOtherBody": "{who} meminta untuk menetapkan semula pengesahan dua langkah akaun OSRA miliknya. Ini boleh dilakukan mulai {when}.",

@@ -84,6 +84,8 @@ class _MfaRecoveryScreenState extends ConsumerState<MfaRecoveryScreen> {
           padding: const EdgeInsets.all(AppSpace.lg),
           children: [
             Text(l10n.mfaRecoveryIntro, style: theme.textTheme.bodyMedium),
+            const SizedBox(height: AppSpace.md),
+            Text(l10n.mfaRecoveryMailboxFirst, style: theme.textTheme.bodyMedium),
             const SizedBox(height: AppSpace.lg),
             FittingLabel(
               label: l10n.emailLabel,

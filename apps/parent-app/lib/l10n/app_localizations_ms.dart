@@ -2478,6 +2478,10 @@ class AppLocalizationsMs extends AppLocalizations {
       'Masukkan e-mel, kata laluan dan satu kod pemulihan yang belum digunakan untuk akaun ini. Ini akan mematikan pengesahan dua langkah supaya anda boleh menyediakannya semula.';
 
   @override
+  String get mfaRecoveryMailboxFirst =>
+      'Jika orang lain mengubah pengesahan dua langkah anda, tukar dahulu kata laluan akaun e-mel anda dan log keluar semua peranti lain di sana.';
+
+  @override
   String get mfaRecoveryCodeLabel => 'Kod pemulihan';
 
   @override

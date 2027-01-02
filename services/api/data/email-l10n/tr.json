@@ -193,7 +193,7 @@
   "mfaResetDoneTitle": "İki adımlı doğrulamanız sıfırlandı",
   "mfaResetDoneBody": "Bu işlem {when} tarihinde yapıldı. Eski kimlik doğrulama uygulaması ve eski kurtarma kodları artık çalışmıyor ve tüm cihazlardan çıkış yapıldı.",
   "mfaResetDoneNext": "Bunu siz yaptıysanız OSRA uygulamasında yeni bir kimlik doğrulama uygulaması kurun.",
-  "mfaResetDoneNotYou": "Siz değilseniz OSRA’yı açın ve yeni bir şifre belirlemek için giriş ekranında \"Şifrenizi mi unuttunuz?\" seçeneğine dokunun. OSRA daha sonra sizde olmayan bir kod isterse \"Kimlik doğrulama uygulamanızı mı kaybettiniz?\" seçeneğine dokunun. Ardından ailenizdeki diğer ebeveynlere haber verin.",
+  "mfaResetDoneNotYou": "Siz değilseniz önce e-posta hesabınızın şifresini değiştirin ve orada diğer tüm cihazların oturumunu kapatın. Sonra OSRA’yı açın ve yeni bir şifre belirlemek için giriş ekranında \"Şifrenizi mi unuttunuz?\" seçeneğine dokunun. OSRA daha sonra sizde olmayan bir kod isterse \"Kimlik doğrulama uygulamanızı mı kaybettiniz?\" seçeneğine dokunun. Ardından ailenizdeki diğer ebeveynlere haber verin.",
   "mfaResetOtherStartedTitle": "Bir ebeveyn iki adımlı doğrulamayı sıfırlamak istedi",
   "mfaResetOtherReminderTitle": "Bir ebeveynin iki adımlı doğrulaması yakında sıfırlanabilir",
   "mfaResetOtherBody": "{who}, kendi OSRA hesabının iki adımlı doğrulamasını sıfırlamak istedi. Bunun mümkün olacağı zaman: {when}.",

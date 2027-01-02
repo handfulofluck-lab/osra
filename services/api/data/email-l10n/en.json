@@ -193,7 +193,7 @@
   "mfaResetDoneTitle": "Your two-step verification was reset",
   "mfaResetDoneBody": "This happened on {when}. The old authenticator and the old recovery codes no longer work, and you have been signed out on every device.",
   "mfaResetDoneNext": "If that was you, set up a new authenticator in the OSRA app.",
-  "mfaResetDoneNotYou": "If it wasn't you, open OSRA and tap \"Forgot password?\" on the sign-in screen to choose a new password. If OSRA then asks for a code you don't have, tap \"Lost your authenticator?\". Then tell the other parents in your family.",
+  "mfaResetDoneNotYou": "If it wasn't you, first change the password of your email account and sign out all other devices there. Then open OSRA and tap \"Forgot password?\" on the sign-in screen to choose a new password. If OSRA then asks for a code you don't have, tap \"Lost your authenticator?\". Then tell the other parents in your family.",
   "mfaResetOtherStartedTitle": "A parent asked to reset two-step verification",
   "mfaResetOtherReminderTitle": "A parent's two-step verification can be reset soon",
   "mfaResetOtherBody": "{who} asked to reset the two-step verification of their own OSRA account. This is possible from {when}.",

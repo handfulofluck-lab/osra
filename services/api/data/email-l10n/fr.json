@@ -193,7 +193,7 @@
   "mfaResetDoneTitle": "Votre vérification en deux étapes a été réinitialisée",
   "mfaResetDoneBody": "Cela a eu lieu le {when}. L’ancienne application d’authentification et les anciens codes de récupération ne fonctionnent plus, et vous avez été déconnecté de tous vos appareils.",
   "mfaResetDoneNext": "Si c’était vous, configurez une nouvelle application d’authentification dans l’application OSRA.",
-  "mfaResetDoneNotYou": "Si ce n’était pas vous, ouvrez OSRA et touchez « Mot de passe oublié ? » sur l’écran de connexion pour choisir un nouveau mot de passe. Si OSRA demande ensuite un code que vous n’avez pas, touchez « Vous avez perdu votre authentificateur ? ». Prévenez ensuite les autres parents de votre famille.",
+  "mfaResetDoneNotYou": "Si ce n’était pas vous, modifiez d’abord le mot de passe de votre compte e-mail et déconnectez-y tous les autres appareils. Ouvrez ensuite OSRA et touchez « Mot de passe oublié ? » sur l’écran de connexion pour choisir un nouveau mot de passe. Si OSRA demande ensuite un code que vous n’avez pas, touchez « Vous avez perdu votre authentificateur ? ». Prévenez ensuite les autres parents de votre famille.",
   "mfaResetOtherStartedTitle": "Un parent a demandé à réinitialiser la vérification en deux étapes",
   "mfaResetOtherReminderTitle": "La vérification en deux étapes d’un parent pourra bientôt être réinitialisée",
   "mfaResetOtherBody": "{who} a demandé à réinitialiser la vérification en deux étapes de son propre compte OSRA. Ce sera possible à partir du {when}.",

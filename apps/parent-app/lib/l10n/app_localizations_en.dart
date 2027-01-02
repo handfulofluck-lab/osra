@@ -2455,6 +2455,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Enter the email, password and one unused recovery code for this account. This turns off two-step verification so you can set it up again.';
 
   @override
+  String get mfaRecoveryMailboxFirst =>
+      'If somebody else changed your two-step verification, first change the password of your email account and sign out all other devices there.';
+
+  @override
   String get mfaRecoveryCodeLabel => 'Recovery code';
 
   @override

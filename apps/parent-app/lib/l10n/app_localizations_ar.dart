@@ -2649,6 +2649,10 @@ class AppLocalizationsAr extends AppLocalizations {
       'أدخل البريد الإلكتروني وكلمة المرور وأحد رموز الاسترداد غير المستخدمة لهذا الحساب. سيؤدي هذا إلى إيقاف التحقق بخطوتين كي تتمكن من إعداده من جديد.';
 
   @override
+  String get mfaRecoveryMailboxFirst =>
+      'إذا غيّر شخص آخر التحقق بخطوتين في حسابك، فغيّر أولًا كلمة مرور بريدك الإلكتروني وسجّل الخروج من كل الأجهزة الأخرى هناك.';
+
+  @override
   String get mfaRecoveryCodeLabel => 'رمز الاسترداد';
 
   @override

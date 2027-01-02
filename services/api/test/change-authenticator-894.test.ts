@@ -14,7 +14,7 @@ vi.mock("ioredis", async () => {
 import { authRoutes } from "../src/routes/auth.js";
 import { getRedis } from "../src/redis.js";
 import { setEmailSender, type EmailMessage } from "../src/lib/email/index.js";
-import { SUPPORTED_EMAIL_LOCALES, securityChangeEmail } from "../src/lib/email/templates.js";
+import { SUPPORTED_EMAIL_LOCALES, mfaResetNoticeEmail, securityChangeEmail } from "../src/lib/email/templates.js";
 import { hashRecoveryCode } from "../src/lib/mfaRecovery.js";
 import { AUTH_RATE_LIMIT } from "../src/lib/rateLimits.js";
 import { decryptSecret, encryptSecret } from "../src/lib/secretVault.js";
@@ -420,6 +420,17 @@ describe("the email", () => {
     setEmailSender({ name: "slow", configured: true, send: async () => (await blocked, { ok: true as const }) } as never);
     expect((await post("/mfa/recovery-codes", { password: PASSWORD, code: oldCode() })).statusCode).toBe(200);
     release();
+  });
+
+  it("says first to make the mailbox safe, then to choose a new OSRA password", () => {
+    const first = "If it wasn't you, first change the password of your email account and sign out all other devices there. Then open OSRA";
+    const changed = securityChangeEmail(EMAIL, { what: "authenticator_replaced", at: NOW }, "en");
+    const reset = (about: string | null) =>
+      mfaResetNoticeEmail(EMAIL, { stage: "done", about, at: NOW, daysToFinish: 7, cancelLink: "https://example.test/cancel" }, "en");
+    expect(changed.text).toContain(first);
+    expect(reset(null).text).toContain(first);
+    // It is about the reader's own mailbox, so the other parents don't get it.
+    expect(reset("Sam").text).not.toContain("email account");
   });
 
   it("is written in every language", () => {

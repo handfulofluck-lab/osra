@@ -1454,6 +1454,7 @@
   "mfaRecoveryLink": "Lost your authenticator?",
   "mfaRecoveryTitle": "Recover your account",
   "mfaRecoveryIntro": "Enter the email, password and one unused recovery code for this account. This turns off two-step verification so you can set it up again.",
+  "mfaRecoveryMailboxFirst": "If somebody else changed your two-step verification, first change the password of your email account and sign out all other devices there.",
   "mfaRecoveryCodeLabel": "Recovery code",
   "mfaRecoveryCodeHint": "XXXX-XXXX-XXXX-XXXX",
   "mfaRecoverySubmit": "Recover account",
