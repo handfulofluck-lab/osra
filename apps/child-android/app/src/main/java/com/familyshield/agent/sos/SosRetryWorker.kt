@@ -45,39 +45,42 @@ class SosRetryWorker(
 
     override suspend fun doWork(): Result {
         val queued = SosAlertCodec.decode(inputData.keyValueMap) ?: return Result.success()
-        val now = System.currentTimeMillis()
+        val ageMs = queued.ageMs(applicationContext)
         val reconnect = inputData.getBoolean(RECONNECT, false)
-        if (!SosDeliveryPolicy.shouldKeepRetrying(now, queued.tappedAtMs)) {
+        if (!SosDeliveryPolicy.shouldKeepRetrying(ageMs)) {
             finish(applicationContext, queued.alert.dedupeKey, delivered = false)
             Log.w(TAG, "sos queue gave up after ${SosDeliveryPolicy.PERSISTENT_GIVE_UP_AFTER_MS} ms")
             return Result.success()
         }
         val entry = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
-        val settings = entry.agentSettings()
-        val deviceId = queued.alert.deviceId
-        if (deviceId.isNullOrBlank() || deviceId != settings.deviceId() || queued.alert.childId != settings.childId()) {
+        val step = SosPairingPolicy.step(entry.agentSettings(), queued.alert.deviceId, queued.alert.childId)
+        if (step == SosPairingStep.STOP) {
             finish(applicationContext, queued.alert.dedupeKey, delivered = false)
             return Result.success()
         }
-        val api = entry.apiService()
-        val outcome = try {
-            api.postInternalAlert(queued.alert)
-            SosDeliveryPolicy.outcome(httpCode = null, delivered = true)
-        } catch (err: retrofit2.HttpException) {
-            Log.w(TAG, SosSendLogger.failureLine(err))
-            SosDeliveryPolicy.outcome(httpCode = err.code(), delivered = false)
-        } catch (err: java.io.IOException) {
-            val connectivity = applicationContext.getSystemService(ConnectivityManager::class.java)
-            val hasDefaultNetwork = runCatching { connectivity?.activeNetwork != null }.getOrNull()
-            Log.w(TAG, SosSendLogger.failureLine(err) + " via=queue defaultNetworkPresent=$hasDefaultNetwork")
-            SosDeliveryPolicy.outcome(httpCode = null, delivered = false)
-        } catch (err: kotlinx.coroutines.CancellationException) {
-            // WorkManager can stop and rerun an attempt. A terminal outcome cancels links by tap tag.
-            throw err
-        } catch (err: Exception) {
-            // Anything unexpected (a serialisation or signing hiccup) must not end an SOS: try again later.
-            Log.w(TAG, SosSendLogger.failureLine(err))
+        val outcome = if (step != SosPairingStep.SEND) {
             SosDeliveryPolicy.Outcome.RETRY
+        } else {
+            val api = entry.apiService()
+            try {
+                api.postInternalAlert(queued.alert.waitedSince(queued.tap, applicationContext))
+                SosDeliveryPolicy.outcome(httpCode = null, delivered = true)
+            } catch (err: retrofit2.HttpException) {
+                Log.w(TAG, SosSendLogger.failureLine(err))
+                SosDeliveryPolicy.outcome(httpCode = err.code(), delivered = false)
+            } catch (err: java.io.IOException) {
+                val connectivity = applicationContext.getSystemService(ConnectivityManager::class.java)
+                val hasDefaultNetwork = runCatching { connectivity?.activeNetwork != null }.getOrNull()
+                Log.w(TAG, SosSendLogger.failureLine(err) + " via=queue defaultNetworkPresent=$hasDefaultNetwork")
+                SosDeliveryPolicy.outcome(httpCode = null, delivered = false)
+            } catch (err: kotlinx.coroutines.CancellationException) {
+                // WorkManager can stop and rerun an attempt. A terminal outcome cancels links by tap tag.
+                throw err
+            } catch (err: Exception) {
+                // Anything unexpected (a serialisation or signing hiccup) must not end an SOS: try again later.
+                Log.w(TAG, SosSendLogger.failureLine(err))
+                SosDeliveryPolicy.Outcome.RETRY
+            }
         }
         when (outcome) {
             SosDeliveryPolicy.Outcome.DELIVERED -> {
@@ -96,7 +99,7 @@ class SosRetryWorker(
         val next = SosQueueStep.afterAttempt(outcome) {
             val delayMs = SosDeliveryPolicy.persistentDelayMs(
                 retryIndex = queued.retryIndex,
-                sinceTapMs = now - queued.tappedAtMs,
+                sinceTapMs = ageMs,
                 jitter = Random.nextDouble(-1.0, 1.0),
             )
             Log.w(TAG, "sos queue retry ${queued.retryIndex + 1} in $delayMs ms")
@@ -130,11 +133,11 @@ class SosRetryWorker(
          * WorkManager has confirmed the request (#1507 Codex review); the activity tries again on false.
          */
         internal suspend fun enqueue(
-            context: Context, alert: AlertDto, tappedAtMs: Long, progress: SosDeliveryProgress,
+            context: Context, alert: AlertDto, tappedAtMs: Long, progress: SosDeliveryProgress, tap: SosTap?,
         ): Boolean {
             val key = alert.dedupeKey ?: return false
             return try {
-                val request = SosAlertCodec.Queued(alert.copy(dedupeKey = key), tappedAtMs, retryIndex = 0)
+                val request = SosAlertCodec.Queued(alert.copy(dedupeKey = key), tappedAtMs, retryIndex = 0, tap = tap)
                 runCatching { SosPendingStore.save(context, request) }
                     .onFailure { Log.w(TAG, "sos pending record could not be saved") }
                 schedule(context, request, SosDeliveryPolicy.PERSISTENT_FIRST_DELAY_MS)
@@ -148,7 +151,7 @@ class SosRetryWorker(
             }
         }
 
-        /** A fast try delivered the SOS: stop the queue for this tap. */
+        /** The SOS was delivered: stop the queue for this tap. */
         fun cancel(context: Context, dedupeKey: String?) = finish(context, dedupeKey, delivered = true)
 
         /** Restore the same timed link on process start without creating another chain. */
@@ -162,7 +165,8 @@ class SosRetryWorker(
             false
         }
 
-        private fun finish(context: Context, dedupeKey: String?, delivered: Boolean) {
+        /** Ends the queue for this tap; the page shows "sent" only when [delivered]. */
+        internal fun finish(context: Context, dedupeKey: String?, delivered: Boolean) {
             val key = dedupeKey ?: return
             runCatching { SosPendingStore.remove(context, key) }
                 .onFailure { Log.w(TAG, "sos pending record could not be cleared") }

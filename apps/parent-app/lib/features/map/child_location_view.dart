@@ -1,25 +1,34 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show Factory;
+import 'package:flutter/gestures.dart' show EagerGestureRecognizer, OneSequenceGestureRecognizer;
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
+import 'package:flutter_map/flutter_map.dart' as fm;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geocoding/geocoding.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart' as gm;
 import 'package:latlong2/latlong.dart' as ll;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../api/models.dart';
+import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/clock_provider.dart';
 import '../../providers/locale_provider.dart' show isRtlLanguageCode;
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
+import 'map_engine.dart';
 
 /// Karim's 22 Nov test: the child card showed raw coordinates and the child profile showed a grey
 /// "Map preview" box. A parent needs a place they recognise ("Al Barsha, Dubai"), how fresh it is
 /// ("updated 4 min ago"), and a real map with the pin and its accuracy circle.
 ///
 /// The place name comes from the phone's own reverse geocoder (Apple's on iOS, Google's on Android) —
-/// no API key and nothing new on our servers. The map is OpenStreetMap tiles drawn by flutter_map, so it
-/// works on the iPhone builds that have no Google Maps key compiled in (see `mapIsAvailable`).
+/// no API key and nothing new on our servers. The map is Google's (see `map_engine.dart`).
+
+/// Above this accuracy, in metres, the street the geocoder names is one of many the child may be in. A phone that
+/// shares only an approximate location is about 2 km off.
+const double kNoStreetNameAboveM = 500;
 
 /// One reverse-geocoding lookup. Coordinates are rounded to ~11 m so a phone reporting the same spot
 /// with tiny jitter reuses the cached answer instead of asking the geocoder again.
@@ -29,16 +38,24 @@ class PlaceQuery {
   final double lng;
   final String languageCode;
 
-  PlaceQuery(double lat, double lng, this.languageCode)
-      : lat = (lat * 10000).roundToDouble() / 10000,
+  /// The position is too rough for a street name.
+  final bool rough;
+
+  PlaceQuery(double lat, double lng, this.languageCode, {double accuracyM = 0})
+      : rough = accuracyM > kNoStreetNameAboveM,
+        lat = (lat * 10000).roundToDouble() / 10000,
         lng = (lng * 10000).roundToDouble() / 10000;
 
   @override
   bool operator ==(Object other) =>
-      other is PlaceQuery && other.lat == lat && other.lng == lng && other.languageCode == languageCode;
+      other is PlaceQuery &&
+      other.lat == lat &&
+      other.lng == lng &&
+      other.languageCode == languageCode &&
+      other.rough == rough;
 
   @override
-  int get hashCode => Object.hash(lat, lng, languageCode);
+  int get hashCode => Object.hash(lat, lng, languageCode, rough);
 }
 
 /// Test seam: widget tests replace the platform geocoder (there is none in the test environment).
@@ -65,7 +82,7 @@ final placeNameProvider = FutureProvider.autoDispose.family<String?, PlaceQuery>
   try {
     final marks = await ref.read(placemarkLookupProvider)(q.lat, q.lng, Locale(q.languageCode));
     if (marks.isNotEmpty) {
-      name = formatPlacemark(marks.first, separator: isRtlLanguageCode(q.languageCode) ? '، ' : ', ');
+      name = formatPlacemark(marks.first, separator: isRtlLanguageCode(q.languageCode) ? '، ' : ', ', rough: q.rough);
     }
   } catch (_) {
     name = null;
@@ -81,17 +98,18 @@ final placeNameProvider = FutureProvider.autoDispose.family<String?, PlaceQuery>
   return name;
 });
 
-/// "Street, Neighbourhood, City" with empty and repeated parts dropped, at most three parts.
-String? formatPlacemark(Placemark p, {String separator = ', '}) {
+/// "Street, Neighbourhood, City" with empty and repeated parts dropped, at most three parts. A [rough]
+/// position gets no street, and no [Placemark.name] either: that can be a house or a shop.
+String? formatPlacemark(Placemark p, {String separator = ', ', bool rough = false}) {
   final parts = <String>[];
-  for (final part in [p.thoroughfare, p.subLocality, p.locality ?? p.subAdministrativeArea, p.administrativeArea]) {
+  for (final part in [if (!rough) p.thoroughfare, p.subLocality, p.locality ?? p.subAdministrativeArea, p.administrativeArea]) {
     final v = part?.trim() ?? '';
     if (v.isEmpty || parts.contains(v)) continue;
     parts.add(v);
     if (parts.length == 3) break;
   }
   if (parts.isEmpty) {
-    final name = p.name?.trim() ?? '';
+    final name = rough ? '' : p.name?.trim() ?? '';
     return name.isEmpty ? null : name;
   }
   return parts.join(separator);
@@ -114,22 +132,91 @@ const Duration kStaleLocationAfter = Duration(minutes: 30);
 bool isStaleFix(DateTime? timestamp, DateTime now) =>
     timestamp == null || now.difference(timestamp.toLocal()) > kStaleLocationAfter;
 
+/// How long the text and colour of a [FreshnessLine] stay true: until the age reaches its next whole
+/// minute, hour or day. One millisecond more, because a fix is stale when *older* than 30 minutes.
+Duration? untilFreshnessChanges(DateTime? timestamp, DateTime now) {
+  if (timestamp == null) return null;
+  final age = now.difference(timestamp.toLocal());
+  final Duration next;
+  if (age.inMinutes < 1) {
+    next = const Duration(minutes: 1);
+  } else if (age.inMinutes < 60) {
+    next = Duration(minutes: age.inMinutes + 1);
+  } else if (age.inHours < 24) {
+    next = Duration(hours: age.inHours + 1);
+  } else {
+    next = Duration(days: age.inDays + 1);
+  }
+  return next - age + const Duration(milliseconds: 1);
+}
+
+/// The device a position came from, or null when it is no longer one of the child's devices.
+Device? deviceOfFix(LocationPing? fix, List<Device> devices) =>
+    fix == null ? null : devices.where((d) => d.id == fix.deviceId).firstOrNull;
+
+/// #2230: with more than one device a position says which one sent it, because a tablet at home is not the
+/// child. With one device there is nothing to tell apart.
+String? fixDeviceLabel(LocationPing? fix, List<Device> devices) {
+  if (devices.length < 2) return null;
+  final name = deviceOfFix(fix, devices)?.effectiveName;
+  return name == null ? null : isolateDeviceLabel(name);
+}
+
 /// The freshness line: plain when recent; warning colour with a clock icon when stale (Bureau #1004).
-class FreshnessLine extends ConsumerWidget {
+///
+/// It grows old by itself (#1357): when no new position arrives nothing else rebuilds an open screen, and
+/// "Updated just now" would stay there for hours.
+class FreshnessLine extends ConsumerStatefulWidget {
   final DateTime? timestamp;
   final TextStyle? style;
 
   /// Text appended after the freshness (the accuracy on the profile card), kept in the same line.
   final String? suffix;
-  const FreshnessLine({super.key, required this.timestamp, this.style, this.suffix});
+
+  /// The device that sent the position ([fixDeviceLabel]), said before its age.
+  final String? device;
+  const FreshnessLine({super.key, required this.timestamp, this.style, this.suffix, this.device});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<FreshnessLine> createState() => _FreshnessLineState();
+}
+
+class _FreshnessLineState extends ConsumerState<FreshnessLine> {
+  Timer? _tick;
+
+  /// Timers stand still while the phone sleeps, so coming back to the app reads the clock again.
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onResume: () => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final timestamp = widget.timestamp;
+    final style = widget.style;
+    final suffix = widget.suffix;
     final now = ref.watch(clockProvider)();
+    _tick?.cancel();
+    final wait = untilFreshnessChanges(timestamp, now);
+    _tick = wait == null ? null : Timer(wait, () => setState(() {}));
     final stale = isStaleFix(timestamp, now);
     final theme = Theme.of(context);
     final color = stale ? context.tokens.severityWarningText : theme.colorScheme.onSurfaceVariant;
-    final text = [locationFreshness(context, timestamp, now), if (suffix != null) suffix!].join(' · ');
+    final text = [
+      if (widget.device case final device?) device,
+      locationFreshness(context, timestamp, now),
+      if (suffix != null) suffix,
+    ].join(' · ');
     return Row(
       key: ValueKey(stale ? 'freshness-stale' : 'freshness-fresh'),
       mainAxisSize: MainAxisSize.min,
@@ -157,13 +244,15 @@ class PlaceNameText extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final lang = Localizations.localeOf(context).languageCode;
-    final place = ref.watch(placeNameProvider(PlaceQuery(ping.lat, ping.lng, lang)));
+    final place = ref.watch(placeNameProvider(PlaceQuery(ping.lat, ping.lng, lang, accuracyM: ping.accuracyM)));
     final unavailable = unavailableText ?? l10n.locationAddressUnavailable;
     final text = place.when(
       data: (name) => name ?? unavailable,
       loading: () => l10n.locationFindingAddress,
       error: (_, __) => unavailable,
     );
+    // The place is what the parent opened the page for: at large text it gets the lines it needs.
+    if (isLargeText(context)) return WholeWordText(text, style: style);
     return Text(text, style: style, maxLines: maxLines, overflow: TextOverflow.ellipsis);
   }
 }
@@ -187,11 +276,14 @@ class PlaceSummaryLine extends StatelessWidget {
       ],
     );
     if (onTap == null) return body;
-    return InkWell(
-      key: const ValueKey('placeLine'),
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
-      child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 48), child: body),
+    return Semantics(
+      button: true,
+      child: InkWell(
+        key: const ValueKey('placeLine'),
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 48), child: body),
+      ),
     );
   }
 }
@@ -204,11 +296,15 @@ class ChildLocationCard extends ConsumerWidget {
 
   /// Incremented by the parent screen (e.g. "Locate now") to re-enable follow and re-centre the map.
   final int followRequest;
+
+  /// The child's devices, so the card can say which one the position is from ([fixDeviceLabel]).
+  final List<Device> devices;
   const ChildLocationCard({
     super.key,
     required this.ping,
     required this.childName,
     this.followRequest = 0,
+    this.devices = const [],
   });
 
   @override
@@ -221,12 +317,14 @@ class ChildLocationCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AspectRatio(
+          MapCardFrame(
             aspectRatio: 4 / 3,
             child: ChildLocationMap(
               ping: ping,
               childName: childName,
               followRequest: followRequest,
+              // This card has its own "Open in Maps" button right under the map.
+              offerOpenInMaps: false,
             ),
           ),
           Padding(
@@ -239,6 +337,7 @@ class ChildLocationCard extends ConsumerWidget {
                 FreshnessLine(
                   timestamp: ping.timestamp,
                   style: theme.textTheme.bodyMedium,
+                  device: fixDeviceLabel(ping, devices),
                   suffix: accuracy != null ? l10n.accuracyShort(accuracy) : null,
                 ),
                 const SizedBox(height: AppSpace.md),
@@ -262,28 +361,28 @@ class ChildLocationCard extends ConsumerWidget {
 
 /// Apple Maps on iOS, Google Maps elsewhere (both open the installed app when present, else the web).
 Future<void> openInMaps(LocationPing ping, TargetPlatform platform) async {
-  final q = '${ping.lat},${ping.lng}';
-  final uri = platform == TargetPlatform.iOS
-      ? Uri.parse('https://maps.apple.com/?ll=$q&q=$q')
-      : Uri.parse('https://www.google.com/maps/search/?api=1&query=$q');
-  await launchUrl(uri, mode: LaunchMode.externalApplication);
+  await launchUrl(webMapPinUri(platform, lat: ping.lat, lng: ping.lng), mode: LaunchMode.externalApplication);
 }
 
-/// The map itself. Kept separate so widget tests can swap it out (tiles need the network).
+/// The map itself.
 ///
 /// It follows the child: a new fix recentres the map (Codex on #1004). Once the parent pans or zooms by
 /// hand, following pauses and a recentre button appears; tapping it centres the latest fix and resumes.
-class ChildLocationMap extends StatefulWidget {
+class ChildLocationMap extends ConsumerStatefulWidget {
   final LocationPing ping;
   final String childName;
 
   /// Incrementing this counter re-enables follow mode and re-centres immediately on [ping] (#1529).
   final int followRequest;
+
+  /// Whether the "map can't load" state carries its own "Open in Maps" button.
+  final bool offerOpenInMaps;
   const ChildLocationMap({
     super.key,
     required this.ping,
     required this.childName,
     this.followRequest = 0,
+    this.offerOpenInMaps = true,
   });
 
   /// Zoom so the accuracy circle stays readable: street level for a precise fix, wider for a rough one.
@@ -295,16 +394,20 @@ class ChildLocationMap extends StatefulWidget {
   }
 
   @override
-  State<ChildLocationMap> createState() => _ChildLocationMapState();
+  ConsumerState<ChildLocationMap> createState() => _ChildLocationMapState();
 }
 
-class _ChildLocationMapState extends State<ChildLocationMap> {
-  final _controller = MapController();
-  bool _ready = false;
+class _ChildLocationMapState extends ConsumerState<ChildLocationMap> with GoogleMapWatchdog {
+  gm.GoogleMapController? _google;
+  final _osm = fm.MapController();
+  bool _osmReady = false;
   bool _following = true;
 
+  /// Google's map reports that the camera moved, not who moved it. A finger on the map since our own last
+  /// move means the parent did.
+  bool _touched = false;
+
   LocationPing get ping => widget.ping;
-  ll.LatLng get _point => ll.LatLng(ping.lat, ping.lng);
 
   @override
   void didUpdateWidget(ChildLocationMap old) {
@@ -319,80 +422,158 @@ class _ChildLocationMapState extends State<ChildLocationMap> {
   }
 
   void _recentre() {
-    if (!_ready) return;
-    _controller.move(_point, ChildLocationMap.zoomFor(ping.accuracyM));
+    _touched = false;
+    final zoom = ChildLocationMap.zoomFor(ping.accuracyM);
+    if (_osmReady) _osm.move(ll.LatLng(ping.lat, ping.lng), zoom);
+    unawaited(_moveGoogle(gm.CameraUpdate.newLatLngZoom(gm.LatLng(ping.lat, ping.lng), zoom)));
+  }
+
+  Future<void> _moveGoogle(gm.CameraUpdate update) async {
+    try {
+      await _google?.moveCamera(update);
+    } catch (_) {
+      // The platform view went away while the move was on its way.
+    }
+  }
+
+  void _pauseFollowing() {
+    if (_following) setState(() => _following = false);
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _osm.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final l10n = context.l10n;
-    final point = _point;
-    return Semantics(
-      label: l10n.locationMapSemantics(widget.childName),
-      child: FlutterMap(
-        mapController: _controller,
-        options: MapOptions(
-          initialCenter: point,
-          initialZoom: ChildLocationMap.zoomFor(ping.accuracyM),
-          interactionOptions: const InteractionOptions(
-            flags: InteractiveFlag.pinchZoom | InteractiveFlag.drag | InteractiveFlag.doubleTapZoom,
-          ),
-          onMapReady: () => _ready = true,
-          onPositionChanged: (camera, hasGesture) {
-            if (hasGesture && _following) setState(() => _following = false);
-          },
+    final engine = ref.watch(mapEngineProvider)(Theme.of(context).platform);
+    watchGoogleMapLoad(mounting: engine == MapEngine.google);
+    if (engine != MapEngine.google) _google = null;
+    if (engine != MapEngine.osmTest) _osmReady = false;
+    if (engine == MapEngine.unavailable) {
+      return MapUnavailable(places: [
+        if (widget.offerOpenInMaps) (name: null, lat: ping.lat, lng: ping.lng),
+      ]);
+    }
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Semantics(
+          container: true,
+          label: l10n.locationMapSemantics(widget.childName),
+          child: engine == MapEngine.google ? _googleMap(context) : _osmMap(context),
         ),
-        children: [
-          TileLayer(
-            urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-            userAgentPackageName: 'com.osratech.parent',
-          ),
-          if (ping.accuracyM > 0)
-            CircleLayer(circles: [
-              CircleMarker(
-                point: point,
-                radius: ping.accuracyM,
-                useRadiusInMeter: true,
-                color: scheme.primary.withValues(alpha: 0.15),
-                borderColor: scheme.primary.withValues(alpha: 0.6),
-                borderStrokeWidth: 1.5,
+        if (!_following)
+          Align(
+            alignment: AlignmentDirectional.topEnd,
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpace.sm),
+              child: IconButton.filledTonal(
+                key: const ValueKey('recentreMap'),
+                tooltip: l10n.locationRecentre,
+                icon: const Icon(Icons.my_location),
+                onPressed: () {
+                  setState(() => _following = true);
+                  _recentre();
+                },
               ),
-            ]),
-          MarkerLayer(markers: [
-            Marker(
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _googleMap(BuildContext context) {
+    final color = Theme.of(context).colorScheme.primary;
+    final point = gm.LatLng(ping.lat, ping.lng);
+    return Listener(
+      onPointerDown: (_) => _touched = true,
+      child: gm.GoogleMap(
+        key: const ValueKey('childLocationGoogleMap'),
+        initialCameraPosition: gm.CameraPosition(target: point, zoom: ChildLocationMap.zoomFor(ping.accuracyM)),
+        onMapCreated: (controller) {
+          googleMapIsReady();
+          _google = controller;
+          // A newer fix may have arrived while the map was loading.
+          if (_following) _recentre();
+        },
+        onCameraMoveStarted: () {
+          if (_touched) _pauseFollowing();
+        },
+        markers: {
+          gm.Marker(
+            markerId: const gm.MarkerId('child'),
+            position: point,
+            icon: gm.BitmapDescriptor.defaultMarkerWithHue(HSVColor.fromColor(color).hue),
+            // A tap on the pin would move the camera and look like the parent panned.
+            consumeTapEvents: true,
+          ),
+        },
+        circles: {
+          if (ping.accuracyM > 0)
+            gm.Circle(
+              circleId: const gm.CircleId('accuracy'),
+              center: point,
+              radius: ping.accuracyM,
+              fillColor: color.withValues(alpha: 0.15),
+              strokeColor: color.withValues(alpha: 0.6),
+              strokeWidth: 2,
+            ),
+        },
+        // The card sits in a scrolling page: a finger on the map moves the map, not the page.
+        gestureRecognizers: {Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new)},
+        rotateGesturesEnabled: false,
+        tiltGesturesEnabled: false,
+        myLocationButtonEnabled: false,
+        zoomControlsEnabled: false,
+        mapToolbarEnabled: false,
+      ),
+    );
+  }
+
+  Widget _osmMap(BuildContext context) {
+    final color = Theme.of(context).colorScheme.primary;
+    final point = ll.LatLng(ping.lat, ping.lng);
+    return fm.FlutterMap(
+      mapController: _osm,
+      options: fm.MapOptions(
+        initialCenter: point,
+        initialZoom: ChildLocationMap.zoomFor(ping.accuracyM),
+        interactionOptions: const fm.InteractionOptions(
+          flags: fm.InteractiveFlag.pinchZoom | fm.InteractiveFlag.drag | fm.InteractiveFlag.doubleTapZoom,
+        ),
+        onMapReady: () => _osmReady = true,
+        onPositionChanged: (camera, hasGesture) {
+          if (hasGesture) _pauseFollowing();
+        },
+      ),
+      children: [
+        const OsmTestTiles(),
+        if (ping.accuracyM > 0)
+          fm.CircleLayer(circles: [
+            fm.CircleMarker(
               point: point,
-              width: 44,
-              height: 44,
-              alignment: Alignment.topCenter,
-              child: OutlinedPin(color: scheme.primary, size: 44),
+              radius: ping.accuracyM,
+              useRadiusInMeter: true,
+              color: color.withValues(alpha: 0.15),
+              borderColor: color.withValues(alpha: 0.6),
+              borderStrokeWidth: 1.5,
             ),
           ]),
-          const OsmAttribution(),
-          if (!_following)
-            Align(
-              alignment: AlignmentDirectional.topEnd,
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpace.sm),
-                child: IconButton.filledTonal(
-                  key: const ValueKey('recentreMap'),
-                  tooltip: l10n.locationRecentre,
-                  icon: const Icon(Icons.my_location),
-                  onPressed: () {
-                    setState(() => _following = true);
-                    _recentre();
-                  },
-                ),
-              ),
-            ),
-        ],
-      ),
+        fm.MarkerLayer(markers: [
+          fm.Marker(
+            point: point,
+            width: 44,
+            height: 44,
+            alignment: Alignment.topCenter,
+            child: OutlinedPin(color: color, size: 44),
+          ),
+        ]),
+        const OsmAttribution(),
+      ],
     );
   }
 }

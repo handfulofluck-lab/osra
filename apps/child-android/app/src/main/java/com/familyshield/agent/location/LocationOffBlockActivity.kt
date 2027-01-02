@@ -7,10 +7,12 @@ import android.content.IntentFilter
 import android.location.LocationManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,7 +48,9 @@ import com.familyshield.agent.R
 import com.familyshield.agent.commands.LockEmergencyDialPolicy
 import com.familyshield.agent.commands.VisibleScreens
 import com.familyshield.agent.di.WorkerEntryPoint
+import com.familyshield.agent.enforcement.OwnPageInFront
 import com.familyshield.agent.network.dto.ParentCallContactDto
+import com.familyshield.agent.sos.SosActivity
 import com.familyshield.agent.ui.callparent.CallParentChooser
 import com.familyshield.agent.ui.callparent.CallParentDecision
 import com.familyshield.agent.ui.callparent.CallParentNoNumberDialog
@@ -60,7 +64,7 @@ import dagger.hilt.android.EntryPointAccessors
  *
  * - Keeps the status bar visible so the child can pull down Quick Settings and turn location on.
  * - Provides a direct "Open location settings" button (`Settings.ACTION_LOCATION_SOURCE_SETTINGS`).
- * - Keeps Emergency call and Call a parent directly reachable.
+ * - Keeps Emergency call, Call a parent and SOS (#2030) directly reachable. The SOS page comes back here.
  * - Lifts automatically the moment system location is turned back on (via both
  *   `MODE_CHANGED_ACTION`/`PROVIDERS_CHANGED_ACTION` receiver and [LocationOffController] listener).
  */
@@ -100,6 +104,7 @@ class LocationOffBlockActivity : ComponentActivity() {
                     onOpenLocationSettings = ::openLocationSettings,
                     onEmergencyCall = ::openEmergencyDialer,
                     onCallParent = ::openCallParent,
+                    onSendSos = ::openSos,
                 )
                 if (callParentChoices.value.isNotEmpty()) {
                     CallParentChooser(
@@ -171,7 +176,7 @@ class LocationOffBlockActivity : ComponentActivity() {
             val settings = entry.agentSettings()
             val transition = LocationOffController.evaluate(
                 context = applicationContext,
-                paired = settings.isPairedSync(),
+                paired = settings.isManagedToStartNewSync(),
                 deviceId = settings.deviceIdSync(),
                 consentPaused = entry.consentState().isPaused(),
                 locationEnabled = locationOn,
@@ -194,7 +199,10 @@ class LocationOffBlockActivity : ComponentActivity() {
     private fun openLocationSettings() {
         val locationIntent = Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        // Before the start: the new page can be in front before this line returns.
+        LocationPageOpening.opened(SystemClock.uptimeMillis())
         if (runCatching { startActivity(locationIntent) }.isFailure) {
+            LocationPageOpening.cancel()
             runCatching {
                 startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
@@ -210,6 +218,12 @@ class LocationOffBlockActivity : ComponentActivity() {
         }
         runCatching {
             startActivity(Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+
+    private fun openSos() {
+        runCatching {
+            startActivity(Intent(this, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
 
@@ -240,6 +254,10 @@ class LocationOffBlockActivity : ComponentActivity() {
         val isShowing: Boolean
             get() = visible.isShowing
 
+        /** Our window in front is this page: it is visible, and no other page of ours came after it or is beside it. */
+        internal val isOursInFront: Boolean
+            get() = isShowing && OwnPageInFront.isLast(LocationOffBlockActivity::class.java.name)
+
         internal fun onStartedVisible() = visible.started()
         internal fun onStoppedVisible() = visible.stopped()
     }
@@ -250,6 +268,7 @@ internal fun LocationOffBlockScreen(
     onOpenLocationSettings: () -> Unit,
     onEmergencyCall: () -> Unit,
     onCallParent: () -> Unit,
+    onSendSos: () -> Unit,
 ) {
     val palette = OsraTheme.LocalOsraPalette.current
     val radii = OsraTheme.LocalOsraRadii.current
@@ -318,35 +337,12 @@ internal fun LocationOffBlockScreen(
                     )
                 }
                 Spacer(modifier = Modifier.height(spaces.md))
-                OutlinedButton(
-                    onClick = onCallParent,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp),
-                    shape = RoundedCornerShape(radii.control),
-                    border = BorderStroke(1.dp, palette.border),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.ink),
-                ) {
-                    Text(
-                        text = stringResource(R.string.c02_call_parent),
-                        textAlign = TextAlign.Center,
-                    )
-                }
+                // In the order of the Lock page. SOS is a calm row, as there: a page about a setting is not a danger.
+                HelpButton(R.string.lock_emergency_call, onEmergencyCall)
                 Spacer(modifier = Modifier.height(spaces.xs))
-                OutlinedButton(
-                    onClick = onEmergencyCall,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp),
-                    shape = RoundedCornerShape(radii.control),
-                    border = BorderStroke(1.dp, palette.border),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.ink),
-                ) {
-                    Text(
-                        text = stringResource(R.string.lock_emergency_call),
-                        textAlign = TextAlign.Center,
-                    )
-                }
+                HelpButton(R.string.c02_call_parent, onCallParent)
+                Spacer(modifier = Modifier.height(spaces.xs))
+                HelpButton(R.string.c02_send_sos_row, onSendSos)
                 Spacer(modifier = Modifier.height(spaces.sm))
                 Text(
                     text = stringResource(R.string.c02_emergency_note),
@@ -356,5 +352,24 @@ internal fun LocationOffBlockScreen(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun HelpButton(@StringRes label: Int, onClick: () -> Unit) {
+    val palette = OsraTheme.LocalOsraPalette.current
+    OutlinedButton(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp),
+        shape = RoundedCornerShape(OsraTheme.LocalOsraRadii.current.control),
+        border = BorderStroke(1.dp, palette.border),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.ink),
+    ) {
+        Text(
+            text = stringResource(label),
+            textAlign = TextAlign.Center,
+        )
     }
 }

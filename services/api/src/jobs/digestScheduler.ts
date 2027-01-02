@@ -26,7 +26,7 @@ import {
  *   definition and is treated as transient: losing the day is worse than one more attempt.
  * - a **permanent** failure — the provider refused with `retryable: false`, e.g. an address it will
  *   never accept — keeps the row and writes `failedReason`, which is terminal for that period: every
- *   later tick hits the unique key and moves on, and the row says why the family got nothing.
+ *   later tick skips that claim, and the row says why the family got nothing.
  * `JOBS_ENABLED=0` still turns the internal timer off for deployments that drive `runDigestsDue()`
  * from an external cron.
  */
@@ -81,6 +81,8 @@ export async function sendFamilyDigest(
   // Roadmap 2.7 (osra-security#2): only addresses that proved they want the digest. A parent's own
   // address counts as proved; any other address must have confirmed, and a requested address with no
   // proof is skipped here rather than refused at write time (the proof arrives later, out of band).
+  // After a restore nobody knows whom the family had taken off the list, and an empty list would mean every parent.
+  if (prefs?.recipientsUnknown) return { sent: false, to: [], reason: "no_recipients", retryable: true };
   const requested = prefs?.emails?.length ? prefs.emails : parents.map((p) => p.email);
   const to = await confirmedRecipients(
     familyId,
@@ -127,51 +129,69 @@ export async function runDigestsDue(now = new Date()): Promise<{ attempted: numb
   });
   if (prefs.length === 0) return { attempted: 0, sent: 0 };
 
-  const families = await prisma.family.findMany({
-    where: { id: { in: prefs.map((p) => p.familyId) } },
-    select: { id: true, timezone: true },
-  });
-  const zoneOf = new Map(families.map((f) => [f.id, f.timezone || "UTC"]));
-
   let attempted = 0;
   let sent = 0;
-  for (const pref of prefs) {
-    const timeZone = zoneOf.get(pref.familyId) ?? "UTC";
-    const due = digestsDueAt(now, timeZone, hour).filter((kind) =>
-      kind === "daily" ? pref.dailyEmail : pref.weeklyEmail,
-    );
-    if (due.length === 0) continue;
-    for (const kind of due) {
-      const period = digestPeriod(kind, localParts(now, timeZone));
+  // A local evening spans many ticks. Avoid a failing insert and a Prisma error log on every
+  // tick for each digest already claimed. Bound both IN lists and keep the original send order.
+  const batchSize = 500;
+  for (let offset = 0; offset < prefs.length; offset += batchSize) {
+    const batch = prefs.slice(offset, offset + batchSize);
+    const families = await prisma.family.findMany({
+      where: { id: { in: batch.map((p) => p.familyId) } },
+      select: { id: true, timezone: true },
+    });
+    const zoneOf = new Map(families.map((f) => [f.id, f.timezone || "UTC"]));
+    const due: { familyId: string; kind: DigestKind; period: string }[] = [];
+    const periods = new Map<string, { kind: DigestKind; period: string }>();
+    for (const pref of batch) {
+      const timeZone = zoneOf.get(pref.familyId) ?? "UTC";
+      for (const kind of digestsDueAt(now, timeZone, hour)) {
+        if (!(kind === "daily" ? pref.dailyEmail : pref.weeklyEmail)) continue;
+        const period = digestPeriod(kind, localParts(now, timeZone));
+        due.push({ familyId: pref.familyId, kind, period });
+        periods.set(kind + ":" + period, { kind, period });
+      }
+    }
+    if (!due.length) continue;
+
+    // This read can only skip work. A racing sender still has to win the unique insert below.
+    // A transient release becomes visible on the next tick, and a failed read loses no sends.
+    const existing = await prisma.digestSend.findMany({
+      where: { familyId: { in: [...new Set(due.map((d) => d.familyId))] }, OR: [...periods.values()] },
+      select: { familyId: true, kind: true, period: true },
+    }).catch(() => []);
+    const claimed = new Set(existing.map((r) => JSON.stringify([r.familyId, r.kind, r.period])));
+    for (const { familyId, kind, period } of due) {
+      if (claimed.has(JSON.stringify([familyId, kind, period]))) continue;
       try {
-        await prisma.digestSend.create({ data: { familyId: pref.familyId, kind, period } });
+        await prisma.digestSend.create({ data: { familyId, kind, period } });
       } catch (err) {
         if (isDuplicateClaim(err)) continue; // already sent this period
-        console.error(`[digest] family=${pref.familyId} kind=${kind} claim failed`, err);
+        console.error(`[digest] family=${familyId} kind=${kind} claim failed`, err);
         continue;
       }
       attempted += 1;
       try {
-        const r = await sendFamilyDigest(pref.familyId, kind, period);
+        const r = await sendFamilyDigest(familyId, kind, period);
         if (r.sent) {
           sent += 1;
         } else if (r.retryable === false) {
           // Permanent (e.g. the provider rejects the address): keep the claim terminal for this
           // period rather than retrying an identical request every 15 minutes.
-          await retireClaim(pref.familyId, kind, period, r.reason ?? "refused");
+          await retireClaim(familyId, kind, period, r.reason ?? "refused");
           console.warn(
-            `[digest] family=${pref.familyId} kind=${kind} given up for ${period}: ${r.reason}`,
+            `[digest] family=${familyId} kind=${kind} given up for ${period}: ${r.reason}`,
           );
         } else {
           // Transient (5xx, 429, timeout): release the claim so the next tick retries this period.
-          await releaseClaim(pref.familyId, kind, period);
-          console.warn(`[digest] family=${pref.familyId} kind=${kind} not sent, will retry: ${r.reason}`);
+          await releaseClaim(familyId, kind, period);
+          console.warn(`[digest] family=${familyId} kind=${kind} not sent, will retry: ${r.reason}`);
         }
       } catch (err) {
         // A thrown send is unclassified, so treat it as transient: releasing the claim costs one extra
         // attempt, keeping it costs the family the whole period (F1 of the #93 review).
-        await releaseClaim(pref.familyId, kind, period);
-        console.error(`[digest] family=${pref.familyId} kind=${kind} failed, will retry`, err);
+        await releaseClaim(familyId, kind, period);
+        console.error(`[digest] family=${familyId} kind=${kind} failed, will retry`, err);
       }
     }
   }

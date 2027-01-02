@@ -28,16 +28,24 @@
         <intent>
             <action android:name="android.net.VpnService" />
         </intent>
+        <!-- ADR-0098: does this phone have a battery screen on which a parent can let OSRA run? -->
+        <intent>
+            <action android:name="android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS" />
+        </intent>
+        <!-- Xiaomi's own battery screen. Without this line Android hides it from the store edition, and the
+             battery step on a Xiaomi phone opens the wrong page (MiuiAutostartPolicy). -->
+        <package android:name="com.miui.powerkeeper" />
     </queries>
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <!-- Asked together with the exact one: since Android 12 a parent may choose "Approximate". -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"/>
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
     <!-- Needed on API 33+ for the foreground location notification to be shown. -->
@@ -62,6 +70,13 @@
         android:localeConfig="@xml/locales_config"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules">
+        <!-- Android 16 ignores resizeableActivity=false on screens of 600 dp and wider for an app that targets
+             API 36. The PIN gate, block, lock, ring and SOS screens below must never share the screen with
+             the app they cover (#175, #533, osra-security#7), so this keeps the old rule. Google removes the
+             opt-out with API 37: the screens need another answer before that. -->
+        <property
+            android:name="android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY"
+            android:value="true" />
         <!-- ADR-0021 / Play "Monitoring apps": required declaration, value child_monitoring. -->
         <meta-data android:name="isMonitoringTool" android:value="child_monitoring" />
         <service android:name=".services.AccessibilityMonitorService"
@@ -79,7 +94,7 @@
             android:foregroundServiceType="location" android:exported="false"/>
         <!-- Plan 1.4: the local DNS sinkhole / pause-internet tunnel (ADR-0015). -->
         <service android:name=".vpn.FilterVpnService"
-            android:label="@string/app_name"
+            android:label="@string/vpn_service_name"
             android:permission="android.permission.BIND_VPN_SERVICE"
             android:foregroundServiceType="specialUse"
             android:exported="false">
@@ -118,6 +133,13 @@
         <receiver android:name=".receivers.BootReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED"/>
+            </intent-filter>
+        </receiver>
+
+        <!-- ADR-0094: a changed date must not change how long data has waited. -->
+        <receiver android:name=".data.WaitingClockReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.TIME_SET"/>
             </intent-filter>
         </receiver>
 
@@ -195,6 +217,15 @@
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar"/>
 
+        <!-- ADR-0021 decision 6 (#442): the disclosure before Accessibility, background location and the web filter. -->
+        <!-- ADR-0098: the battery setting in 3 steps. Turning the phone must not end what the PIN allowed. -->
+        <activity android:name=".setup.BatteryWayOutActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode|keyboard|keyboardHidden"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar"/>
+        <activity android:name=".setup.DisclosureActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar"/>
         <!-- C-03 Ask a parent (#1179): internal child time-request screen, no duplicate native title bar. -->
         <activity android:name=".ui.request.AskParentActivity"
             android:exported="false"

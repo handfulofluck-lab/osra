@@ -13,10 +13,10 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
   <data name="AppName" xml:space="preserve">
-    <value>OSRA</value>
+    <value>أسرة للأطفال</value>
   </data>
   <data name="PairingTitle" xml:space="preserve">
-    <value>تطبيق أسرة — إقران هذا الجهاز</value>
+    <value>تطبيق أسرة للأطفال — إقران هذا الجهاز</value>
   </data>
   <data name="PairingCodeLabel" xml:space="preserve">
     <value>رمز الإقران:</value>
@@ -66,17 +66,65 @@
   <data name="PairingRefusedExpired" xml:space="preserve">
     <value>انتهت صلاحية الرمز قبل أن يسمح أهلك بإقران هذا الكمبيوتر. اطلب منهم رمزًا جديدًا.</value>
   </data>
+  <data name="PinCannotCheck" xml:space="preserve">
+    <value>تعذّر على تطبيق أسرة للأطفال التحقق من رمز PIN للوالدين الآن. يمكن لأهلك فتح قفل هذا الكمبيوتر من هاتفهم.</value>
+  </data>
+  <data name="PinWaitOne" xml:space="preserve">
+    <value>محاولات كثيرة. حاول مرة أخرى بعد دقيقة واحدة، أو اطلب المساعدة من والدك أو والدتك.</value>
+  </data>
+  <data name="PinWaitTwo" xml:space="preserve">
+    <value>محاولات كثيرة. حاول مرة أخرى بعد دقيقتين، أو اطلب المساعدة من والدك أو والدتك.</value>
+  </data>
+  <data name="PinWaitFew" xml:space="preserve">
+    <value>محاولات كثيرة. حاول مرة أخرى بعد {0} دقائق، أو اطلب المساعدة من والدك أو والدتك.</value>
+  </data>
+  <data name="PinWaitMany" xml:space="preserve">
+    <value>محاولات كثيرة. حاول مرة أخرى بعد {0} دقيقة، أو اطلب المساعدة من والدك أو والدتك.</value>
+  </data>
+  <data name="ServiceNotAnswering" xml:space="preserve">
+    <value>تطبيق أسرة للأطفال لا يستجيب. انتظر دقيقة، ثم حاول مرة أخرى. إذا لم ينفع ذلك، فأعد تشغيل الكمبيوتر.</value>
+  </data>
+  <data name="PinTypeAgain" xml:space="preserve">
+    <value>قاطع برنامج آخر الكتابة. انتظر لحظة، ثم أدخل رمز PIN مرة أخرى.</value>
+  </data>
+  <data name="PinWrong" xml:space="preserve">
+    <value>رمز PIN غير صحيح.</value>
+  </data>
+  <data name="ReadAloud" xml:space="preserve">
+    <value>القراءة بصوت عالٍ</value>
+  </data>
+  <data name="NoVoice" xml:space="preserve">
+    <value>لا يوجد على هذا الكمبيوتر صوت لهذه اللغة، لذا لا يمكن قراءة هذه الصفحة بصوت عالٍ.</value>
+  </data>
+  <data name="DigitEntered" xml:space="preserve">
+    <value>تم إدخال رقم</value>
+  </data>
+  <data name="DigitDeleted" xml:space="preserve">
+    <value>تم حذف رقم</value>
+  </data>
+  <data name="Accessibility" xml:space="preserve">
+    <value>إمكانية وصول ذوي الاحتياجات الخاصة</value>
+  </data>
+  <data name="AidNarrator" xml:space="preserve">
+    <value>الراوي</value>
+  </data>
+  <data name="AidMagnifier" xml:space="preserve">
+    <value>المكبّر</value>
+  </data>
+  <data name="AidKeyboard" xml:space="preserve">
+    <value>لوحة المفاتيح على الشاشة</value>
+  </data>
   <data name="OverlayUnlockButton" xml:space="preserve">
     <value>فتح القفل</value>
   </data>
   <data name="OverlayLockedTitle" xml:space="preserve">
-    <value>تطبيق أسرة — مقفل</value>
+    <value>تطبيق أسرة للأطفال — مقفل</value>
   </data>
   <data name="OverlayLockedMessage" xml:space="preserve">
     <value>أقفل أحد الوالدين هذا الكمبيوتر. اطلب من أحد الوالدين إدخال رمز PIN.</value>
   </data>
   <data name="OverlayPausedTitle" xml:space="preserve">
-    <value>تطبيق أسرة — موقوف مؤقتًا</value>
+    <value>تطبيق أسرة للأطفال — موقوف مؤقتًا</value>
   </data>
   <data name="OverlayPausedMessage" xml:space="preserve">
     <value>أوقف أحد الوالدين هذا الكمبيوتر مؤقتًا. اطلب من أحد الوالدين استئنافه أو إدخال رمز PIN.</value>
@@ -106,6 +154,21 @@
     <value>جارٍ إرسال نداء الاستغاثة إلى أهلك…</value>
   </data>
   <data name="WebFilterBlockedHeading" xml:space="preserve">
-    <value>محجوب بواسطة تطبيق أسرة</value>
+    <value>محجوب بواسطة تطبيق أسرة للأطفال</value>
+  </data>
+  <data name="ChildAccountTitle" xml:space="preserve">
+    <value>حساب طفلك</value>
+  </data>
+  <data name="ChildAccountIntro" xml:space="preserve">
+    <value>اختر حساب Windows الذي يستخدمه طفلك على هذا الكمبيوتر.</value>
+  </data>
+  <data name="ChildAccountAdminNote" xml:space="preserve">
+    <value>حساب مسؤول. يحتاج طفلك إلى حساب قياسي.</value>
+  </data>
+  <data name="ChildAccountNoAccountHint" xml:space="preserve">
+    <value>ليس لطفلك حساب بعد؟ أضف حسابًا قياسيًا في إعدادات Windows، ثم ارجع إلى هنا.</value>
+  </data>
+  <data name="ChildAccountContinue" xml:space="preserve">
+    <value>متابعة</value>
   </data>
 </root>

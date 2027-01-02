@@ -17,6 +17,7 @@ import 'create_account_screen.dart';
 import 'forgot_password_screen.dart';
 import 'mfa_recovery_screen.dart';
 import '../../api/phone_mfa_api.dart';
+import '../../widgets/fitting_text.dart';
 import '../settings/phone_mfa_messages.dart';
 import '../settings/phone_verify_screen.dart' show kCodeFieldErrors, phoneEnding;
 
@@ -182,7 +183,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final showServer = showServerField(debug: widget.debug ?? kDebugMode, builtIn: builtIn);
     return Scaffold(
       appBar: widget.onboarding
-          ? (titleInAppBar
+          ? (titleInAppBar && isLargeText(context)
+              ? fittingAppBar(context, title: l10n.onboardingSignInTitle, leading: backButton)
+              : titleInAppBar
               ? AppBar(
                   toolbarHeight: MediaQuery.textScalerOf(context).scale(kToolbarHeight + AppSpace.sm),
                   title: Text(
@@ -234,9 +237,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     style: Theme.of(context).textTheme.bodyMedium,
                   ),
                 ],
-                // The current server is shown only once one has been entered and
-                // saved — a fresh install shows no server name at all.
-                if (serverUrl.isNotEmpty) ...[
+                if (showServerCaption(serverUrl)) ...[
                   Text(l10n.serverShown(serverUrl),
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(color: tokens.onSurfaceVariant)),
@@ -283,28 +284,37 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ),
                   const SizedBox(height: AppSpace.md),
                 ],
-                TextField(
-                  controller: _email,
-                  keyboardType: TextInputType.emailAddress,
-                  autofillHints: const [AutofillHints.email],
-                  decoration: InputDecoration(
-                    labelText: l10n.emailLabel,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+                FittingLabel(
+                  label: l10n.emailLabel,
+                  form: [(l10n.passwordLabel, 1)],
+                  builder: (context, label) => TextField(
+                    controller: _email,
+                    keyboardType: TextInputType.emailAddress,
+                    autofillHints: const [AutofillHints.email],
+                    decoration: InputDecoration(
+                      labelText: label,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+                    ),
                   ),
                 ),
                 const SizedBox(height: AppSpace.md),
-                TextField(
-                  controller: _password,
-                  obscureText: _obscured,
-                  autofillHints: const [AutofillHints.password],
-                  decoration: InputDecoration(
-                    labelText: l10n.passwordLabel,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
-                    suffixIcon: IconButton(
-                      key: const ValueKey('togglePassword'),
-                      tooltip: _obscured ? l10n.showPassword : l10n.hidePassword,
-                      icon: Icon(_obscured ? Icons.visibility : Icons.visibility_off),
-                      onPressed: () => setState(() => _obscured = !_obscured),
+                FittingLabel(
+                  label: l10n.passwordLabel,
+                  iconsInField: 1,
+                  form: [(l10n.emailLabel, 0)],
+                  builder: (context, label) => TextField(
+                    controller: _password,
+                    obscureText: _obscured,
+                    autofillHints: const [AutofillHints.password],
+                    decoration: InputDecoration(
+                      labelText: label,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+                      suffixIcon: IconButton(
+                        key: const ValueKey('togglePassword'),
+                        tooltip: _obscured ? l10n.showPassword : l10n.hidePassword,
+                        icon: Icon(_obscured ? Icons.visibility : Icons.visibility_off),
+                        onPressed: () => setState(() => _obscured = !_obscured),
+                      ),
                     ),
                   ),
                 ),
@@ -482,7 +492,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyMedium,
               ),
-              const SizedBox(height: AppSpace.lg),
+              // At large text the field's name on its frame would touch the sentence above.
+              SizedBox(height: isLargeText(context) ? AppSpace.xl : AppSpace.lg),
               TextField(
                 key: const ValueKey('mfaLoginCode'),
                 controller: _code,

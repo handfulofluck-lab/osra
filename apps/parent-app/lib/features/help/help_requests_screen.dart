@@ -2,20 +2,13 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart' show DateFormat;
 
-import '../../core/digits.dart';
-import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart' show apiClientProvider;
 import '../../providers/help_requests_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/time_entry.dart' show phoneDayAndClock;
 import 'help_requests_card.dart';
-
-String formatHelpRequestTime(DateTime at, String locale) {
-  final resolved = DateFormat.localeExists(locale) ? locale : 'en';
-  return firstStrongIsolate(normalizeDigits(DateFormat.yMMMd(resolved).add_Hm().format(at.toLocal())));
-}
 
 /// Every message this parent may still read, newest first, without the text.
 class HelpRequestsScreen extends ConsumerWidget {
@@ -62,7 +55,7 @@ class HelpRequestsScreen extends ConsumerWidget {
                         opened.contains(item.id) ? null : '${l10n.helpRequestNew}. ${helpRequestTitle(l10n, item)}',
                     style: opened.contains(item.id) ? null : const TextStyle(fontWeight: FontWeight.w600),
                   ),
-                  subtitle: Text(formatHelpRequestTime(item.createdAt, l10n.localeName)),
+                  subtitle: Text(phoneDayAndClock(context, item.createdAt)),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => context.push('/help-requests/${Uri.encodeComponent(item.id)}'),
                 ),
@@ -161,7 +154,7 @@ class _HelpRequestScreenState extends ConsumerState<HelpRequestScreen> {
                     children: [
                       Text(helpRequestTitle(l10n, found.summary), style: theme.textTheme.titleLarge),
                       const SizedBox(height: AppSpace.xs),
-                      Text(formatHelpRequestTime(found.summary.createdAt, l10n.localeName),
+                      Text(phoneDayAndClock(context, found.summary.createdAt),
                           style: theme.textTheme.bodySmall),
                       const SizedBox(height: AppSpace.lg),
                       Text(
@@ -175,7 +168,7 @@ class _HelpRequestScreenState extends ConsumerState<HelpRequestScreen> {
                       Text(l10n.helpRequestReaders, style: theme.textTheme.bodySmall),
                       if (found.summary.deleteAfter case final at?) ...[
                         const SizedBox(height: AppSpace.xs),
-                        Text(l10n.helpRequestDeletedOn(formatHelpRequestTime(at, l10n.localeName)),
+                        Text(l10n.helpRequestDeletedOn(phoneDayAndClock(context, at)),
                             style: theme.textTheme.bodySmall),
                       ],
                       const SizedBox(height: AppSpace.lg),

@@ -59,9 +59,9 @@ The version number labels the artifact. The dated heading in `CHANGELOG.md` labe
 |---|---|---|
 | Android child agent `versionCode` | `apps/child-android/app/build.gradle.kts:29` | Play's monotonic counter; must increase on every upload, forever |
 | Android child agent `versionName` | `apps/child-android/app/build.gradle.kts:30` | human label, currently `0.2.0` |
-| Parent app version | `apps/parent-app/pubspec.yaml:3` | `0.1.0` today, with **no `+<build>` suffix** — and `apps/parent-app/android/app/build.gradle.kts:40` takes `versionCode` from it, so a second upload would reuse versionCode 1 and Play would refuse it. The release bump adds `+<n>` |
+| Parent app version | `apps/parent-app/pubspec.yaml:3` | `0.1.0+1` since 2026-11-16. Android's `versionCode` is `flutter.versionCode` (`apps/parent-app/android/app/build.gradle.kts:81`): the CI bundle passes `--build-number=${{ github.run_number }}` (`.github/workflows/parent-app.yml`), which overrides the `+<n>` suffix and is what Play sees; a build without `--build-number` (the manual one in §4) takes `n` from the suffix, so it must pass a `--build-number` above the last uploaded code or Play refuses it |
 | JS workspace | `package.json:4`, `services/api/package.json:3` | both `0.1.0`; set together |
-| Windows agent | `apps/agent-desktop/FamilyShield.Agent.csproj:2-11` | **no `<Version>`** today, so every build reports the SDK default and two builds are indistinguishable. A Windows release sets it or the record says "unversioned" |
+| Windows agent | `apps/agent-desktop/FamilyShield.Agent.csproj:12-14` | `<Version>0.1.0</Version>` with `AssemblyVersion`/`FileVersion` `0.1.0.1` since #623 (2026-11-13); the fourth part is the build number the agent sends as `agent-desktop/0.1.0+1 (windows)` (`Services/DesktopClientIdentity.cs`), so raise it with every distributed build. Before #623 the agent carried none and every build reported the SDK default |
 | iOS agent | `apps/child-ios/Package.swift` | a SwiftPM package with no bundle version; there is no distributable iOS build yet (`docs/ROADMAP.md` 5.1, 5.6) |
 
 Rules, each with the failure it prevents:
@@ -142,12 +142,17 @@ ANDROID_HOME=/c/KARIM/tools/android-sdk ./gradlew assemblePlayRelease assembleFu
 cd ../../apps/parent-app
 flutter clean && flutter pub get && flutter build appbundle --release --dart-define=OSRA_UX_FINAL=true
 
-# Windows agent: keep the flags the previous bundle used. A switch between framework-dependent and
-# self-contained is user-visible (a tester without .NET 8 either can or cannot run it), so it is a
-# release decision, not a build detail.
+# Windows app (in PowerShell). The installer brings its own .NET 10, so a family installs nothing else.
 cd ../agent-desktop
-dotnet publish -c Release -o <output-dir>
+./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64
 ```
+
+**.NET inside the Windows installer (#2210).** Windows Update does not touch it. A security update of .NET reaches a
+family only in a new OSRA version. Microsoft releases them on the second Tuesday of the month. After each one that
+fixes a security fault: install the new .NET 10 SDK on the release computer, raise the `Microsoft.Extensions.*` and
+`Microsoft.Data.Sqlite` versions in the project files and `$minimumRuntime` in `installer/Build-Msi.ps1` to that
+number, and release. The script refuses to build an installer with an older .NET than that, and a unit test keeps the
+numbers equal. .NET 10 is supported until 14 November 2028.
 
 Keep `OSRA_UX_FINAL=true` on the manual Parent build: it enables the same reviewed P-07/P-14/P-15/P-22
 surfaces that `.github/workflows/parent-app.yml` and `scripts/build-parent-staging-apk.sh` build. Omitting
@@ -223,8 +228,8 @@ Read the output, do not skim it:
 |---|---|---|
 | Signer DN | not `CN=Android Debug` | stop: the build is not shippable (see below) |
 | `versionCode` / `versionName` | equal to the bump in R2 | the artifact is stale, or the bump missed a carrier (§3) |
-| `targetSdkVersion` | `35` | `apps/child-android/app/build.gradle.kts:43` regressed (CI's step fails on it since #361) |
-| Signature scheme | v2 **and** v3 verified (Play requires at least v2 for `targetSdk` 35) | the APK is signed with a scheme Play will reject — a debug-key fallback is *not* caught here, which is why the signer row comes first |
+| `targetSdkVersion` | `36` | `apps/child-android/app/build.gradle.kts` regressed (CI's step fails on it since #361) |
+| Signature scheme | v2 **and** v3 verified (Play requires at least v2 for `targetSdk` 36) | the APK is signed with a scheme Play will reject — a debug-key fallback is *not* caught here, which is why the signer row comes first |
 | AAB manifest | carries `android.permission.INTERNET` (`.github/workflows/parent-app.yml:74-78`) | the parent build is broken in the way Phase 0 already fixed once |
 
 The debug-key case is the one that costs a release: both Android builds silently fall back to the debug
@@ -351,6 +356,18 @@ how a tester ends up testing last month's build: the hash, not the filename, is 
 Connect account. One upload format per track — an APK and an AAB signed differently on the same track
 produces install conflicts for testers. State in the upload notes what is deliberately unsupported, from
 the record's "Not verified" section.
+
+**Parent app as an APK.** Google Play takes the AAB, and an AAB build refuses `OSRA_FULL_CHILD_HELP` (the
+"Install anyway" help for OSRA Kids Full, `docs/TESTING.md`). An APK build accepts the switch, because our own
+test APKs need it. Before an APK goes to any store, build it without the switch and check on a phone that the
+pairing page doesn't show that help.
+
+**Family plan screen in the Parent app (#620).** The Android store bundle from CI has it only while the repository
+variable `OSRA_PLAN` is `true`. Not set or `false` means off, and any other value stops the build. The build's log says
+which one it was. Nobody sets it without Karim's yes, and not before a test purchase in Google Play has passed. A
+bundle signed for the store with the screen on must use `https://api.osratech.com`; Gradle refuses every other server.
+Setting the variable back takes the screen out of the next bundle, not out of an app that is already installed. The
+debug APK, the staging APK and the iPhone build never have it.
 
 **Windows.** Until the code-signing certificate exists (Phase 5.4,
 `test-guides/PUBLISHING-READINESS.md`:45), the exe is unsigned and SmartScreen will warn. Say so in the
@@ -481,6 +498,7 @@ Copy into the release PR and tick with evidence, not intention.
 - [ ] R6  merged with the verification line in the merge message
 - [ ] R7  tag created after the merge; tree equality checked
 - [ ] R8  distributed (dist/ + hashes, or maintainer upload) and testers told what is unsupported
+- [ ] R8  Parent app uploaded to a store as an APK (not the AAB): built without OSRA_FULL_CHILD_HELP
 - [ ] R9  post-release smoke by another lane; hygiene output; record closed after the 24 h window
 ```
 

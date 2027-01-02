@@ -48,6 +48,21 @@ const expired = (storeRef: string, extra: Partial<EntitlementRevocation> = {}) =
   revokeEntitlement({ ...change(storeRef), state: "expired", ...extra });
 const refunded = (storeRef: string) => refundEntitlement(change(storeRef));
 const replacing = (storeRef: string) => ({ replacesStoreRef: `${storeRef}-${n}` });
+/**
+ * The store's side of a delivery. After six write conflicts in a row the change is refused with one of these two codes,
+ * the route answers 503, and the store sends the same notice again. Any other error, or a fifth refusal, fails the test.
+ */
+const SENDS = 5;
+async function delivered<T>(send: () => Promise<T>): Promise<T> {
+  for (let sent = 1; ; sent++) {
+    try {
+      return await send();
+    } catch (error) {
+      const { code } = error as { code?: unknown };
+      if (sent >= SENDS || (code !== "P2002" && code !== "P2034")) throw error;
+    }
+  }
+}
 const plan = async () => (await entitlement(familyId)).plan;
 
 describeDatabase("a replaced purchase never grants again (real Postgres)", () => {
@@ -126,6 +141,29 @@ describeDatabase("a replaced purchase never grants again (real Postgres)", () =>
     expect(await prisma.replacedPurchase.count({ where: { familyId: first } })).toBe(0);
   });
 
+  // Mutants: leave purchases out of the export; add the store's reference; take another family's.
+  it("is in the owner's data export, without the store's reference", async () => {
+    await active("old");
+    await active("new", replacing("old"));
+    const first = familyId;
+    familyId = (await prisma.family.create({ data: { name: "Second Family", region: "EU" } })).id;
+    await active("theirs", { productId: "family.yearly" });
+    const { authHeader, buildApp } = await import("./helpers.js");
+    const { familyRoutes } = await import("../src/routes/family.js");
+    const owner = await prisma.parent.create({ data: { familyId: first, email: `export-${n}@example.com`, passwordHash: "x", displayName: "Owner", role: "owner" } });
+    const app = await buildApp(familyRoutes, "/v1/family");
+    try {
+      const res = await app.inject({ url: "/v1/family/export", headers: authHeader(app, first, owner.id) });
+      expect(res.statusCode).toBe(200);
+      const rows = res.json().family.purchases;
+      expect(rows.map((row: { status: string }) => row.status).sort()).toEqual(["active", "superseded"]);
+      expect(Object.keys(rows[0]).sort()).toEqual(["autoRenews", "createdAt", "endedAt", "expiresAt", "periodStartedAt", "productId", "source", "status"]);
+      expect(res.body).not.toContain("family.yearly");
+    } finally {
+      await app.close();
+    }
+  });
+
   it("leaves a purchase of another family alone, and reports it once", async () => {
     await active("old");
     const first = familyId;
@@ -140,8 +178,8 @@ describeDatabase("a replaced purchase never grants again (real Postgres)", () =>
       const [old, next] = [change(`old-${i}`), change(`new-${i}`)];
       await Promise.all([
         // The app and the store report each of the two at the same moment.
-        ...[0, 1].map(() => grantEntitlement({ ...old, state: "active" })),
-        ...[0, 1].map(() => grantEntitlement({ ...next, state: "active", replacesStoreRef: old.storeRef })),
+        ...[0, 1].map(() => delivered(() => grantEntitlement({ ...old, state: "active" }))),
+        ...[0, 1].map(() => delivered(() => grantEntitlement({ ...next, state: "active", replacesStoreRef: old.storeRef }))),
       ]);
       await refundEntitlement({ ...next });
       expect(await grantEntitlement({ ...old, state: "active", effectiveAt: new Date().toISOString() })).toMatchObject({ state: "superseded" });

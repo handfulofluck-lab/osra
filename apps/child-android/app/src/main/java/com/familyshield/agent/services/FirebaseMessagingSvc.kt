@@ -16,12 +16,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 
 @AndroidEntryPoint
 class FirebaseMessagingSvc : FirebaseMessagingService() {
     @Inject lateinit var poller: CommandPoller
     @Inject lateinit var api: ApiService
     @Inject lateinit var settings: AgentSettings
+    @Inject lateinit var positions: PositionUploads
 
     private val scope = CoroutineScope(Dispatchers.IO)
 
@@ -48,10 +50,14 @@ class FirebaseMessagingSvc : FirebaseMessagingService() {
      */
     override fun onMessageReceived(msg: RemoteMessage) {
         // Blocks FCM's worker thread (never the main thread) so the poll runs inside the handler window.
+        var reachedServer = false
         runBlocking {
             PushWakeHandler.onPushReceived(
                 data = msg.data,
-                poll = { poller.pollOnce() },
+                poll = {
+                    poller.pollOnce()
+                    reachedServer = true
+                },
                 fallback = { CommandPollWorker.requestFetchNow(applicationContext) },
             )
         }
@@ -65,17 +71,28 @@ class FirebaseMessagingSvc : FirebaseMessagingService() {
         // `data` (by design), and a key that only the server knows today would fail silently the day it changes.
         // The cost is a deduped rules fetch per push, and pushes are rare.
         WorkScheduler.syncNow(applicationContext)
+        // #2335: positions wait while the phone sleeps, and this push has it awake. Last, with its own short budget
+        // inside FCM's window, so no command and no rule waits for it. What does not arrive is saved and goes next time.
+        if (reachedServer) {
+            runBlocking {
+                withTimeoutOrNull(UPLOAD_BUDGET_MS) {
+                    PositionUploads.afterContact(positions, UPLOAD_LIMIT_MS) { settings.recordLocationFix(System.currentTimeMillis()) }
+                }
+            }
+        }
     }
 
     override fun onNewToken(token: String) {
         super.onNewToken(token)
+        // Issue #1054: persist the token synchronously inside FCM's callback window before returning,
+        // so background freeze/process kill after onNewToken never loses the token before DataStore
+        // finishes writing. The network upload stays best-effort async and is retried on the next poll.
+        runBlocking {
+            runCatching { settings.savePushToken(token) }
+        }
         // NOTE: FirebaseMessagingService has no goAsync(); the upload is best-effort fire-and-forget.
         scope.launch {
             runCatching {
-                // Issue #319: persist first, conditionally upload second. A token minted before pairing
-                // (the normal order on a fresh install) used to be dropped here forever, because the
-                // upload was skipped when deviceId was null and FCM never re-delivers that token.
-                settings.savePushToken(token)
                 val deviceId = settings.deviceId() ?: return@launch
                 if (!PushTokenUploadPolicy.shouldUpload(token, settings.uploadedPushToken(), deviceId)) {
                     return@launch
@@ -84,5 +101,13 @@ class FirebaseMessagingSvc : FirebaseMessagingService() {
                 settings.recordUploadedPushToken(token)
             }
         }
+    }
+
+    private companion object {
+        /** With [PushWakeHandler.WAKE_BUDGET_MS] well inside FCM's window of about 20 s. */
+        const val UPLOAD_BUDGET_MS = 8_000L
+
+        /** One second less, so that the upload ends by itself and saves what did not arrive. */
+        const val UPLOAD_LIMIT_MS = 7_000L
     }
 }

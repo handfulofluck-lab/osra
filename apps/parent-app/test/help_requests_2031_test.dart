@@ -183,7 +183,7 @@ void main() {
             'items': [
               {...row('a'), 'message': 'secret'},
             ],
-          }), 'jwt');
+          }), 'jwt') ?? const [];
       expect(planNotifications(alerts: deliveries, alreadyShown: const {}).toShow, hasLength(1));
       expect(planNotifications(alerts: deliveries, alreadyShown: const {'help-a'}).toShow, isEmpty);
       for (final locale in AppLocalizations.supportedLocales) {
@@ -194,9 +194,9 @@ void main() {
       }
     });
 
-    test('when the list can not be read the alerts are still shown', () async {
-      expect(await fetchHelpRequestDeliveries(dioAnswering(() => null), 'jwt'), isEmpty);
-      expect(await fetchHelpRequestDeliveries(dioAnswering(() => '<html>'), 'jwt'), isEmpty);
+    test('a list that can not be read is not an empty list', () async {
+      expect(await fetchHelpRequestDeliveries(dioAnswering(() => null), 'jwt'), isNull);
+      expect(await fetchHelpRequestDeliveries(dioAnswering(() => '<html>'), 'jwt'), isNull);
     });
 
     test('a tap opens the message, and an alert still opens the alert', () {

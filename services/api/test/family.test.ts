@@ -33,7 +33,7 @@ describe("family routes", () => {
       method: "POST",
       url: "/v1/family/children",
       headers: authHeader(app),
-      payload: { displayName: "Alex", birthYear: 2013 },
+      payload: { displayName: "Alex", birthDate: "2013-06-15" },
     });
     expect(res.statusCode).toBe(428);
     expect(res.json().error).toBe("parental_consent_required");
@@ -50,7 +50,7 @@ describe("family routes", () => {
       method: "POST",
       url: "/v1/family/children",
       headers: authHeader(app),
-      payload: { displayName: "Alex", birthYear: 2013 },
+      payload: { displayName: "Alex", birthDate: "2013-06-15" },
     });
     // Consent belongs to an existing child; it cannot be re-linked to a new one.
     expect(res.statusCode).toBe(428);
@@ -68,7 +68,7 @@ describe("family routes", () => {
       method: "POST",
       url: "/v1/family/children",
       headers: authHeader(app),
-      payload: { displayName: "Sam", birthYear: 2014, consent: { method: "sms_plus", jurisdiction: "US" } },
+      payload: { displayName: "Sam", birthDate: "2014-06-15", consent: { method: "sms_plus", jurisdiction: "US" } },
     });
     expect(res.statusCode).toBe(201);
     expect(prismaMock.consentRecord.create).toHaveBeenCalledWith(
@@ -85,7 +85,7 @@ describe("family routes", () => {
       method: "POST",
       url: "/v1/family/children",
       headers: authHeader(app),
-      payload: { displayName: "Sam", birthYear: 2014, consent: { method: "sms_plus", jurisdiction: "EU" } },
+      payload: { displayName: "Sam", birthDate: "2014-06-15", consent: { method: "sms_plus", jurisdiction: "EU" } },
     });
     expect(res.statusCode).toBe(428);
     expect(res.json().error).toBe("consent_jurisdiction_mismatch");
@@ -104,7 +104,7 @@ describe("family routes", () => {
       method: "POST",
       url: "/v1/family/children",
       headers: authHeader(app),
-      payload: { displayName: "Sam", birthYear: 2014, consent: { method: "checkbox_attestation", jurisdiction: "US" } },
+      payload: { displayName: "Sam", birthDate: "2014-06-15", consent: { method: "checkbox_attestation", jurisdiction: "US" } },
     });
     expect(res.statusCode).toBe(201);
     expect(prismaMock.consentRecord.create).toHaveBeenCalledWith(
@@ -123,7 +123,7 @@ describe("family routes", () => {
         method: "POST",
         url: "/v1/family/children",
         headers: authHeader(app),
-        payload: { displayName: "Sam", birthYear: 2014, consent: { method, jurisdiction: "US" } },
+        payload: { displayName: "Sam", birthDate: "2014-06-15", consent: { method, jurisdiction: "US" } },
       });
       expect(res.statusCode, method).toBe(201);
     }
@@ -137,7 +137,7 @@ describe("family routes", () => {
       method: "POST",
       url: "/v1/family/children",
       headers: authHeader(app),
-      payload: { displayName: "Sam", birthYear: 2014, consent: { method: "checkbox", jurisdiction: "US" } },
+      payload: { displayName: "Sam", birthDate: "2014-06-15", consent: { method: "checkbox", jurisdiction: "US" } },
     });
     expect(res.statusCode).toBe(400);
     expect(prismaMock.child.create).not.toHaveBeenCalled();
@@ -428,6 +428,7 @@ describe("family routes", () => {
     expect(prismaMock.deviceApp.deleteMany).toHaveBeenCalledWith({ where: { deviceId: { in: ["dev-1", "dev-2"] } } });
     // Plan 2.7: who allowed or refused which phone is child data too.
     expect(prismaMock.pairingDecision.deleteMany).toHaveBeenCalledWith(cascade);
+    expect(prismaMock.childBirthYearChange.deleteMany).toHaveBeenCalledWith(cascade);
     expect(prismaMock.child.delete).toHaveBeenCalledWith({ where: { id: CHILD_ID } });
     const txCalls = prismaMock.$transaction.mock.calls[0][0] as unknown[];
     expect(txCalls).toHaveLength(1 + CHILD_SCOPED_DELETE_ORDER.length);
@@ -473,15 +474,16 @@ describe("family routes", () => {
       method: "POST",
       url: "/v1/family/children",
       headers: authHeader(app),
-      payload: { birthYear: 2013 },
+      payload: { birthDate: "2013-06-15" },
     });
     expect(missing.statusCode).toBe(400);
 
+    // Two years on: next year's 1 January is already today in UTC+14 for the last hours of a year.
     const futureBirthYear = await app.inject({
       method: "POST",
       url: "/v1/family/children",
       headers: authHeader(app),
-      payload: { displayName: "Alex", birthYear: new Date().getFullYear() + 1 },
+      payload: { displayName: "Alex", birthDate: `${new Date().getUTCFullYear() + 2}-01-01` },
     });
     expect(futureBirthYear.statusCode).toBe(400);
 
@@ -489,7 +491,7 @@ describe("family routes", () => {
       method: "POST",
       url: "/v1/family/children",
       headers: authHeader(app),
-      payload: { displayName: "Alex", birthYear: 2013, consent: { method: "smoke_signals", jurisdiction: "US" } },
+      payload: { displayName: "Alex", birthDate: "2013-06-15", consent: { method: "smoke_signals", jurisdiction: "US" } },
     });
     expect(badConsentMethod.statusCode).toBe(400);
     expect(prismaMock.child.create).not.toHaveBeenCalled();
@@ -504,7 +506,7 @@ describe("family routes", () => {
       method: "POST",
       url: "/v1/family/children",
       headers: authHeader(app),
-      payload: { displayName: "Alex", birthYear: 2013 },
+      payload: { displayName: "Alex", birthDate: "2013-06-15" },
     });
     expect(res.statusCode).toBe(404);
     expect(res.json().error).toBe("family_not_found");
@@ -532,6 +534,23 @@ describe("family routes", () => {
     await app.close();
   });
 
+  // `lockDeviceWithOwner` relies on it: a child stays in the family it was created in. Mutant: add `familyId` to
+  // `ChildPatchSchema`, or make it `.passthrough()`, and the update below carries the other family.
+  it("an edit never moves a child to another family", async () => {
+    const app = await buildApp(familyRoutes, "/v1/family");
+    prismaMock.child.findUnique.mockResolvedValue({ id: CHILD_ID, familyId: "fam-1" });
+    prismaMock.child.update.mockResolvedValue({ id: CHILD_ID, displayName: "Alexandra" });
+    const res = await app.inject({
+      method: "PATCH",
+      url: `/v1/family/children/${CHILD_ID}`,
+      headers: authHeader(app),
+      payload: { displayName: "Alexandra", familyId: "fam-2" },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(prismaMock.child.update).toHaveBeenCalledWith({ where: { id: CHILD_ID }, data: { displayName: "Alexandra" } });
+    await app.close();
+  });
+
   it("rejects a child name over 80 characters on create and on patch (roadmap 2.7)", async () => {
     const app = await buildApp(familyRoutes, "/v1/family");
     const tooLong = "N".repeat(81);
@@ -545,7 +564,7 @@ describe("family routes", () => {
       method: "POST",
       url: "/v1/family/children",
       headers: authHeader(app),
-      payload: { displayName: tooLong, birthYear: 2014, consent: { method: "sms_plus", jurisdiction: "US" } },
+      payload: { displayName: tooLong, birthDate: "2014-06-15", consent: { method: "sms_plus", jurisdiction: "US" } },
     });
     // Mutant: remove `.max(80)` from `ChildCreateSchema` -> 201 and the 81 characters are stored, in the
     // digest body of every later send.
@@ -568,7 +587,7 @@ describe("family routes", () => {
       method: "POST",
       url: "/v1/family/children",
       headers: authHeader(app),
-      payload: { displayName: "N".repeat(80), birthYear: 2014, consent: { method: "sms_plus", jurisdiction: "US" } },
+      payload: { displayName: "N".repeat(80), birthDate: "2014-06-15", consent: { method: "sms_plus", jurisdiction: "US" } },
     });
     expect(atLimit.statusCode).toBe(201);
     await app.close();
@@ -590,7 +609,7 @@ describe("family routes", () => {
       method: "PATCH",
       url: `/v1/family/children/${CHILD_ID}`,
       headers: authHeader(app),
-      payload: { birthYear: 1899 },
+      payload: { birthDate: "1899-12-31" },
     });
     expect(badYear.statusCode).toBe(400);
     expect(prismaMock.child.update).not.toHaveBeenCalled();
@@ -781,9 +800,11 @@ describe("family routes", () => {
 describe("GET /v1/family/entitlement (ADR-0041 D1)", () => {
   beforeEach(() => resetPrismaMock());
 
+  // Counted from today: a fixed date here ended the plan, and the test, on 1 January 2027.
+  const until = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
   const purchase = {
     familyId: "fam-1", source: "google_play", productId: "family.monthly", storeRefHash: "a".repeat(64),
-    status: "active", expiresAt: new Date("2027-01-01T00:00:00.000Z"), autoRenews: true,
+    status: "active", expiresAt: until, autoRenews: true,
     lastVerifiedAt: new Date("2026-11-15T00:00:00.000Z"), cause: "verify",
   };
 
@@ -794,8 +815,8 @@ describe("GET /v1/family/entitlement (ADR-0041 D1)", () => {
     const res = await app.inject({ method: "GET", url: "/v1/family/entitlement", headers: authHeader(app) });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({
-      plan: "family", status: "active", auto_renews: true, until: "2027-01-01T00:00:00.000Z", source: "google_play", manage_on: "google_play",
-      store_account_id: "b".repeat(32),
+      plan: "family", status: "active", auto_renews: true, until: until.toISOString(), source: "google_play", manage_on: "google_play",
+      service: "running", pauses_at: null, resumed_at: null, store_account_id: "b".repeat(32),
     });
     await app.close();
   });
@@ -808,7 +829,7 @@ describe("GET /v1/family/entitlement (ADR-0041 D1)", () => {
     prismaMock.familyPurchase.findMany.mockResolvedValue([]);
     const res = await app.inject({ method: "GET", url: "/v1/family/entitlement", headers: authHeader(app) });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ plan: null, status: "none", until: null, auto_renews: false, source: null, manage_on: null });
+    expect(res.json()).toEqual({ plan: null, status: "none", until: null, auto_renews: false, source: null, manage_on: null, service: "running", pauses_at: null, resumed_at: null });
     expect(prismaMock.family.updateMany).not.toHaveBeenCalled();
     await app.close();
   });

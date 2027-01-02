@@ -71,6 +71,11 @@ class OnboardingState {
   /// A flow that is under way and still needs the wizard.
   bool get inProgress => !complete && step != OnboardingStep.none;
 
+  /// A phone was just paired in this setup, and the pages after pairing are not through yet.
+  bool get finishingPairing =>
+      inProgress &&
+      (step == OnboardingStep.monitoring || (step == OnboardingStep.done && !pairingPending));
+
   OnboardingState copyWith({
     bool? complete,
     OnboardingStep? step,
@@ -164,8 +169,20 @@ class OnboardingNotifier extends StateNotifier<OnboardingState> {
   /// Back from the sign-in step to the welcome step.
   Future<void> backToWelcome() => _update(step: OnboardingStep.welcome);
 
-  /// A successful sign-in/registration: the next required step is the child.
-  Future<void> signedIn() => _update(step: OnboardingStep.addChild);
+  /// A successful sign-in/registration: the next required step is the child. A setup that is finished, or that
+  /// only has the pages after pairing left, stays where it is.
+  Future<void> signedIn() async {
+    if (state.complete || state.finishingPairing) return;
+    await _update(step: OnboardingStep.addChild);
+  }
+
+  /// osra#2355: the family already had a connected device at this start or sign-in, so there is nothing to set up.
+  /// Also clears a step that an older build stored. Someone who closed the app right after pairing still chooses
+  /// the monitored apps (#1156).
+  Future<void> familyAlreadyConnected() async {
+    if (state.complete || state.finishingPairing) return;
+    await completeSetup();
+  }
 
   /// The child was created (or an existing one was chosen).
   Future<void> childAdded(String childId) =>
@@ -196,8 +213,8 @@ class OnboardingNotifier extends StateNotifier<OnboardingState> {
   Future<void> pairingSkipped({String? childId}) =>
       _update(step: OnboardingStep.done, pairingPending: true, childId: childId);
 
-  /// Back from monitoring (or skipped-pairing done) to pairing.
-  Future<void> backToPairing() => _update(step: OnboardingStep.pair);
+  /// Back from monitoring (or skipped-pairing done) to pairing, for the same child.
+  Future<void> backToPairing({String? childId}) => _update(step: OnboardingStep.pair, childId: childId);
 
   /// Back from the done step to monitored-app selection.
   Future<void> backToMonitoring() => _update(step: OnboardingStep.monitoring);

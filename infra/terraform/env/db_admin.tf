@@ -2,7 +2,8 @@
 # The API connects as `osra_api`, a role that can read and write rows but owns nothing and cannot change
 # the schema. Migrations and the role itself are handled by this one-off task, which alone receives the
 # RDS-managed master password (never in Terraform state: rds.tf). up.sh runs it after a snapshot:
-#   1. prisma migrate deploy as the master user;
+#   1. prisma migrate deploy as the master user; it gives up after 5 seconds on a table that somebody holds, instead
+#      of making every request behind it wait;
 #   2. create osra_api if missing, set its password from the api-db-password secret, grant DML on all
 #      tables and sequences, and default privileges for tables later migrations create.
 # Every connection uses Prisma's verifying TLS form against eu-central-1's single RDS root CA in the image
@@ -23,7 +24,7 @@ locals {
     case "$verifier" in SCRAM-SHA-256\$4096:*) ;; *) echo "could not compute the SCRAM verifier" >&2; exit 1 ;; esac
     unset API_DB_PASSWORD
     enc=$(node -e 'process.stdout.write(encodeURIComponent(process.env.DB_ADMIN_PASSWORD))')
-    export DATABASE_URL="postgresql://$DB_ADMIN_USER:$enc@$DB_HOST:$DB_PORT/$DB_NAME?schema=public&${local.db_tls_query}"
+    export DATABASE_URL="postgresql://$DB_ADMIN_USER:$enc@$DB_HOST:$DB_PORT/$DB_NAME?schema=public&${local.db_tls_query}&options=-c%20lock_timeout%3D5s"
     node_modules/.bin/prisma migrate deploy
     node_modules/.bin/prisma db execute --stdin --url "$DATABASE_URL" <<SQL
     DO \$\$ BEGIN
@@ -48,7 +49,8 @@ locals {
 resource "aws_iam_role" "db_admin_execution" {
   count = local.db_admin_enabled ? 1 : 0
 
-  name = "${local.name_prefix}-db-admin-execution"
+  name                 = "${local.name_prefix}-db-admin-execution"
+  permissions_boundary = var.permissions_boundary_arn
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
@@ -112,6 +114,8 @@ resource "aws_ecs_task_definition" "db_admin" {
         { name = "DB_PORT", value = tostring(aws_db_instance.main.port) },
         { name = "DB_NAME", value = aws_db_instance.main.db_name },
         { name = "DB_ADMIN_USER", value = aws_db_instance.main.username },
+        # Prisma's update check looks up checkpoint.prisma.io. That name is refused here and would ring dns-blocked.
+        { name = "CHECKPOINT_DISABLE", value = "1" },
       ]
 
       secrets = [

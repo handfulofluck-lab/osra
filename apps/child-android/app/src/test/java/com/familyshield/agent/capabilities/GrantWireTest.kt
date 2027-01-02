@@ -2,6 +2,7 @@ package com.familyshield.agent.capabilities
 
 import com.familyshield.agent.setup.OnboardingPolicy
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 /**
@@ -20,8 +21,10 @@ class GrantWireTest {
         assertEquals(
             "the agent's names and the server's vocabulary are the same set",
             CapabilitiesPolicy.GRANT_WIRE.toSet(),
-            names.toSet(),
+            names.toSet() - "notifications",
         )
+        // #2100: optional in the setup, but the server counts a reported "notifications" as required.
+        assertFalse("notifications" in CapabilitiesPolicy.GRANT_WIRE)
     }
 
     @Test

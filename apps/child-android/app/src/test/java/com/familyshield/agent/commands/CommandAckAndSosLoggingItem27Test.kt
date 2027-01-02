@@ -114,8 +114,9 @@ class CommandAckAndSosLoggingItem27Test {
     fun `CommandDispatcher bonus_time refreshes rules and pollers await dispatchAndAck with fetch logging`() {
         val dispatcher = sourceFile("app/src/main/java/com/familyshield/agent/commands/CommandDispatcher.kt").readText()
         val poller = sourceFile("app/src/main/java/com/familyshield/agent/commands/CommandPoller.kt").readText()
-        val location = sourceFile("app/src/main/java/com/familyshield/agent/services/LocationService.kt").readText()
-        val sos = sourceFile("app/src/main/java/com/familyshield/agent/sos/SosActivity.kt").readText()
+        val foregroundHost = sourceFile("app/src/main/java/com/familyshield/agent/services/ForegroundCommandHost.kt").readText()
+        val sos = sourceFile("app/src/main/java/com/familyshield/agent/sos/SosActivity.kt").readText() +
+            sourceFile("app/src/main/java/com/familyshield/agent/sos/SosDelivery.kt").readText()
 
         // bonus_time must refresh rules so appliedRulesVersion catches up after POST /controls/children/:id/bonus
         val bonusBlock = dispatcher.substringAfter("\"bonus_time\"").substringBefore("\"wind_down\"")
@@ -123,39 +124,38 @@ class CommandAckAndSosLoggingItem27Test {
         assertTrue("CommandDispatcher must expose suspend dispatchAndAck", dispatcher.contains("suspend fun dispatchAndAck("))
         assertTrue("CommandDispatcher must configure 1 bounded ack retry (maxAttempts = 2)", dispatcher.contains("maxAttempts = 2"))
 
-        // Both pollers must await dispatchAndAck and log fetched commands
+        // Single shared poller awaits dispatchAndAck and logs fetched commands for both worker/push and foreground hosts
         assertTrue(poller.contains("dispatcher.dispatchAndAck("))
-        assertTrue(poller.contains("CommandLogFormat.fetchLine(\"poller\""))
-        assertTrue(location.contains("dispatcher.dispatchAndAck("))
-        assertTrue(location.contains("CommandLogFormat.fetchLine(\"location\""))
+        assertTrue(poller.contains("CommandLogFormat.fetchLine(sourceLabel"))
+        assertTrue(poller.contains("sourceLabel = \"poller\""))
+        assertTrue(foregroundHost.contains("commandPoller.pollOnceWithCadence(sourceLabel)"))
+        assertTrue(foregroundHost.contains("\"location\"") && foregroundHost.contains("\"accessibility\""))
 
         // SosActivity must log start, success, and failure via SosSendLogger without passing raw throwables
         assertTrue(sos.contains("SosSendLogger.startedLine("))
         assertTrue(sos.contains("SosSendLogger.successLine()"))
         assertTrue(sos.contains("Log.w(TAG, SosSendLogger.failureLine(err))"))
 
-        // Codex #1389 review finding 1: both pollers must route through CommandBatchRunner.dispatchAll
-        // (preserving CancellationException) and LocationService.pollCommandsOnce must rethrow CancellationException.
+        // Codex #1389 review finding 1: CommandPoller routes through CommandBatchRunner.dispatchAll
+        // (preserving CancellationException) and ForegroundCommandHost.pollCommandsOnce rethrows CancellationException.
         assertTrue(poller.contains("CommandBatchRunner.dispatchAll("))
         assertFalse(
             "CommandPoller must not wrap dispatchAndAck in runCatching",
             poller.substringAfter("pollOnce()").substringBefore("onPollAnswer(").contains("runCatching"),
         )
-        val locationPoll = location.substringAfter("private suspend fun pollCommandsOnce()")
-            .substringBefore("private suspend fun tamperChecksOnce()")
-        assertTrue(locationPoll.contains("CommandBatchRunner.dispatchAll("))
-        assertTrue(locationPoll.contains("catch (e: CancellationException)"))
-        assertTrue(locationPoll.contains("throw e"))
+        val foregroundPoll = foregroundHost.substringAfter("private suspend fun pollCommandsOnce(")
+            .substringBefore("private suspend fun tamperChecksOnceLocked()")
+        assertTrue(foregroundPoll.contains("catch (e: CancellationException)"))
+        assertTrue(foregroundPoll.contains("throw e"))
         assertFalse(
-            "LocationService.pollCommandsOnce must not wrap dispatchAndAck in runCatching",
-            locationPoll.contains("runCatching"),
+            "ForegroundCommandHost.pollCommandsOnce must not wrap polling in runCatching",
+            foregroundPoll.contains("runCatching"),
         )
 
         // Codex #1389 review finding 2: failure sinks must log closed status fields only (no raw throwable to Log.w)
         assertTrue(dispatcher.contains("log = { message, _ -> Log.w(TAG, message) }"))
         assertFalse(dispatcher.contains("Log.w(TAG, message, error)"))
         assertTrue(poller.contains("Log.w(TAG, CommandLogFormat.dispatchFailureLine(command.type, error))"))
-        assertTrue(locationPoll.contains("Log.w(TAG, com.familyshield.agent.commands.CommandLogFormat.dispatchFailureLine(command.type, error))"))
     }
 
     @Test

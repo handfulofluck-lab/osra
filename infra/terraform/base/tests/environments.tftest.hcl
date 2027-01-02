@@ -712,3 +712,218 @@ run "no_email_resources_outside_production" {
     error_message = "staging's e-mail identity lives elsewhere; email_domain must create nothing here"
   }
 }
+
+run "production_ai_release_store" {
+  command = plan
+
+  variables {
+    ai_engine_enabled            = true
+    environment                  = "production"
+    region                       = "eu-central-1"
+    domain_name                  = "api.example.test"
+    hosted_zone_name             = "api.example.test"
+    create_hosted_zone           = true
+    github_repo                  = "owner/repo"
+    github_owner_id              = "1"
+    github_repo_id               = "2"
+    bedrock_eval_role_enabled    = false
+    log_retention_days           = 90
+    secret_recovery_window_days  = 7
+    budget_limit_usd             = 400
+    internal_hmac_secret_enabled = true
+    alarm_email                  = "alerts@example.test"
+    alarm_email_secondary        = "oncall@example.test"
+    secrets_out_of_band          = true
+    guardduty_enabled            = true
+    allowed_account_ids          = ["000000000000"]
+    assume_role_arn              = "arn:aws:iam::000000000000:role/test-deploy"
+  }
+
+  assert {
+    condition = (
+      aws_ecr_repository.ai_engine[0].name == "osra-production/ai-engine" &&
+      aws_ecr_repository.ai_engine[0].image_tag_mutability == "IMMUTABLE" &&
+      aws_s3_bucket.ai_releases[0].bucket == "osra-production-ai-releases-000000000000" &&
+      aws_s3_bucket_versioning.ai_releases[0].versioning_configuration[0].status == "Enabled" &&
+      aws_s3_bucket_public_access_block.ai_releases[0].restrict_public_buckets
+    )
+    error_message = "released models and images must be private and must not be replaceable"
+  }
+}
+
+run "ai_release_store_is_production_only" {
+  command = plan
+
+  variables {
+    ai_engine_enabled = true
+  }
+
+  assert {
+    condition     = length(aws_ecr_repository.ai_engine) == 0 && length(aws_s3_bucket.ai_releases) == 0
+    error_message = "ai_engine_enabled must create nothing outside production"
+  }
+}
+
+run "roles_have_no_upper_limit_by_default" {
+  command = plan
+
+  variables {
+    github_repo     = "owner/repo"
+    github_owner_id = "1"
+    github_repo_id  = "2"
+  }
+
+  assert {
+    condition     = aws_iam_role.execution.permissions_boundary == null && aws_iam_role.publish[0].permissions_boundary == null
+    error_message = "without the setting the roles stay as they are"
+  }
+}
+
+run "roles_take_the_upper_limit" {
+  command = plan
+
+  variables {
+    allowed_account_ids                   = [format("%012d", 0)]
+    github_repo                           = "handfulofluck-lab/osra"
+    github_owner_id                       = "1"
+    github_repo_id                        = "2"
+    staging_qa_analyzer_publisher_enabled = true
+    permissions_boundary_arn              = "arn:aws:iam::000000000000:policy/team/test-limit"
+  }
+
+  assert {
+    condition = alltrue([for role in [aws_iam_role.execution, aws_iam_role.publish[0], aws_iam_role.bedrock_eval[0], aws_iam_role.staging_qa_analyzer_publish[0]] :
+      role.permissions_boundary == "arn:aws:iam::000000000000:policy/team/test-limit"
+    ])
+    error_message = "every role of the staging base stack carries the upper limit"
+  }
+
+  # Mutant: a new role without the line. Counted in the source, so it also covers roles that are off in this run.
+  assert {
+    condition = alltrue([for f in fileset(path.module, "*.tf") :
+      length(regexall("(?m)^resource \"aws_iam_role\" ", file("${path.module}/${f}"))) == length(regexall("(?m)^  permissions_boundary += var\\.permissions_boundary_arn", file("${path.module}/${f}")))
+    ])
+    error_message = "every role of this stack takes the upper limit from permissions_boundary_arn"
+  }
+}
+
+run "role_upper_limit_must_be_a_policy_arn" {
+  command = plan
+
+  variables {
+    permissions_boundary_arn = "osra-limit"
+  }
+  expect_failures = [var.permissions_boundary_arn]
+}
+
+run "role_upper_limit_needs_a_policy_name" {
+  command = plan
+
+  variables {
+    permissions_boundary_arn = "arn:aws:iam::000000000000:policy/team/"
+  }
+  expect_failures = [var.permissions_boundary_arn]
+}
+
+run "restore_record_is_written_once" {
+  command = plan
+
+  # Known only after an apply otherwise.
+  override_resource {
+    target          = aws_iam_role.api_task
+    override_during = plan
+    values          = { arn = "arn:aws:iam::000000000000:role/osra-production-api-task" }
+  }
+
+  variables {
+    restore_record_enabled       = true
+    email_domain                 = "example.test"
+    environment                  = "production"
+    region                       = "eu-central-1"
+    domain_name                  = "api.example.test"
+    hosted_zone_name             = "api.example.test"
+    create_hosted_zone           = true
+    github_repo                  = "owner/repo"
+    github_owner_id              = "1"
+    github_repo_id               = "2"
+    bedrock_eval_role_enabled    = false
+    log_retention_days           = 90
+    secret_recovery_window_days  = 7
+    budget_limit_usd             = 400
+    internal_hmac_secret_enabled = true
+    alarm_email                  = "alerts@example.test"
+    alarm_email_secondary        = "oncall@example.test"
+    secrets_out_of_band          = true
+    guardduty_enabled            = true
+    allowed_account_ids          = ["000000000000"]
+    assume_role_arn              = "arn:aws:iam::000000000000:role/test-deploy"
+  }
+
+  assert {
+    condition     = output.restore_record_bucket == "osra-production-restore-record-000000000000" && aws_s3_bucket.restore_record[0].bucket == "osra-production-restore-record-000000000000" && aws_s3_bucket_public_access_block.restore_record[0].restrict_public_buckets
+    error_message = "the record needs a private bucket of its own"
+  }
+  assert {
+    condition     = one(one(aws_s3_bucket_lifecycle_configuration.restore_record[0].rule).expiration).days == 21
+    error_message = "the record must outlive the 14 days of backups and then go (Ahmed: 21 days)"
+  }
+  assert {
+    condition = [for s in jsondecode(aws_s3_bucket_policy.restore_record[0].policy).Statement : [s.Sid, s.Effect, s.Principal, s.Action, try(s.Condition, null)]] == [
+      ["DenyInsecureTransport", "Deny", "*", "s3:*", { Bool = { "aws:SecureTransport" = "false" } }],
+      ["WriteOnlyUnderAFreeName", "Deny", "*", "s3:PutObject", { Null = { "s3:if-none-match" = "true" } }],
+      ["NobodyDeletes", "Deny", "*", ["s3:DeleteObject", "s3:DeleteObjectVersion"], null],
+      ["OnlyTheApiReadsAndWrites", "Deny", "*", ["s3:GetObject", "s3:GetObjectVersion", "s3:PutObject"], { ArnNotEquals = { "aws:PrincipalArn" = "arn:aws:iam::000000000000:role/osra-production-api-task" } }],
+    ]
+    error_message = "nobody may overwrite or delete a file of the record, and only the API may read or write one"
+  }
+  assert {
+    condition = jsondecode(aws_iam_role_policy.api_task_restore_record[0].policy).Statement == [
+      { Sid = "ReadAndWriteFiles", Effect = "Allow", Action = ["s3:GetObject", "s3:PutObject"], Resource = "arn:aws:s3:::osra-production-restore-record-000000000000/restore-record/*" },
+      { Sid = "ListFiles", Effect = "Allow", Action = ["s3:ListBucket"], Resource = "arn:aws:s3:::osra-production-restore-record-000000000000" },
+    ]
+    error_message = "the API may list, read and write the record, and nothing else"
+  }
+}
+
+run "restore_record_needs_the_task_role" {
+  command = plan
+
+  variables {
+    restore_record_enabled       = true
+    environment                  = "production"
+    region                       = "eu-central-1"
+    domain_name                  = "api.example.test"
+    hosted_zone_name             = "api.example.test"
+    create_hosted_zone           = true
+    github_repo                  = "owner/repo"
+    github_owner_id              = "1"
+    github_repo_id               = "2"
+    bedrock_eval_role_enabled    = false
+    log_retention_days           = 90
+    secret_recovery_window_days  = 7
+    budget_limit_usd             = 400
+    internal_hmac_secret_enabled = true
+    alarm_email                  = "alerts@example.test"
+    alarm_email_secondary        = "oncall@example.test"
+    secrets_out_of_band          = true
+    guardduty_enabled            = true
+    allowed_account_ids          = ["000000000000"]
+    assume_role_arn              = "arn:aws:iam::000000000000:role/test-deploy"
+  }
+
+  expect_failures = [aws_s3_bucket.restore_record]
+}
+
+run "restore_record_is_production_only" {
+  command = plan
+
+  variables {
+    restore_record_enabled = true
+    email_domain           = "example.test"
+  }
+
+  assert {
+    condition     = length(aws_s3_bucket.restore_record) == 0 && length(aws_iam_role_policy.api_task_restore_record) == 0 && output.restore_record_bucket == ""
+    error_message = "restore_record_enabled must create nothing outside production"
+  }
+}

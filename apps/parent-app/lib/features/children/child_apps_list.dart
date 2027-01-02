@@ -10,6 +10,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/world_class_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 import '../rules/app_picker.dart' show AppIconBadge;
 import '../rules/rules_freshness.dart';
 
@@ -310,21 +311,21 @@ class _ChildAppsListState extends ConsumerState<ChildAppsList> {
         Wrap(
           spacing: AppSpace.sm,
           children: [
-            ChoiceChip(
+            FittingChoiceChip(
+              l10n.appsFilterAll(apps.length),
               key: const ValueKey('appsFilterAll'),
-              label: Text(l10n.appsFilterAll(apps.length)),
               selected: _filter == AppsFilter.all,
               onSelected: (_) => setState(() => _filter = AppsFilter.all),
             ),
-            ChoiceChip(
+            FittingChoiceChip(
+              l10n.appsFilterBlocked(blockedCount),
               key: const ValueKey('appsFilterBlocked'),
-              label: Text(l10n.appsFilterBlocked(blockedCount)),
               selected: _filter == AppsFilter.blocked,
               onSelected: (_) => setState(() => _filter = AppsFilter.blocked),
             ),
-            ChoiceChip(
+            FittingChoiceChip(
+              l10n.appsFilterLimited(limitedCount),
               key: const ValueKey('appsFilterLimited'),
-              label: Text(l10n.appsFilterLimited(limitedCount)),
               selected: _filter == AppsFilter.limited,
               onSelected: (_) => setState(() => _filter = AppsFilter.limited),
             ),
@@ -424,23 +425,26 @@ class _ChildAppsListState extends ConsumerState<ChildAppsList> {
       builder: (context, constraints) {
         // Fix 11: at 320 px, or once the text is scaled, the three words need the full width of the row.
         final narrow = constraints.maxWidth < 380 || MediaQuery.textScalerOf(context).scale(14) > 16;
-        return InkWell(
-          key: ValueKey('appRow-${app.packageId}'),
-          onTap: essential || widget.onInsight == null ? null : () => widget.onInsight!(app.packageId),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: AppSpace.xs),
-            child: narrow
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [head, const SizedBox(height: AppSpace.xs), controls],
-                  )
-                : Row(
-                    children: [
-                      Expanded(child: head),
-                      const SizedBox(width: AppSpace.sm),
-                      controls,
-                    ],
-                  ),
+        return Semantics(
+          button: !essential && widget.onInsight != null,
+          child: InkWell(
+            key: ValueKey('appRow-${app.packageId}'),
+            onTap: essential || widget.onInsight == null ? null : () => widget.onInsight!(app.packageId),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpace.xs),
+              child: narrow
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [head, const SizedBox(height: AppSpace.xs), controls],
+                    )
+                  : Row(
+                      children: [
+                        Expanded(child: head),
+                        const SizedBox(width: AppSpace.sm),
+                        controls,
+                      ],
+                    ),
+            ),
           ),
         );
       },

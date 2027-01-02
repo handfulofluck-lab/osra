@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.ParcelFileDescriptor
 import android.util.Log
+import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.R
 import com.familyshield.agent.data.BlocklistStore
 import com.familyshield.agent.data.RuleRepository
@@ -204,7 +205,7 @@ class FilterVpnService : VpnService() {
         runCatching {
             com.familyshield.agent.recovery.ServiceRevivalScheduler.armStandingWatchdogIfNeeded(
                 context = applicationContext,
-                paired = settings.isPairedSync(),
+                paired = settings.isManagedWhenAlreadyActiveSync(),
                 consentPaused = consent.isPaused(),
                 unlinkPending = settings.unlinkPendingSync(),
             )
@@ -219,7 +220,7 @@ class FilterVpnService : VpnService() {
         runCatching {
             com.familyshield.agent.recovery.ServiceRevivalScheduler.scheduleIfNeeded(
                 context = applicationContext,
-                paired = settings.isPairedSync() && VpnState.isEnabled(this),
+                paired = settings.isManagedWhenAlreadyActiveSync() && VpnState.isEnabled(this),
                 consentPaused = consent.isPaused(),
                 unlinkPending = settings.unlinkPendingSync(),
                 explicitlyStopping = wasExplicitStop,
@@ -261,7 +262,7 @@ class FilterVpnService : VpnService() {
         runCatching {
             com.familyshield.agent.recovery.ServiceRevivalScheduler.scheduleIfNeeded(
                 context = applicationContext,
-                paired = settings.isPairedSync() && VpnState.isEnabled(this),
+                paired = settings.isManagedWhenAlreadyActiveSync() && VpnState.isEnabled(this),
                 consentPaused = consent.isPaused(),
                 unlinkPending = settings.unlinkPendingSync(),
                 explicitlyStopping = wasExplicitStop,
@@ -470,7 +471,9 @@ class FilterVpnService : VpnService() {
                 }
                 DnsFilterPolicy.Action.SINK -> {
                     if (config.pausedInternet) DnsMessage.buildNxDomain(query, q) else {
-                        Log.i(TAG, "sink ${q.name} (${d.reason})")
+                        if (BuildConfig.DEBUG) {
+                            Log.i(TAG, "sink ${q.name} (${d.reason})")
+                        }
                         recordSiteVisit(q.name, blocked = true)
                         reportBlockedSite(q.name, d.reason)
                         DnsMessage.buildSink(query, q)
@@ -478,8 +481,10 @@ class FilterVpnService : VpnService() {
                 }
                 DnsFilterPolicy.Action.REWRITE -> {
                     if (d.reason == "safesearch") {
-                        val host = DnsFilterPolicy.normalize(q.name)
-                        Log.i(TAG, "rewrite host=$host decision=REWRITE")
+                        if (BuildConfig.DEBUG) {
+                            val host = DnsFilterPolicy.normalize(q.name)
+                            Log.i(TAG, "rewrite host=$host decision=REWRITE")
+                        }
                     }
                     // #830 row 5: SafeSearch and YouTube Restricted Mode are enabled by default for every child,
                     // so Google, Bing, DuckDuckGo and YouTube lookups take REWRITE rather than FORWARD. Record the
@@ -509,11 +514,15 @@ class FilterVpnService : VpnService() {
         // exclusion list. One normalised name, and an excluded or empty one is not reported at all.
         val name = DnsFilterPolicy.normalize(host)
         if (name.isEmpty() || SiteVisitGate.isExcludedHost(name)) return
+        // #2519: collapse subdomains (`www.youtube.com`, `m.youtube.com`) onto the matching blocked
+        // rule (`youtube.com`) for the quiet window, attempt counter, metadata domain, and dedupeKey
+        // so one blocked site produces one calm daily alert instead of a stack of subdomain cards.
+        val siteSubject = DnsFilterPolicy.blockedAlertSubject(name, reason)
         // Fable's blocker D: one read of the flag for the whole alert, so a single row cannot be built
         // half in each state; while it is off the quiet window and the counter use a hostless key, so the
         // parent's count is the day's total rather than the largest single host's.
         val siteNames = config.siteNamesEnabled
-        val alertKey = if (siteNames) name else "blocked-day"
+        val alertKey = if (siteNames) siteSubject else "blocked-day"
         val now = System.currentTimeMillis()
         val last = lastSiteAlert[alertKey]
         if (!com.familyshield.agent.enforcement.AlertKeys.siteAlertDue(last, now, SITE_ALERT_QUIET_MS)) return
@@ -531,18 +540,20 @@ class FilterVpnService : VpnService() {
                         deviceId = settings.deviceId(),
                         severity = "info",
                         category = "web_threat",
-                        title = "Blocked site opened",
-                        body = "Your child tried to open a blocked site.",
+                        // The filter sees a request for the address, not that a person opened the page.
+                        title = "Blocked site",
+                        body = "This device tried to connect to a blocked site, and OSRA stopped it. " +
+                            "This can happen in the background, even if nobody opened the page.",
                         // Claude's ruling on #841 finding 5: with the flag off the attempt is still
                         // reported, but the parent gets a count with no host — no domain, a coarse reason
                         // (never the blocked word itself) and one row per day.
                         metadata = if (siteNames) {
-                            mapOf("domain" to name, "reason" to reason)
+                            mapOf("domain" to siteSubject, "reason" to reason)
                         } else {
                             mapOf("reason" to reason.substringBefore(':'))
                         },
                         dedupeKey = if (siteNames) {
-                            com.familyshield.agent.enforcement.AlertKeys.blockedSite(name, day)
+                            com.familyshield.agent.enforcement.AlertKeys.blockedSite(siteSubject, day)
                         } else {
                             "web:$day"
                         },
@@ -685,7 +696,7 @@ class FilterVpnService : VpnService() {
             ).apply { setShowBadge(false) },
         )
         val n: Notification = Notification.Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_lock_lock)
+            .setSmallIcon(R.drawable.ic_stat_osra)
             .setContentTitle(getString(R.string.app_name))
             .setContentText(getString(R.string.notification_content_filter_active))
             .setOngoing(true)

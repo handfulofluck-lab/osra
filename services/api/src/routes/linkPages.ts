@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import argon2 from "argon2";
 import { prisma } from "../db.js";
 import { checkReauth } from "../lib/accountDeletion.js";
+import { CODE_PATTERN, normalizeDigits } from "../lib/digits.js";
 import { BUTTON, INPUT, PRIMARY, err, esc, h, p, page, sendPage } from "../lib/htmlPage.js";
 import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
 import { isEmailVerificationTokenLive } from "../lib/emailVerification.js";
@@ -138,17 +139,6 @@ const verifyEmailExpiredPage = () =>
     h("انتهت صلاحية هذا الرابط أو سبق استخدامه") + p("افتح تطبيق أسرة واطلب رسالة تأكيد جديدة."),
   );
 
-/** ADR-0051 §4: a co-parent invitation is accepted only by a parent whose own address is confirmed. */
-const inviteVerifyEmailFirstPage = () =>
-  page(
-    h("Confirm your email first") +
-      p("To join this family, first confirm your own email address. Open the email we sent you and tap its confirmation link, then open this invitation again.") +
-      p("Can't find it? In the OSRA app, tap “Send a new link”."),
-    h("تأكيد بريدك الإلكتروني أولًا") +
-      p("للانضمام إلى هذه العائلة، أكّد أولًا عنوان بريدك الإلكتروني. افتح الرسالة التي أرسلناها إليك واضغط على رابط التأكيد فيها، ثم افتح هذه الدعوة مرة أخرى.") +
-      p("لم تجدها؟ في تطبيق أسرة، اضغط «إرسال رابط جديد»."),
-  );
-
 // --- MFA reset (ADR-0031): the mailbox step and the cancel link --------------------------------------
 
 function mfaConfirmPage(token: string, error?: Copy): string {
@@ -248,24 +238,49 @@ function invitePage(token: string, error?: InviteError): string {
   const form = (en: boolean) => `<form method="post" action="/invite/accept">
       ${hidden(token)}
       <label style="display:block">${en ? "Password" : "كلمة المرور"}<input type="password" name="password" required maxlength="256" autocomplete="current-password" style="${INPUT}"></label>
-      <label style="display:block">${en ? "Authenticator code (if you use one)" : "رمز تطبيق المصادقة (إن كنت تستخدمه)"}<input name="mfaCode" inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" autocomplete="one-time-code" style="${INPUT}"></label>
+      <label style="display:block">${en ? "Authenticator code (if you use one)" : "رمز تطبيق المصادقة (إن كنت تستخدمه)"}<input name="mfaCode" inputmode="numeric" pattern="${CODE_PATTERN}" maxlength="7" autocomplete="one-time-code" style="${INPUT}"></label>
       ${submit(en ? "Join the family" : "الانضمام إلى العائلة")}
     </form>`;
   return page(
     h("You are invited to a family on OSRA") +
       err(copy?.en) +
       p("Enter your OSRA password to join the family.") +
-      p("Your account moves to this family. If you set up a family of your own in OSRA, you will no longer see it.") +
+      p("Your account moves to this family, and you leave the family you are in now. If that family is your own and it is empty, we delete it.") +
       p("No OSRA account yet? First install the OSRA app and create an account with the email address this invitation was sent to. Then open this link again to join the family. The invitation is valid for 7 days.") +
       form(true),
     h("دعوة للانضمام إلى عائلة في تطبيق أسرة") +
       err(copy?.ar) +
       p("أدخل كلمة مرور حسابك في تطبيق أسرة للانضمام إلى العائلة.") +
-      p("سينتقل حسابك إلى هذه العائلة. وإن كنت قد أنشأت عائلة خاصة بك في تطبيق أسرة، فلن تراها بعد ذلك.") +
+      p("سينتقل حسابك إلى هذه العائلة، وستغادر العائلة التي أنت فيها الآن. وإذا كانت تلك العائلة عائلتك الخاصة وكانت فارغة، فسنحذفها.") +
       p("ليس لديك حساب بعد؟ أولًا، ثبّت تطبيق أسرة وأنشئ فيه حسابًا بالبريد الإلكتروني الذي وصلتك عليه هذه الدعوة. ثم افتح هذا الرابط مرة أخرى للانضمام إلى العائلة. الدعوة صالحة لمدة 7 أيام.") +
       form(false),
   );
 }
+
+/** Only after the password was right: the invited person has a family of their own that still needs them. */
+const INVITE_OWN_FAMILY: Record<string, Copy> = {
+  own_family_in_use: {
+    en: "You already have your own family in OSRA. To join this one, delete your own family first, or ask for an invitation to another email address.",
+    ar: "لديك عائلة خاصة بك في تطبيق أسرة. للانضمام إلى هذه العائلة، احذف عائلتك أولًا، أو اطلب إرسال الدعوة إلى بريد إلكتروني آخر.",
+  },
+  own_plan_running: {
+    en: "Your own family still has a paid plan. Cancel it in the store where you bought it. You can join after the paid time ends.",
+    ar: "ما زالت لعائلتك باقة مدفوعة. ألغِ الاشتراك من المتجر الذي اشتريت منه. يمكنك الانضمام بعد انتهاء المدة المدفوعة.",
+  },
+};
+
+const inviteOwnFamilyPage = (copy: Copy) =>
+  page(
+    h("You have not joined the family") + p(copy.en) + p("Nothing was changed."),
+    h("لم تنضم إلى العائلة") + p(copy.ar) + p("لم يتغيّر شيء."),
+  );
+
+/** Only after the password was right, too: the invited person owns the family that invited them. */
+const inviteAlreadyInPage = () =>
+  page(
+    h("You are already in this family") + p("Nothing was changed."),
+    h("أنت بالفعل في هذه العائلة") + p("لم يتغيّر شيء."),
+  );
 
 const inviteDonePage = () =>
   page(
@@ -469,7 +484,8 @@ export async function linkPageRoutes(app: FastifyInstance) {
     if (!password) return sendPage(reply, 400, invitePage(token, "password_required"));
     // A browser sends an empty field for an unused input, and people type a code as "123 456". A code
     // that is not six digits is treated as no code: it then fails exactly where a wrong one does.
-    const typed = str(body.mfaCode)?.replace(/\s+/g, "") ?? "";
+    // Arabic and Persian or Urdu keyboards type other digits for the same code (#771).
+    const typed = normalizeDigits(str(body.mfaCode)?.replace(/\s+/g, "") ?? "") ?? "";
     const mfaCode = /^\d{6}$/.test(typed) ? typed : undefined;
 
     const parent = await prisma.parent.findUnique({ where: { email: found.email.toLowerCase() } });
@@ -482,9 +498,12 @@ export async function linkPageRoutes(app: FastifyInstance) {
     }
     if (refused || !parent) return sendPage(reply, 401, invitePage(token, "reauth_failed"));
 
-    const result = await acceptInvite(found.id, parent);
-    if (!result.ok && result.error === "email_verification_required") return sendPage(reply, 403, inviteVerifyEmailFirstPage());
-    if (!result.ok) return sendPage(reply, 404, inviteExpiredPage());
+    const result = await acceptInvite(found.id, parent, "mailed_secret", req.log);
+    if (!result.ok) {
+      if (result.error === "already_in_this_family") return sendPage(reply, 409, inviteAlreadyInPage());
+      const own = INVITE_OWN_FAMILY[result.error];
+      return own ? sendPage(reply, 409, inviteOwnFamilyPage(own)) : sendPage(reply, 404, inviteExpiredPage());
+    }
     return sendPage(reply, 200, inviteDonePage());
   });
 

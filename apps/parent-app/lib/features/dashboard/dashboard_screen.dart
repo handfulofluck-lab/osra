@@ -1,12 +1,12 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
-import '../../core/digits.dart';
+import '../children/awaiting_restart_notice.dart';
+import '../children/pin_opening_notice.dart';
 import '../../core/ltr_isolate.dart';
 import '../../api/permission_errors.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 
 import '../../api/models.dart';
 import '../../l10n/l10n.dart';
@@ -16,22 +16,31 @@ import '../../providers/clock_provider.dart';
 import '../../providers/controls_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/mfa_reset_provider.dart';
+import '../../providers/family_deletion_provider.dart';
 import '../../providers/onboarding_provider.dart';
 import '../../providers/world_class_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../push/notification_permission_service.dart';
 import '../../widgets/alerts_off_banner.dart';
+import '../settings/timezone_question.dart';
 import '../../widgets/error_retry_view.dart';
+import '../../widgets/fitting_text.dart';
+import '../../widgets/unsaved_child_notice.dart';
 import '../auth/mfa_reset_approval_screen.dart';
 import '../auth/mfa_reset_messages.dart';
+import '../auth/sign_out.dart';
 import '../children/add_child_p04_screen.dart';
 import '../children/child_apps_list.dart' show formatAppLimit;
 import '../children/child_platform.dart';
 import '../children/consent_step.dart';
 import '../children/internet_state.dart';
 import '../settings/settings_screen.dart' show p22SettingsEnabledProvider;
+import 'family_deletion_card.dart';
 import 'home_p07_screen.dart';
 import 'child_location_row.dart';
+import '../children/birth_date_field.dart';
+import '../../core/date_formatting.dart';
+import '../../widgets/time_entry.dart' show phoneDayAndClock;
 
 /// Parent dashboard: grid of child cards with live status, pull-to-refresh
 /// and a consent-first "Add child" flow.
@@ -121,8 +130,7 @@ class DashboardScreen extends ConsumerWidget {
             icon: const Icon(Icons.logout),
             tooltip: l10n.signOutTooltip,
             onPressed: () async {
-              await ref.read(authProvider.notifier).logout();
-              if (context.mounted) context.go('/login');
+              if (await signOutOrExplain(context, ref) && context.mounted) context.go('/login');
             },
           ),
         ],
@@ -139,6 +147,16 @@ class DashboardScreen extends ConsumerWidget {
           );
           final setupBanner = _finishSetupBanner(context, ref, overview);
           final banners = <Widget>[
+            // It stands above the list here, so with a very large font it scrolls instead of taking the whole page.
+            FamilyDeletionCard(
+              margin: const EdgeInsetsDirectional.fromSTEB(AppSpace.md, AppSpace.md, AppSpace.md, 0),
+              maxHeight: MediaQuery.sizeOf(context).height * 0.6,
+            ),
+            if (overview.family.timezoneQuestion != null)
+              TimeZoneQuestionCard(
+                family: overview.family,
+                margin: const EdgeInsets.fromLTRB(AppSpace.md, AppSpace.md, AppSpace.md, 0),
+              ),
             if (showAlertsOff) const AlertsOffBanner(),
             if (pendingResets.isNotEmpty) _pendingApprovalBanner(context, pendingResets),
             if (setupBanner != null) setupBanner,
@@ -196,17 +214,16 @@ class DashboardScreen extends ConsumerWidget {
             onRefresh: () async {
               ref.invalidate(familyProvider);
               ref.invalidate(mfaResetPendingProvider);
+              ref.invalidate(familyDeletionProvider);
               ref.invalidate(childInternetStatusProvider);
               ref.invalidate(wellbeingProvider);
             },
-            child: banners.isEmpty
-                ? content
-                : Column(
-                    children: [
-                      ...banners,
-                      Expanded(child: content),
-                    ],
-                  ),
+            child: Column(
+              children: [
+                ...banners,
+                Expanded(child: content),
+              ],
+            ),
           );
         },
       ),
@@ -397,13 +414,24 @@ class ChildCard extends ConsumerWidget {
                     const SizedBox(height: AppSpace.xs),
                     LiveActivityChip(childId: child.id, activity: live),
                   ],
+                  for (final d in devices.where((d) => d.awaitingRestart))
+                    Padding(
+                      padding: const EdgeInsets.only(top: AppSpace.sm),
+                      child: AwaitingRestartNotice(device: d, deviceName: d.effectiveName),
+                    ),
+                  for (final d in devices)
+                    PinOpeningNotice(
+                      device: d,
+                      deviceName: d.effectiveName,
+                      padding: const EdgeInsets.only(top: AppSpace.sm),
+                    ),
                   const SizedBox(height: AppSpace.sm),
                   Wrap(
                     spacing: AppSpace.sm,
                     runSpacing: AppSpace.xs,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      if (device != null)
+                      if (device != null && !device.awaitingRestart)
                         Chip(
                           visualDensity: VisualDensity.compact,
                           avatar: Icon(Icons.circle, size: 10, color: _statusColor(tokens, device.status)),
@@ -422,7 +450,13 @@ class ChildCard extends ConsumerWidget {
                     ],
                   ),
                   const SizedBox(height: AppSpace.sm),
-                  ChildLocationRow(child: child, fix: location, places: places, refused: locationRefused),
+                  ChildLocationRow(
+                    child: child,
+                    fix: location,
+                    places: places,
+                    refused: locationRefused,
+                    devices: devices,
+                  ),
                 ],
               ),
               const SizedBox(height: AppSpace.md),
@@ -769,7 +803,7 @@ Future<void> toggleInternetWithConfirm(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (retry != null) Text(retry.paused ? l10n.internetRetryPause : l10n.internetRetryResume),
+          if (retry != null) Text(retry.paused ? l10n.internetRetryPauseSentence : l10n.internetRetryResumeSentence),
           Text(paused ? l10n.resumeInternetBody : l10n.pauseInternetBody),
         ],
       ),
@@ -780,6 +814,7 @@ Future<void> toggleInternetWithConfirm(
     ),
   );
   if (confirmed != true || !context.mounted || ref.read(internetPostingProvider(child.id))) return;
+  final unsent = UnsavedChildNotice.internet(context, childId: child.id, pause: !paused);
   try {
     if (retry != null) {
       // Join an active read or check again even if no live update arrived.
@@ -798,21 +833,16 @@ Future<void> toggleInternetWithConfirm(
     } else {
       await pauseInternet(ref, child.id);
     }
-  } on ControlsRefusal catch (r) {
+  } catch (e) {
     // #441 review: the pill is the main entry to pause/resume, so it needs the same sentence as the
     // device card — and it must not print `ControlsRefusal(428)`, which is what '$e' became.
-    if (context.mounted) {
+    if (context.mounted && pageIsShown(context)) {
       showErrorSnackBar(
         context,
-        friendlyErrorText(l10n, r.error, () => l10n.internetChangeFailed),
+        friendlyErrorText(l10n, e is ControlsRefusal ? e.error : e, () => l10n.internetChangeFailed),
       );
-    }
-  } catch (e) {
-    if (context.mounted) {
-      showErrorSnackBar(
-        context,
-        friendlyErrorText(l10n, e, () => l10n.internetChangeFailed),
-      );
+    } else {
+      unsent.show();
     }
   }
 }
@@ -848,7 +878,8 @@ class AddChildDialog extends ConsumerStatefulWidget {
 
 class _AddChildDialogState extends ConsumerState<AddChildDialog> {
   final _name = TextEditingController();
-  final _birthYear = TextEditingController();
+  DateTime? _birthDate;
+  String? _birthDateError;
   bool _affirmed = false;
   late String _jurisdiction;
   bool _consentDone = false;
@@ -864,7 +895,6 @@ class _AddChildDialogState extends ConsumerState<AddChildDialog> {
   @override
   void dispose() {
     _name.dispose();
-    _birthYear.dispose();
     super.dispose();
   }
 
@@ -873,6 +903,12 @@ class _AddChildDialogState extends ConsumerState<AddChildDialog> {
   void _recordConsent() => setState(() => _consentDone = true);
 
   Future<void> _createChild() async {
+    // #1372: every age rule reads this date, so without one say so and send nothing.
+    final birthDate = _birthDate;
+    if (birthDate == null) {
+      setState(() => _birthDateError = context.l10n.birthDateRequired);
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -880,8 +916,12 @@ class _AddChildDialogState extends ConsumerState<AddChildDialog> {
     try {
       await ref.read(apiClientProvider).raw.post('/v1/family/children', data: {
         'displayName': _name.text.trim(),
-        'birthYear': int.tryParse(normalizeDigits(_birthYear.text.trim())) ?? DateTime.now().year,
-        'consent': {'method': kConsentDeclarationMethod, 'jurisdiction': _jurisdiction},
+        'birthDate': dayKey(birthDate),
+        'consent': {
+          'method': kConsentDeclarationMethod,
+          'jurisdiction': _jurisdiction,
+          'shownText': ChildConsentText.add.shownIn(context.l10n),
+        },
       });
       ref.invalidate(familyProvider);
       if (mounted) Navigator.of(context).pop();
@@ -954,14 +994,16 @@ class _AddChildDialogState extends ConsumerState<AddChildDialog> {
                 decoration: InputDecoration(labelText: l10n.childNameLabel, border: const OutlineInputBorder()),
               ),
               const SizedBox(height: AppSpace.md),
-              TextField(
-                controller: _birthYear,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(
-                  labelText: l10n.birthYearLabel,
-                  border: const OutlineInputBorder(),
-                  hintText: '${DateTime.now().year}',
-                ),
+              BirthDateField(
+                key: const ValueKey('addChildBirthDate'),
+                width: FittingLabel.dialogFieldWidth(context),
+                value: _birthDate,
+                enabled: !_busy,
+                errorText: _birthDateError,
+                onChanged: (date) => setState(() {
+                  _birthDate = date;
+                  _birthDateError = null;
+                }),
               ),
             ],
           if (_error != null) ...[
@@ -990,4 +1032,4 @@ class _AddChildDialogState extends ConsumerState<AddChildDialog> {
 /// Formats a device last-seen timestamp for display in the app locale.
 String formatLastSeen(BuildContext context, DateTime? lastSeen) => lastSeen == null
     ? context.l10n.never
-    : DateFormat.yMMMd(context.localeName).add_Hm().format(lastSeen.toLocal());
+    : phoneDayAndClock(context, lastSeen);

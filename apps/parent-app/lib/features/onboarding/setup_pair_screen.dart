@@ -71,11 +71,11 @@ class SetupPairScreen extends ConsumerWidget {
       data: (overview) {
         final child = _resolveChild(overview, preferredId);
         if (child == null) {
-          // A fresh read with no child is a real dead end: return to the step
-          // that creates one instead of showing a code for nobody.
+          // No child, several and none chosen, or the chosen one was removed meanwhile: return to the step that
+          // creates or asks for one instead of showing a code for nobody or for the wrong child. The old choice is
+          // kept on purpose: forgotten here, this page would take the only child left before it closes.
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            ref.read(onboardingProvider.notifier).backToChild();
-            if (context.mounted) context.go('/setup/child');
+            if (context.mounted) _backToChild(ref, context);
           });
           return Scaffold(
             appBar: AppBar(title: Text(l10n.onboardingPairTitle)),
@@ -86,10 +86,12 @@ class SetupPairScreen extends ConsumerWidget {
           // Keep the resume target in sync when the account already had a child
           // and the wizard resolved one instead of creating it.
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            ref.read(onboardingProvider.notifier).childAdded(child.id);
+            if (context.mounted) ref.read(onboardingProvider.notifier).existingChildChosen(child.id);
           });
         }
         return PairingQrScreen(
+          // The code belongs to one child: another child gets a new page with its own code, never this one's.
+          key: ValueKey('setupPair-${child.id}'),
           childId: child.id,
           clock: clock,
           onboarding: true,
@@ -103,6 +105,12 @@ class SetupPairScreen extends ConsumerWidget {
           },
           onSkip: () {
             ref.read(onboardingProvider.notifier).pairingSkipped(childId: child.id);
+            if (overview.hasConnectedDevice) {
+              // osra#2355: the family had a connected device before this page, so there is no setup left to finish.
+              ref.read(onboardingProvider.notifier).completeSetup();
+              context.go('/');
+              return;
+            }
             // A parent who skips pairing has no phone to monitor yet, so the app choice would write to nothing.
             context.go('/setup/done');
           },
@@ -112,15 +120,19 @@ class SetupPairScreen extends ConsumerWidget {
     );
   }
 
+  /// The chosen child. When none was chosen, an only child is meant. Among several nobody is guessed, and a chosen
+  /// child that is gone is never replaced by another one: the parent goes back to the step that asks.
   static Child? _resolveChild(FamilyOverview overview, String? preferredId) {
-    if (overview.children.isEmpty) return null;
     for (final child in overview.children) {
       if (child.id == preferredId) return child;
     }
-    return overview.children.first;
+    final noneChosen = preferredId == null || preferredId.isEmpty;
+    return noneChosen && overview.children.length == 1 ? overview.children.single : null;
   }
 
+  /// The child step reads the shared [familyProvider], which can be older than this page's own read.
   static void _backToChild(WidgetRef ref, BuildContext context) {
+    ref.invalidate(familyProvider);
     ref.read(onboardingProvider.notifier).backToChild();
     context.go('/setup/child');
   }

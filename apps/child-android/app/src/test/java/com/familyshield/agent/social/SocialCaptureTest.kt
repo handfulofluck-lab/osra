@@ -48,6 +48,7 @@ class SocialCaptureTest {
         children: List<AccessibilityNodeInfo> = emptyList(),
         boundsLeft: Int? = null,
         boundsRight: Int? = null,
+        scrollable: Boolean = false,
     ): AccessibilityNodeInfo = Mockito.mock(AccessibilityNodeInfo::class.java).apply {
         Mockito.`when`(viewIdResourceName).thenReturn(id)
         Mockito.`when`(this.text).thenReturn(text)
@@ -56,6 +57,7 @@ class SocialCaptureTest {
         Mockito.`when`(isVisibleToUser).thenReturn(true)
         Mockito.`when`(isEditable).thenReturn(editable)
         Mockito.`when`(isFocused).thenReturn(focused)
+        Mockito.`when`(this.isScrollable).thenReturn(scrollable)
         Mockito.`when`(childCount).thenReturn(children.size)
         if (boundsLeft != null && boundsRight != null) {
             Mockito.doAnswer { inv ->
@@ -252,8 +254,20 @@ class SocialCaptureTest {
         Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
         val settings = Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java)
         Mockito.`when`(settings.baseUrlSync()).thenReturn("https://api.staging.osratech.com")
-        Mockito.`when`(settings.isPairedSync()).thenReturn(true)
+        Mockito.`when`(settings.isManagedWhenAlreadyActiveSync()).thenReturn(true)
+        Mockito.`when`(settings.mayCollectSync(Mockito.anyBoolean(), Mockito.anyBoolean())).thenReturn(true)
         Mockito.`when`(settings.pairingGenerationSync()).thenReturn("pairing-1")
+        val pairedDecision = com.familyshield.agent.setup.PairingDecision(
+            state = com.familyshield.agent.setup.PairingLifecycleState.PAIRED,
+            canSignAndUpload = true,
+            managed = com.familyshield.agent.setup.ManagedDecision.MANAGED,
+            mayCollect = true,
+            scanScopeDecision = com.familyshield.agent.setup.ScanScopeDecision.Value("child:dev"),
+            collectScope = "child:dev",
+        )
+        kotlinx.coroutines.runBlocking {
+            Mockito.`when`(settings.classifyPairingState(Mockito.any(), Mockito.any())).thenReturn(pairedDecision)
+        }
         val capture = SocialCapture(rules, queue, realConsent(), context, settings, kotlinx.coroutines.Dispatchers.Unconfined)
         val lines = mutableListOf<StagedChatLine>()
         capture.setStagedChatLineSink(object : StagedChatLineSink {
@@ -618,7 +632,9 @@ class SocialCaptureTest {
         )
         val root = node(null, "com.facebook.katana:id/root", children = listOf(
             node("Sara", "com.facebook.katana:id/title"),
-            node("are you coming on friday?", "com.facebook.katana:id/message_text"),
+            node(null, "com.facebook.katana:id/message_list", scrollable = true, children = listOf(
+                node("are you coming on friday?", "com.facebook.katana:id/message_text"),
+            )),
         ))
 
         fire(capture, "com.facebook.katana", root)
@@ -629,8 +645,7 @@ class SocialCaptureTest {
         assertEquals("are you coming on friday?", args[2])
     }
 
-    @Test
-    fun `every non-whatsapp monitored app scans the newer short reply as well as the older long bubble`() {
+    private fun assertNewerShortReplyAndOlderLongBubble(fixture: (String) -> AccessibilityNodeInfo) {
         // #958 + the all-apps rule: WhatsApp has its own open-chat path; the other thirteen share this one.
         val packages = mapOf(
             "instagram" to "com.instagram.android",
@@ -660,20 +675,43 @@ class SocialCaptureTest {
                 Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java),
                 kotlinx.coroutines.Dispatchers.Unconfined,
             )
-            val root = node(null, "$packageId:id/root", children = listOf(
-                node("Alex", "$packageId:id/title"),
-                node(longBubble, "$packageId:id/message_text"),
-                node("hey i got weed after school", "$packageId:id/message_text"),
-                node("draft text", "$packageId:id/compose", className = "android.widget.EditText", editable = true),
-            ))
 
-            fire(capture, packageId, root)
+            fire(capture, packageId, fixture(packageId))
 
             val calls = enqueueInvocations(queue).map { it.arguments }
             assertEquals(appKey, listOf(appKey, appKey), calls.map { it[0] })
             assertEquals(appKey, listOf("Alex", "Alex"), calls.map { it[1] })
             assertEquals(appKey, listOf(longBubble, "hey i got weed after school"), calls.map { it[2] })
         }
+    }
+
+    private fun original958Tree(packageId: String): AccessibilityNodeInfo = node(null, "$packageId:id/root", children = listOf(
+        node("Alex", "$packageId:id/title"),
+        node("Hey, how was school today and did you finish the science assignment?", "$packageId:id/message_text"),
+        node("hey i got weed after school", "$packageId:id/message_text"),
+        node("draft text", "$packageId:id/compose", className = "android.widget.EditText", editable = true),
+    ))
+
+    private fun scrolling958Tree(packageId: String): AccessibilityNodeInfo = node(null, "$packageId:id/root", children = listOf(
+        node("Alex", "$packageId:id/title"),
+        node(null, "$packageId:id/message_list", scrollable = true, children = listOf(
+            node("Hey, how was school today and did you finish the science assignment?", "$packageId:id/message_text"),
+            node("hey i got weed after school", "$packageId:id/message_text"),
+        )),
+        node("draft text", "$packageId:id/compose", className = "android.widget.EditText", editable = true),
+    ))
+
+    @Test
+    fun `every non-whatsapp monitored app scans the newer short reply as well as the older long bubble`() {
+        // osra#2547 (Codex osra-security#260): this original fixture and its assertions are unchanged and
+        // pass under the DEFAULT configuration — its message_text rows are message-shaped list evidence,
+        // so the form check never reads this tree as a form. The scrollable-list variant below is additional.
+        assertNewerShortReplyAndOlderLongBubble(::original958Tree)
+    }
+
+    @Test
+    fun `the same all-apps row holds with the form check on when the chat models its scrollable list`() {
+        assertNewerShortReplyAndOlderLongBubble(::scrolling958Tree)
     }
 
     @Test
@@ -876,8 +914,20 @@ class SocialCaptureTest {
         Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
         val settings = Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java)
         Mockito.`when`(settings.baseUrlSync()).thenReturn("https://api.staging.osratech.com")
-        Mockito.`when`(settings.isPairedSync()).thenReturn(true)
+        Mockito.`when`(settings.isManagedWhenAlreadyActiveSync()).thenReturn(true)
+        Mockito.`when`(settings.mayCollectSync(Mockito.anyBoolean(), Mockito.anyBoolean())).thenReturn(true)
         Mockito.`when`(settings.pairingGenerationSync()).thenReturn("pairing-1")
+        val pairedDecision = com.familyshield.agent.setup.PairingDecision(
+            state = com.familyshield.agent.setup.PairingLifecycleState.PAIRED,
+            canSignAndUpload = true,
+            managed = com.familyshield.agent.setup.ManagedDecision.MANAGED,
+            mayCollect = true,
+            scanScopeDecision = com.familyshield.agent.setup.ScanScopeDecision.Value("child:dev"),
+            collectScope = "child:dev",
+        )
+        kotlinx.coroutines.runBlocking {
+            Mockito.`when`(settings.classifyPairingState(Mockito.any(), Mockito.any())).thenReturn(pairedDecision)
+        }
         val capture = SocialCapture(rules, queue, realConsent(), context, settings, kotlinx.coroutines.Dispatchers.Unconfined)
         val lines = mutableListOf<StagedChatLine>()
         capture.setStagedChatLineSink(object : StagedChatLineSink {
@@ -922,8 +972,20 @@ class SocialCaptureTest {
         Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
         val settings = Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java)
         Mockito.`when`(settings.baseUrlSync()).thenReturn("https://api.staging.osratech.com")
-        Mockito.`when`(settings.isPairedSync()).thenReturn(true)
+        Mockito.`when`(settings.isManagedWhenAlreadyActiveSync()).thenReturn(true)
+        Mockito.`when`(settings.mayCollectSync(Mockito.anyBoolean(), Mockito.anyBoolean())).thenReturn(true)
         Mockito.`when`(settings.pairingGenerationSync()).thenReturn("pairing-1")
+        val pairedDecision = com.familyshield.agent.setup.PairingDecision(
+            state = com.familyshield.agent.setup.PairingLifecycleState.PAIRED,
+            canSignAndUpload = true,
+            managed = com.familyshield.agent.setup.ManagedDecision.MANAGED,
+            mayCollect = true,
+            scanScopeDecision = com.familyshield.agent.setup.ScanScopeDecision.Value("child:dev"),
+            collectScope = "child:dev",
+        )
+        kotlinx.coroutines.runBlocking {
+            Mockito.`when`(settings.classifyPairingState(Mockito.any(), Mockito.any())).thenReturn(pairedDecision)
+        }
         val capture = SocialCapture(rules, queue, realConsent(), context, settings, kotlinx.coroutines.Dispatchers.Unconfined)
         val lines = mutableListOf<StagedChatLine>()
         capture.setStagedChatLineSink(object : StagedChatLineSink {
@@ -969,8 +1031,20 @@ class SocialCaptureTest {
         Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
         val settings = Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java)
         Mockito.`when`(settings.baseUrlSync()).thenReturn("https://api.staging.osratech.com")
-        Mockito.`when`(settings.isPairedSync()).thenReturn(true)
+        Mockito.`when`(settings.isManagedWhenAlreadyActiveSync()).thenReturn(true)
+        Mockito.`when`(settings.mayCollectSync(Mockito.anyBoolean(), Mockito.anyBoolean())).thenReturn(true)
         Mockito.`when`(settings.pairingGenerationSync()).thenReturn("pairing-1")
+        val pairedDecision = com.familyshield.agent.setup.PairingDecision(
+            state = com.familyshield.agent.setup.PairingLifecycleState.PAIRED,
+            canSignAndUpload = true,
+            managed = com.familyshield.agent.setup.ManagedDecision.MANAGED,
+            mayCollect = true,
+            scanScopeDecision = com.familyshield.agent.setup.ScanScopeDecision.Value("child:dev"),
+            collectScope = "child:dev",
+        )
+        kotlinx.coroutines.runBlocking {
+            Mockito.`when`(settings.classifyPairingState(Mockito.any(), Mockito.any())).thenReturn(pairedDecision)
+        }
         val capture = SocialCapture(rules, queue, realConsent(), context, settings, kotlinx.coroutines.Dispatchers.Unconfined)
         val lines = mutableListOf<StagedChatLine>()
         capture.setStagedChatLineSink(object : StagedChatLineSink {
@@ -1004,8 +1078,20 @@ class SocialCaptureTest {
         Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
         val settings = Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java)
         Mockito.`when`(settings.baseUrlSync()).thenReturn("https://api.staging.osratech.com")
-        Mockito.`when`(settings.isPairedSync()).thenReturn(true)
+        Mockito.`when`(settings.isManagedWhenAlreadyActiveSync()).thenReturn(true)
+        Mockito.`when`(settings.mayCollectSync(Mockito.anyBoolean(), Mockito.anyBoolean())).thenReturn(true)
         Mockito.`when`(settings.pairingGenerationSync()).thenReturn("pairing-1")
+        val pairedDecision = com.familyshield.agent.setup.PairingDecision(
+            state = com.familyshield.agent.setup.PairingLifecycleState.PAIRED,
+            canSignAndUpload = true,
+            managed = com.familyshield.agent.setup.ManagedDecision.MANAGED,
+            mayCollect = true,
+            scanScopeDecision = com.familyshield.agent.setup.ScanScopeDecision.Value("child:dev"),
+            collectScope = "child:dev",
+        )
+        kotlinx.coroutines.runBlocking {
+            Mockito.`when`(settings.classifyPairingState(Mockito.any(), Mockito.any())).thenReturn(pairedDecision)
+        }
         val queue = SocialScanQueue(
             Mockito.mock(com.familyshield.agent.network.ApiService::class.java),
             settings,
@@ -1957,6 +2043,46 @@ class SocialCaptureTest {
     }
 
     @Test
+    fun `a line carries the moment it was read, not the moment its turn came`() {
+        // ADR-0094 §5: a parent may switch the app off and on while the line waits for its turn.
+        val packages = mapOf("whatsapp" to "com.whatsapp", "instagram" to "com.instagram.android")
+        for ((appKey, packageId) in packages) {
+            val queue = mockQueue()
+            var moment = 777L
+            Mockito.`when`(queue.readMoment(appKey)).thenAnswer { moment }
+            val rules = Mockito.mock(RuleRepository::class.java)
+            Mockito.`when`(rules.socialMonitoringEnabled(appKey)).thenReturn(true)
+            val context = Mockito.mock(Context::class.java)
+            Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+            val turns = ArrayDeque<Runnable>()
+            val later = object : kotlinx.coroutines.CoroutineDispatcher() {
+                override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) { turns += block }
+            }
+            val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java), later)
+            val root = if (appKey == "whatsapp") {
+                node(null, "com.whatsapp:id/conversation_text_row", children = listOf(
+                    node("Peer", "com.whatsapp:id/conversation_contact_name"),
+                    node("hello there", "com.whatsapp:id/message_text"),
+                ))
+            } else {
+                node(null, "$packageId:id/root", children = listOf(
+                    node("Peer", "$packageId:id/contact"),
+                    node("hello there", "$packageId:id/message"),
+                ))
+            }
+
+            fire(capture, packageId, root)
+            assertTrue("$appKey: still waiting", enqueueInvocations(queue).isEmpty())
+            moment = 999L
+            while (turns.isNotEmpty()) turns.removeFirst().run()
+
+            val calls = enqueueInvocations(queue)
+            assertEquals(appKey, listOf("enqueueDurable"), calls.map { it.method.name })
+            assertEquals(appKey, listOf(777L), calls.map { it.arguments[14] })
+        }
+    }
+
+    @Test
     fun `non whatsapp identical split lines survive real queue and redraw adds none`() = runBlocking {
         // Mutant: enqueue split lines without occurrence IDs and the real queue retains only the first.
         val rows = CopyOnWriteArrayList<PendingScanEntity>()
@@ -1971,16 +2097,38 @@ class SocialCaptureTest {
             override suspend fun insertOccurrenceMarker(
                 marker: com.familyshield.agent.data.db.SmsHarvestOccurrenceEntity,
             ): Long = if (occurrenceMarkers.add(marker.stage to marker.occurrenceId)) 1L else -1L
+            override suspend fun scanMarksBetween(from: String, until: String): List<String> =
+                occurrenceMarkers.filter { it.first == "scan" && it.second >= from && it.second < until }.map { it.second }
             override suspend fun pruneOccurrenceMarkers(stage: String, keep: Int, maxPrunableTs: Long) {}
             override suspend fun oldest(limit: Int): List<PendingScanEntity> = rows.sortedBy { it.createdAt }.take(limit)
+            override suspend fun newestForScope(scope: String, notAfter: Long, limit: Int): List<PendingScanEntity> =
+                rows.filter { it.scanScope == scope && it.createdAt <= notAfter }.sortedBy { it.createdAt }.takeLast(limit).reversed()
+            override suspend fun oldestForScope(scope: String, limit: Int): List<PendingScanEntity> = rows.filter { it.scanScope == scope }.sortedBy { it.createdAt }.take(limit)
             override suspend fun delete(id: Long) { rows.removeIf { it.id == id } }
             override suspend fun bumpAttempts(id: Long) {}
+            override suspend fun deleteOldestOfFullestChat(): Int = 0
+            override suspend fun apps(): List<String> = emptyList()
             override suspend fun purge(olderThanMs: Long, maxAttempts: Int): Int = 0
             override suspend fun count(): Int = rows.size
+            override suspend fun countForScope(scope: String): Int = rows.count { it.scanScope == scope }
+            override suspend fun deleteOtherScopes(scope: String): Int { val n = rows.count { it.scanScope != scope }; rows.removeIf { it.scanScope != scope }; return n }
+            override suspend fun deleteForAppUpTo(app: String, upTo: Long): Int = 0
+            override suspend fun newestOf(app: String): Long? = null
+            override suspend fun deleteForApp(app: String): Int { val n = rows.count { it.app == app }; rows.removeIf { it.app == app }; return n }
+            override suspend fun deleteAll(): Int { val n = rows.size; rows.clear(); return n }
         }
         val rules = Mockito.mock(RuleRepository::class.java)
         Mockito.`when`(rules.socialMonitoringEnabled("instagram")).thenReturn(true)
         val settings = Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java)
+        val pairedDecision = com.familyshield.agent.setup.PairingDecision(
+            state = com.familyshield.agent.setup.PairingLifecycleState.PAIRED,
+            canSignAndUpload = true,
+            managed = com.familyshield.agent.setup.ManagedDecision.MANAGED,
+            mayCollect = true,
+            scanScopeDecision = com.familyshield.agent.setup.ScanScopeDecision.Value("child:dev"),
+            collectScope = "child:dev",
+        )
+        Mockito.`when`(settings.classifyPairingState(Mockito.any(), Mockito.any())).thenReturn(pairedDecision)
         val context = Mockito.mock(Context::class.java)
         Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
         val queue = SocialScanQueue(
@@ -2030,13 +2178,17 @@ class SocialCaptureTest {
         val packageId = "com.instagram.android"
         val firstRoot = node(null, "$packageId:id/root", children = listOf(
             node("Peer", "$packageId:id/contact"),
-            node("alpha", "$packageId:id/message-a"),
-            node("bravo", "$packageId:id/message-b"),
+            node(null, "$packageId:id/message_list", scrollable = true, children = listOf(
+                node("alpha", "$packageId:id/message-a"),
+                node("bravo", "$packageId:id/message-b"),
+            )),
         ))
         val reorderedRoot = node(null, "$packageId:id/root", children = listOf(
             node("Peer", "$packageId:id/contact"),
-            node("bravo", "$packageId:id/message-b"),
-            node("alpha", "$packageId:id/message-a"),
+            node(null, "$packageId:id/message_list", scrollable = true, children = listOf(
+                node("bravo", "$packageId:id/message-b"),
+                node("alpha", "$packageId:id/message-a"),
+            )),
         ))
 
         fire(capture, packageId, firstRoot)
@@ -2070,13 +2222,17 @@ class SocialCaptureTest {
         val packageId = "com.instagram.android"
         val firstRoot = node(null, "$packageId:id/root", children = listOf(
             node("Peer", "$packageId:id/contact"),
-            node("meet 1000", "$packageId:id/message-a"),
-            node("meet 2000", "$packageId:id/message-b"),
+            node(null, "$packageId:id/message_list", scrollable = true, children = listOf(
+                node("meet 1000", "$packageId:id/message-a"),
+                node("meet 2000", "$packageId:id/message-b"),
+            )),
         ))
         val laterRoot = node(null, "$packageId:id/root", children = listOf(
             node("Peer", "$packageId:id/contact"),
-            node("meet 2000", "$packageId:id/message-b"),
-            node("meet 3000", "$packageId:id/message-c"),
+            node(null, "$packageId:id/message_list", scrollable = true, children = listOf(
+                node("meet 2000", "$packageId:id/message-b"),
+                node("meet 3000", "$packageId:id/message-c"),
+            )),
         ))
 
         fire(capture, packageId, firstRoot)
@@ -2112,7 +2268,9 @@ class SocialCaptureTest {
         val packageId = "com.instagram.android"
         fun root(contact: String) = node(null, "$packageId:id/root", children = listOf(
             node(contact, "$packageId:id/contact"),
-            node("repeat", "$packageId:id/message"),
+            node(null, "$packageId:id/message_list", scrollable = true, children = listOf(
+                node("repeat", "$packageId:id/message"),
+            )),
         ))
 
         fire(capture, packageId, root("Peer A"))
@@ -2328,7 +2486,7 @@ class SocialCaptureTest {
         var pairingListener: ((String?, String?) -> Unit)? = null
         val settings = Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java, org.mockito.stubbing.Answer { invocation ->
             when (invocation.method.name) {
-                "isPairedSync" -> paired
+                "isManagedWhenAlreadyActiveSync", "mayCollectSync" -> paired
                 "addPairingListener" -> {
                     pairingListener = invocation.getArgument(0) as (String?, String?) -> Unit
                     null
@@ -2452,7 +2610,7 @@ class SocialCaptureTest {
         val line = "repeat concerning message longer than thirty two chars"
         fun root(messages: List<String>) = node(null, "$packageId:id/root", children = listOf(
             node("Peer", "$packageId:id/contact"),
-            *messages.map { node(it, "$packageId:id/message") }.toTypedArray(),
+            node(null, "$packageId:id/message_list", scrollable = true, children = messages.map { node(it, "$packageId:id/message") }),
         ))
         val firstQueue = mockQueue()
         val first = persistentCapture(rules, firstQueue, store, hmac)

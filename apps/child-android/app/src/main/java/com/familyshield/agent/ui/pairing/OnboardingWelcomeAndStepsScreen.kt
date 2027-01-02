@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -48,6 +49,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.familyshield.agent.R
+import com.familyshield.agent.security.Digits
 import com.familyshield.agent.ui.theme.OsraTheme
 import com.familyshield.agent.ui.theme.OsraTokens
 
@@ -86,7 +88,7 @@ data class WelcomeCopy(
     val title: String,
     val body: String,
     val start: String,
-    val stepBadge: String? = null,
+    val stage: SetupStage? = null,
     val transparencyCard: TransparencyCardCopy? = null,
     val roadmapCard: RoadmapCardCopy? = null,
     val footerHint: String? = null,
@@ -130,13 +132,15 @@ data class ScannedPairingReviewCopy(
  */
 data class PairingStepCopy(
     val brandLabel: String,
-    val stepBadge: String,
+    val stage: SetupStage,
     val title: String,
     val codeLabel: String,
     val codeHint: String,
     val connectButton: String,
     val scanQrButton: String,
     val wipeNotice: String? = null,
+    /** Title and text after the phone was removed from its family; the way to pair stays below it. */
+    val removedNotice: Pair<String, String>? = null,
     val scannedReview: ScannedPairingReviewCopy? = null,
     val serverLabel: String? = null,
     val serverHint: String? = null,
@@ -149,7 +153,7 @@ data class PairingStepCopy(
  */
 data class FamilyAgreementCopy(
     val brandLabel: String,
-    val stepBadge: String,
+    val stage: SetupStage,
     val title: String,
     val body: String,
     val progressLine: String,
@@ -183,6 +187,10 @@ data class PermissionStepCopy(
     val whyOneSentence: String,
     val grantButton: String,
     val optionalBadge: String? = null,
+    /** ADR-0098: the way through the list that the button opens. */
+    val listHint: String? = null,
+    /** At large text [listHint] stands above the reason, except where the reason is the news: "still off". */
+    val reasonFirst: Boolean = false,
     val oemHint: String? = null,
     val restrictedSettingsGuide: RestrictedSettingsGuideCopy? = null,
     val confirmHint: String? = null,
@@ -193,6 +201,10 @@ data class PermissionStepCopy(
     val stillOffWarning: String? = null,
     val skipLabel: String? = null,
     val checklistLabel: String? = null,
+    val stage: SetupStage? = null,
+    /** "On the next page, turn this on", above a drawing of this app's row; null when the page has no such row. */
+    val nextPageSwitch: String? = null,
+    val appName: String = brandLabel,
 )
 
 /**
@@ -226,26 +238,13 @@ fun OnboardingWelcomeScreen(
                 .padding(top = OsraTokens.spaces.md),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            OsraBrandMark(brandLabel = copy.brandLabel, compact = copy.transparencyCard != null)
-            copy.stepBadge?.let { badge ->
-                Spacer(modifier = Modifier.height(OsraTokens.spaces.sm))
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(radii.bar))
-                        .background(palette.tint)
-                        .padding(horizontal = OsraTokens.spaces.md, vertical = OsraTokens.spaces.xs),
-                ) {
-                    Text(
-                        text = badge,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            textDirection = TextDirection.Unspecified,
-                        ),
-                        color = palette.primary,
-                    )
-                }
+            copy.stage?.let { stage ->
+                SetupStageLine(stage = stage)
+                Spacer(modifier = Modifier.height(OsraTokens.spaces.md))
             }
+            OsraBrandMark(brandLabel = copy.brandLabel, compact = copy.transparencyCard != null)
             Spacer(modifier = Modifier.height(OsraTokens.spaces.md))
-            Text(
+            SetupTitle(
                 text = copy.title,
                 style = MaterialTheme.typography.headlineMedium.copy(
                     textDirection = TextDirection.Unspecified,
@@ -444,6 +443,8 @@ fun OnboardingPermissionStepScreen(
     val palette = OsraTheme.LocalOsraPalette.current
     val radii = OsraTheme.LocalOsraRadii.current
     val scroll = rememberScrollState()
+    val hint = shownHint(copy.listHint, copy.oemHint)
+    val hintFirst = hintFirst(copy, LocalDensity.current.fontScale)
     val placement = permissionStepActionPlacement(
         fontScale = LocalDensity.current.fontScale,
         hasConfirmHint = copy.confirmHint != null,
@@ -468,6 +469,10 @@ fun OnboardingPermissionStepScreen(
                 .verticalScroll(scroll),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            copy.stage?.let { stage ->
+                SetupStageLine(stage = stage)
+                Spacer(modifier = Modifier.height(OsraTokens.spaces.md))
+            }
             OsraBrandMark(brandLabel = copy.brandLabel, compact = true)
             Spacer(modifier = Modifier.height(OsraTokens.spaces.sm))
             Text(
@@ -516,13 +521,16 @@ fun OnboardingPermissionStepScreen(
                         }
                     }
 
-                    Text(
+                    SetupTitle(
                         text = copy.title,
                         style = MaterialTheme.typography.titleLarge.copy(
                             textDirection = TextDirection.Unspecified,
                         ),
                         color = palette.ink,
                     )
+
+                    // At large text the reason alone fills a small screen, and the way through the list must not be missed.
+                    if (hintFirst) StepHint(hint)
 
                     Text(
                         text = copy.whyOneSentence,
@@ -582,24 +590,11 @@ fun OnboardingPermissionStepScreen(
                         }
                     }
 
-                    copy.oemHint?.let { hint ->
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(radii.control))
-                                .background(palette.tint)
-                                .border(1.dp, palette.border, RoundedCornerShape(radii.control))
-                                .padding(OsraTokens.spaces.md),
-                        ) {
-                            Text(
-                                text = hint,
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    textDirection = TextDirection.Unspecified,
-                                ),
-                                color = palette.ink,
-                            )
-                        }
+                    copy.nextPageSwitch?.let { caption ->
+                        NextPageSwitchPicture(caption = caption, appName = copy.appName)
                     }
+
+                    if (!hintFirst) StepHint(hint)
                 }
             }
 
@@ -809,7 +804,7 @@ private fun RenderPermissionStepActionSlot(
 }
 
 @Composable
-private fun OsraBrandMark(brandLabel: String, compact: Boolean = false) {
+internal fun OsraBrandMark(brandLabel: String, compact: Boolean = false) {
     val palette = OsraTheme.LocalOsraPalette.current
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -819,7 +814,8 @@ private fun OsraBrandMark(brandLabel: String, compact: Boolean = false) {
             modifier = Modifier
                 .size(if (compact) 48.dp else 64.dp)
                 .clip(CircleShape)
-                .background(palette.tint)
+                // The mark's own ground in light and dark, as on the Lock page: on the dark tint it was hard to see.
+                .background(colorResource(id = R.color.ic_app_background))
                 .border(1.5.dp, palette.primary, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
@@ -840,6 +836,39 @@ private fun OsraBrandMark(brandLabel: String, compact: Boolean = false) {
     }
 }
 
+/** From this text size on, a page keeps only the way through the list; both hints together would be too long. */
+internal const val ONE_HINT_FONT_SCALE = 1.5f
+
+/** The way through the list comes first, the maker's hint below it. */
+internal fun hintText(listHint: String?, oemHint: String?, fontScale: Float): String? =
+    if (listHint != null && fontScale >= ONE_HINT_FONT_SCALE) listHint
+    else listOfNotNull(listHint, oemHint).joinToString("\n\n").ifEmpty { null }
+
+@Composable
+private fun shownHint(listHint: String?, oemHint: String?): String? =
+    hintText(listHint, oemHint, LocalDensity.current.fontScale)
+
+@Composable
+private fun StepHint(hint: String?) {
+    if (hint == null) return
+    val palette = OsraTheme.LocalOsraPalette.current
+    val radii = OsraTheme.LocalOsraRadii.current
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(radii.control))
+            .background(palette.tint)
+            .border(1.dp, palette.border, RoundedCornerShape(radii.control))
+            .padding(OsraTokens.spaces.md),
+    ) {
+        Text(
+            text = hint,
+            style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Unspecified),
+            color = palette.ink,
+        )
+    }
+}
+
 /** Row model for [OnboardingChecklistScreen], carrying resolved strings and live OS status. */
 data class ChecklistRowUi(
     val title: String,
@@ -848,6 +877,7 @@ data class ChecklistRowUi(
     val required: Boolean,
     val optionalBadge: String?,
     val oemHint: String?,
+    val listHint: String? = null,
     val grantLabel: String,
     val onGrant: () -> Unit,
 )
@@ -883,7 +913,7 @@ fun OnboardingLoadingScreen(
     ) {
         OsraBrandMark(brandLabel = brandLabel)
         Spacer(modifier = Modifier.height(OsraTokens.spaces.lg))
-        Text(
+        SetupTitle(
             text = title,
             style = MaterialTheme.typography.titleLarge.copy(textDirection = TextDirection.Unspecified),
             color = palette.ink,
@@ -926,7 +956,7 @@ internal fun checklistRowPresentation(
         donePillLabel = null,
         optionalBadge = row.optionalBadge,
         showReason = true,
-        showOemHint = row.oemHint != null,
+        showOemHint = row.oemHint != null || row.listHint != null,
         showGrantButton = true,
     )
 }
@@ -944,6 +974,7 @@ fun OnboardingChecklistScreen(
     val radii = OsraTheme.LocalOsraRadii.current
     val doneLabel = stringResource(R.string.setup_done)
     val scroll = rememberScrollState()
+    val largeText = LocalDensity.current.fontScale >= LARGE_TEXT_FONT_SCALE_THRESHOLD
 
     Column(
         modifier = modifier
@@ -960,7 +991,7 @@ fun OnboardingChecklistScreen(
         ) {
             OsraBrandMark(brandLabel = copy.brandLabel)
             Spacer(modifier = Modifier.height(OsraTokens.spaces.md))
-            Text(
+            SetupTitle(
                 text = copy.title,
                 style = MaterialTheme.typography.headlineSmall.copy(textDirection = TextDirection.Unspecified),
                 color = palette.ink,
@@ -1006,62 +1037,18 @@ fun OnboardingChecklistScreen(
                         .padding(OsraTokens.spaces.md),
                     verticalArrangement = Arrangement.spacedBy(OsraTokens.spaces.sm),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = row.title,
-                            style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Unspecified),
-                            color = when {
-                                row.granted -> palette.ok
-                                row.required -> palette.danger
-                                else -> palette.ink
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (presentation.showDonePill && presentation.donePillLabel != null) {
-                            Row(
-                                modifier = Modifier
-                                    .padding(start = OsraTokens.spaces.sm)
-                                    .clip(RoundedCornerShape(radii.bar))
-                                    .background(palette.tint)
-                                    .padding(
-                                        horizontal = OsraTokens.spaces.sm,
-                                        vertical = OsraTokens.spaces.xxs,
-                                    ),
-                                horizontalArrangement = Arrangement.spacedBy(OsraTokens.spaces.xxs),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = null,
-                                    tint = palette.ok,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                                Text(
-                                    text = presentation.donePillLabel,
-                                    style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Unspecified),
-                                    color = palette.ok,
-                                )
-                            }
-                        } else {
-                            presentation.optionalBadge?.let { badge ->
-                                Box(
-                                    modifier = Modifier
-                                        .padding(start = OsraTokens.spaces.sm)
-                                        .clip(RoundedCornerShape(radii.bar))
-                                        .background(palette.tint)
-                                        .padding(horizontal = OsraTokens.spaces.sm, vertical = OsraTokens.spaces.xxs),
-                                ) {
-                                    Text(
-                                        text = badge,
-                                        style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Unspecified),
-                                        color = palette.primary,
-                                    )
-                                }
-                            }
+                    // Beside a long title at large text, the badge breaks "Notifications" inside the word.
+                    if (largeText) {
+                        ChecklistRowTitle(row, Modifier.fillMaxWidth())
+                        ChecklistRowBadge(presentation, Modifier)
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ChecklistRowTitle(row, Modifier.weight(1f))
+                            ChecklistRowBadge(presentation, Modifier.padding(start = OsraTokens.spaces.sm))
                         }
                     }
 
@@ -1073,7 +1060,7 @@ fun OnboardingChecklistScreen(
                         )
                     }
                     if (presentation.showOemHint) {
-                        row.oemHint?.let { hint ->
+                        shownHint(row.listHint, row.oemHint)?.let { hint ->
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1137,6 +1124,50 @@ fun OnboardingChecklistScreen(
 }
 
 @Composable
+private fun ChecklistRowTitle(row: ChecklistRowUi, modifier: Modifier) {
+    val palette = OsraTheme.LocalOsraPalette.current
+    Text(
+        text = row.title,
+        style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Unspecified),
+        color = when {
+            row.granted -> palette.ok
+            row.required -> palette.danger
+            else -> palette.ink
+        },
+        modifier = modifier,
+    )
+}
+
+// "Done" with a tick, or the "Recommended" badge of an open step, or nothing.
+@Composable
+private fun ChecklistRowBadge(presentation: ChecklistRowPresentation, modifier: Modifier) {
+    val palette = OsraTheme.LocalOsraPalette.current
+    val done = presentation.donePillLabel.takeIf { presentation.showDonePill }
+    val label = done ?: presentation.optionalBadge ?: return
+    val style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Unspecified)
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(OsraTheme.LocalOsraRadii.current.bar))
+            .background(palette.tint)
+            .padding(horizontal = OsraTokens.spaces.sm, vertical = OsraTokens.spaces.xxs),
+        horizontalArrangement = Arrangement.spacedBy(OsraTokens.spaces.xxs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (done != null) {
+            Icon(
+                imageVector = Icons.Rounded.Check,
+                contentDescription = null,
+                tint = palette.ok,
+                modifier = Modifier.size(14.dp),
+            )
+            Text(text = done, style = style, color = palette.ok)
+        } else {
+            Text(text = label, style = style, color = palette.primary)
+        }
+    }
+}
+
+@Composable
 private fun OsraTransparencyCard(
     card: TransparencyCardCopy,
     modifier: Modifier = Modifier,
@@ -1160,11 +1191,9 @@ private fun OsraTransparencyCard(
                 .padding(OsraTokens.spaces.md),
             verticalArrangement = Arrangement.spacedBy(OsraTokens.spaces.sm),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            // Beside each other at large text, the badge squeezes the title until words break in the middle.
+            val stacked = LocalDensity.current.fontScale >= LARGE_TEXT_FONT_SCALE_THRESHOLD
+            val title: @Composable (Modifier) -> Unit = { titleModifier ->
                 Text(
                     text = card.title,
                     style = MaterialTheme.typography.titleMedium.copy(
@@ -1172,8 +1201,10 @@ private fun OsraTransparencyCard(
                     ),
                     color = palette.ink,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
+                    modifier = titleModifier,
                 )
+            }
+            val badge: @Composable (Modifier) -> Unit = { badgeModifier ->
                 Text(
                     text = card.badge,
                     style = MaterialTheme.typography.labelMedium.copy(
@@ -1181,8 +1212,21 @@ private fun OsraTransparencyCard(
                     ),
                     color = palette.primary,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(start = OsraTokens.spaces.sm),
+                    modifier = badgeModifier,
                 )
+            }
+            if (stacked) {
+                title(Modifier.fillMaxWidth())
+                badge(Modifier.fillMaxWidth())
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    title(Modifier.weight(1f))
+                    badge(Modifier.padding(start = OsraTokens.spaces.sm))
+                }
             }
             card.items.forEach { item ->
                 Column(
@@ -1211,7 +1255,7 @@ private fun OsraTransparencyCard(
 }
 
 /**
- * C-05 (#1208 B1, #1452): Step 2 of 3 pairing hand-off screen on [OsraTheme] tokens, matching the
+ * C-05 (#1208 B1, #1452): Pairing hand-off screen on [OsraTheme] tokens, matching the
  * welcome, permission, and agreement step chrome in light and dark mode, RTL, and 320/200%.
  * When a server is preset or scanned, the server field stays hidden; on debug builds without a
  * preset/scanned server ([PairingStepCopy.serverLabel] + [onServerChange]), an editable Server URL
@@ -1253,22 +1297,9 @@ fun OnboardingPairingStepScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(OsraTokens.spaces.md),
         ) {
+            SetupStageLine(stage = copy.stage)
             OsraBrandMark(brandLabel = copy.brandLabel, compact = true)
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(radii.bar))
-                    .background(palette.tint)
-                    .padding(horizontal = OsraTokens.spaces.md, vertical = OsraTokens.spaces.xs),
-            ) {
-                Text(
-                    text = copy.stepBadge,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        textDirection = TextDirection.Unspecified,
-                    ),
-                    color = palette.primary,
-                )
-            }
-            Text(
+            SetupTitle(
                 text = copy.title,
                 style = MaterialTheme.typography.headlineSmall.copy(
                     textDirection = TextDirection.Unspecified,
@@ -1279,6 +1310,42 @@ fun OnboardingPairingStepScreen(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth(),
             )
+
+            copy.removedNotice?.let { (title, text) ->
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(
+                            width = 1.dp,
+                            color = palette.cardBorder,
+                            shape = RoundedCornerShape(radii.card),
+                        ),
+                    color = palette.card,
+                    shape = RoundedCornerShape(radii.card),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(OsraTokens.spaces.md),
+                        verticalArrangement = Arrangement.spacedBy(OsraTokens.spaces.xs),
+                    ) {
+                        SetupTitle(
+                            text = title,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                textDirection = TextDirection.Unspecified,
+                            ),
+                            color = palette.ink,
+                        )
+                        Text(
+                            text = text,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                textDirection = TextDirection.Unspecified,
+                            ),
+                            color = palette.ink,
+                        )
+                    }
+                }
+            }
 
             copy.wipeNotice?.let { notice ->
                 Surface(
@@ -1425,7 +1492,7 @@ fun OnboardingPairingStepScreen(
                         )
                         BasicTextField(
                             value = code,
-                            onValueChange = { raw -> onCodeChange(raw.take(6)) },
+                            onValueChange = { raw -> onCodeChange(Digits.only(raw, 6)) },
                             singleLine = true,
                             enabled = !isConnecting,
                             textStyle = MaterialTheme.typography.titleLarge.copy(
@@ -1732,22 +1799,9 @@ fun OnboardingFamilyAgreementScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(OsraTokens.spaces.md),
         ) {
+            SetupStageLine(stage = copy.stage)
             OsraBrandMark(brandLabel = copy.brandLabel, compact = true)
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(radii.bar))
-                    .background(palette.tint)
-                    .padding(horizontal = OsraTokens.spaces.md, vertical = OsraTokens.spaces.xs),
-            ) {
-                Text(
-                    text = copy.stepBadge,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        textDirection = TextDirection.Unspecified,
-                    ),
-                    color = palette.primary,
-                )
-            }
-            Text(
+            SetupTitle(
                 text = copy.title,
                 style = MaterialTheme.typography.headlineSmall.copy(
                     textDirection = TextDirection.Unspecified,
@@ -1845,3 +1899,6 @@ fun OnboardingFamilyAgreementScreen(
         }
     }
 }
+
+internal fun hintFirst(copy: PermissionStepCopy, fontScale: Float): Boolean =
+    copy.listHint != null && !copy.reasonFirst && fontScale >= ONE_HINT_FONT_SCALE

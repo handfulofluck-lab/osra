@@ -66,6 +66,7 @@ class PairingTamperEscapeInstrumentedTest {
                 deviceJwt = "test-jwt-741-ay01",
                 deviceId = TEST_DEVICE_ID,
                 childId = TEST_CHILD_ID,
+                hmacSecret = "test-hmac",
             )
             assertTrue("Synthetic test pairing must persist in AgentSettings", saved)
         }
@@ -209,12 +210,13 @@ class PairingTamperEscapeInstrumentedTest {
             TamperGuardActivity::class.java,
             timeoutMs = EscapeTestSupport.DEFAULT_TIMEOUT_MS,
         ) {
-            instrumentation.runOnMainSync {
-                val repairBtn = EscapeTestSupport.findViews(pairingActivity.window.decorView, Button::class.java)
-                    .firstOrNull { it.text.toString().equals(repairLabel, ignoreCase = true) }
-                assertNotNull("Legacy status screen must expose Re-pair button ('$repairLabel')", repairBtn)
-                repairBtn!!.performClick()
+            val selector = By.pkg(ownPkg).text(repairLabel)
+            if (device.wait(Until.findObject(selector), 2_000L) == null) {
+                runCatching { UiScrollable(UiSelector().scrollable(true)).scrollIntoView(UiSelector().text(repairLabel)) }
             }
+            val repair = device.wait(Until.findObject(selector), EscapeTestSupport.DEFAULT_TIMEOUT_MS)
+            assertNotNull("Parent settings must have the Re-pair row ('$repairLabel')", repair)
+            repair!!.click()
         }
         assertEquals(
             "Re-pair button must pass REASON_REPAIR",

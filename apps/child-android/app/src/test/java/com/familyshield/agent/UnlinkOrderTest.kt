@@ -177,8 +177,38 @@ class UnlinkOrderTest {
             markPending = { record += "pending=true" },
             clearPending = { record += "pending=false" },
             isAdminActive = { true },
+            adminWaitMs = 300L,
         )
         assertFalse("removeAdmin did not take, so this is unfinished work", done)
         assertFalse(record.contains("pending=false"))
+    }
+
+    @Test
+    fun `U10 Android switches the admin off a moment later, and the removal still finishes`() = runBlocking {
+        val record = mutableListOf<String>()
+        var answers = 0
+        val done = runUnlinkSteps(
+            steps = steps(record),
+            markPending = { record += "pending=true" },
+            clearPending = { record += "pending=false" },
+            isAdminActive = { ++answers < 4 },
+        )
+        assertTrue(done)
+        assertEquals("pending=false", record.last())
+    }
+
+    @Test
+    fun `U11 an unwritten pending mark stops before the first removal step`() = runBlocking {
+        val record = mutableListOf<String>()
+        val done = runUnlinkSteps(
+            steps = steps(record),
+            markPending = { throw IllegalStateException("disk full") },
+            clearPending = { record += "pending=false" },
+            deletePin = { record += "pin"; true },
+            isAdminActive = { false },
+        )
+        assertFalse(done)
+        // Mutant: ignore the markPending failure and every removal step runs before success is reported.
+        assertEquals(emptyList<String>(), record)
     }
 }

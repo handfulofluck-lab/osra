@@ -47,33 +47,60 @@ Map<String, Object?>? _decodePair(String? raw) {
       'generation': generation,
       'access': access,
       'refresh': refresh,
+      if (decoded['spent'] == true) 'spent': true,
+      if (decoded['signedInAt'] is int) 'signedInAt': decoded['signedInAt'],
     };
   } catch (_) {
     return const {};
   }
 }
 
+/// The stored sign-in for a background wake, or null when nobody is signed in on this phone. Throws when the
+/// storage cannot be read or its record makes no sense: that does not mean signed out (osra#2088).
 Future<String?> readSessionAccessToken(
   FlutterSecureStorage storage, {
   int? expectedGeneration,
 }) async {
-  try {
-    final raw = await storage.read(key: _sessionPairKey);
-    if (raw != null) {
-      final pair = _decodePair(raw);
-      if (pair == null ||
-          pair.isEmpty ||
-          (expectedGeneration != null &&
-              pair['generation'] != expectedGeneration)) {
-        return null;
-      }
-      return pair['access'] as String?;
+  final raw = await storage.read(key: _sessionPairKey);
+  if (raw != null) {
+    final pair = _decodePair(raw);
+    if (pair == null || pair.isEmpty) {
+      throw StateError('session_storage_unreadable');
     }
-    if (expectedGeneration != null && expectedGeneration != 0) return null;
-    return await storage.read(key: 'jwt');
+    if (expectedGeneration != null &&
+        pair['generation'] != expectedGeneration) {
+      return null;
+    }
+    return pair['access'] as String?;
+  }
+  if (expectedGeneration != null && expectedGeneration != 0) return null;
+  return storage.read(key: 'jwt');
+}
+
+/// When the server issued [jwt], by the server's clock, in seconds. Null for a token that doesn't say it.
+int? _issuedAt(String jwt) {
+  try {
+    final claims = jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(jwt.split('.')[1]))));
+    final issued = (claims as Map)['iat'];
+    return issued is num && issued > 0 ? issued.toInt() : null;
   } catch (_) {
     return null;
   }
+}
+
+/// osra#2088: when the parent signed in on this phone, by the server's clock. Renewals and a changed password keep
+/// it. Null when it isn't known: nobody is signed in, or the sign-in comes from an app that didn't store it.
+Future<DateTime?> readSessionSignedInAt(
+  FlutterSecureStorage storage, {
+  int? expectedGeneration,
+}) async {
+  final pair = _decodePair(await storage.read(key: _sessionPairKey));
+  final seconds = pair?['signedInAt'];
+  if (seconds is! int ||
+      (expectedGeneration != null && pair?['generation'] != expectedGeneration)) {
+    return null;
+  }
+  return DateTime.fromMillisecondsSinceEpoch(seconds * 1000, isUtc: true);
 }
 
 class SessionTokenStore {
@@ -201,14 +228,18 @@ class SessionTokenStore {
   Future<void> _writePair(
     int generation,
     String? access,
-    String? refresh,
-  ) async {
+    String? refresh, {
+    bool spent = false,
+    Object? signedInAt,
+  }) async {
     await _storage.write(
       key: _sessionPairKey,
       value: jsonEncode({
         'generation': generation,
         'access': access,
         'refresh': refresh,
+        if (spent) 'spent': true,
+        if (signedInAt != null) 'signedInAt': signedInAt,
       }),
     );
     if (access == null) {
@@ -237,11 +268,14 @@ class SessionTokenStore {
         return pair?['refresh'] as String?;
       });
 
+  /// [signIn]: the parent just signed in on this phone, so [access] says when. Every other new pair belongs to
+  /// the sign-in that is already here.
   Future<bool> writeSession(
     int generation,
     String access,
-    String? refresh,
-  ) =>
+    String? refresh, {
+    bool signIn = false,
+  }) =>
       _serialized(() async {
         if (!isCurrent(generation)) return false;
         final current = await _readPair(generation);
@@ -250,6 +284,7 @@ class SessionTokenStore {
           generation,
           access,
           refresh ?? current?['refresh'] as String?,
+          signedInAt: signIn ? _issuedAt(access) : current?['signedInAt'],
         );
         return isCurrent(generation);
       });
@@ -266,9 +301,64 @@ class SessionTokenStore {
           generation + 1,
           access,
           pair?['refresh'] as String?,
+          spent: pair?['spent'] == true,
+          signedInAt: pair?['signedInAt'],
         );
         return isCurrent(generation);
       });
+
+  /// osra#2088: takes the refresh token out of storage before an early renewal sends it, and leaves the sign-in
+  /// itself in place. The server treats a token it sees twice as stolen and signs the whole account out, so a
+  /// renewal that ends without an answer (no reply, app closed) must not leave the token behind to be sent
+  /// again. Null when there is nothing to take, or [access] is no longer the stored sign-in.
+  Future<String?> takeRefresh(int generation, String access) =>
+      _serialized(() async {
+        if (!isCurrent(generation)) return null;
+        final pair = await _readPair(generation);
+        final refresh = pair?['refresh'];
+        if (!isCurrent(generation) ||
+            pair?['access'] != access ||
+            refresh is! String ||
+            refresh.isEmpty) {
+          return null;
+        }
+        await _writePair(generation, access, null, spent: true, signedInAt: pair?['signedInAt']);
+        return refresh;
+      });
+
+  /// Ends [takeRefresh]: stores [newAccess] with [refresh], or puts the unused token back when [newAccess] is
+  /// null. False when the parent signed out or the session was replaced meanwhile; nothing is written then.
+  Future<bool> settleTakenRefresh(
+    int generation,
+    String access,
+    String refresh, {
+    String? newAccess,
+  }) =>
+      _serialized(() async {
+        if (!isCurrent(generation)) return false;
+        final pair = await _readPair(generation);
+        if (!isCurrent(generation) ||
+            pair?['access'] != access ||
+            pair?['spent'] != true) {
+          return false;
+        }
+        await _writePair(generation, newAccess ?? access, refresh, signedInAt: pair?['signedInAt']);
+        return isCurrent(generation);
+      });
+
+  /// Signs this phone out when its sign-in was refused and its refresh token went out without an answer: there
+  /// is nothing left to renew with, and sending the token again is not an option.
+  Future<bool> endSpentSession(int generation) async {
+    final cleared = await _serialized(() async {
+      if (!isCurrent(generation)) return false;
+      final pair = await _readPair(generation);
+      if (!isCurrent(generation) || pair?['spent'] != true) return false;
+      await _writePair(generation, null, null);
+      return isCurrent(generation);
+    });
+    if (cleared) onTerminalSessionRefusal?.call();
+    return cleared;
+  }
 
   Future<bool> clear(int generation) => _serialized(() async {
         if (!isCurrent(generation)) return false;
@@ -292,6 +382,7 @@ class SessionTokenStore {
           generation,
           access,
           refresh ?? expectedRefresh,
+          signedInAt: current?['signedInAt'],
         );
         return isCurrent(generation);
       });

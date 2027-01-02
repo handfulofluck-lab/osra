@@ -1,3 +1,4 @@
+import 'dart:io' show HttpDate, HttpHeaders;
 import 'dart:ui' show DartPluginRegistrant, PlatformDispatcher, Locale;
 
 import 'package:dio/dio.dart';
@@ -25,6 +26,7 @@ import '../providers/notification_levels_provider.dart'
         parseWakeNotificationLevels;
 import '../providers/server_provider.dart'
     show effectiveServerUrl, kDefaultServerUrl, kServerUrlKey;
+import '../core/phone_clock.dart';
 import 'alert_notification.dart';
 import 'local_notifier.dart';
 import 'notification_history.dart';
@@ -39,14 +41,14 @@ enum WakeOutcome {
   /// The persisted session generation changed while this wake was in flight.
   superseded,
 
-  /// `/v1/alerts` answered 401. Deliberately terminal: the handler does **not**
+  /// `/v1/alerts` answered 401. The parent sees the unread notice (osra#2088). Terminal for the read: the handler does **not**
   /// refresh the token (#360). A refresh from a background isolate would race
   /// the foreground refresh and could rotate a token under a live session; the
   /// next foreground launch refreshes normally and the alert is still there.
   unauthorized,
 
-  /// The fetch failed (offline, 5xx, timeout, no server URL). Nothing is shown,
-  /// nothing is remembered, so the next wake tries again.
+  /// The fetch failed (offline, 5xx, timeout, no server URL). The parent sees the
+  /// unread notice; nothing is remembered, so the next wake tries again.
   failed,
 
   /// The page held nothing the parent has not already seen.
@@ -61,7 +63,13 @@ enum WakeOutcome {
 @immutable
 class AlertFetchOk {
   final List<Alert> alerts;
-  const AlertFetchOk(this.alerts);
+
+  /// The server's clock when it answered. Null when the answer doesn't say.
+  final DateTime? serverNow;
+
+  /// #2031: the server has an "Ask for help" message for this parent, but its list could not be read.
+  final bool helpUnread;
+  const AlertFetchOk(this.alerts, {this.serverNow, this.helpUnread = false});
 }
 
 @immutable
@@ -106,13 +114,39 @@ class AlertPresentationClaimer {
 /// One background wake: read the session, read the alerts, show what is new.
 ///
 /// Plan (§5 of the #360 decision):
-/// 1. read `jwt` — no session, no fetch, no notification;
-/// 2. `GET /v1/alerts?ack=false` — 401 ends the wake, never refreshes;
+/// 1. read `jwt` — no session, no fetch, no notification. A storage that cannot
+///    be read is not "no session": [unreadNotice] is posted;
+/// 2. `GET /v1/alerts?ack=false` — 401 ends the read, never refreshes. When the
+///    page cannot be read, [unreadNotice] is posted within [noticeAfter]: a push
+///    to a signed-in phone is never silent (osra#2088);
 /// 3. [planNotifications] drops acked, duplicated and surplus rows;
 /// 4. post one notification per delivery, then persist the keys.
 ///
 /// Step 4 is after step 3 on purpose: a wake that shows nothing must not write,
 /// or a failed post would silence a real alert forever.
+///
+/// Times (osra#2088): the notice comes at the latest 10 seconds after the push. Starting the background
+/// isolate takes part of that, so the read gets 6 seconds.
+const kUnreadNoticeAfter = Duration(seconds: 6);
+const kUnreadRepairWithin = Duration(seconds: 14);
+const kWakeRetryPauses = [
+  Duration(seconds: 1),
+  Duration(seconds: 2),
+  Duration(seconds: 2),
+];
+const kWakeLevelsTimeout = Duration(seconds: 3);
+const kWakeStorageTimeout = Duration(seconds: 2);
+const _settingsTimeout = Duration(seconds: 1);
+
+/// The time in the server's answer, by the server's clock.
+DateTime? _serverTime(Headers headers) {
+  try {
+    return HttpDate.parse(headers.value(HttpHeaders.dateHeader)!);
+  } catch (_) {
+    return null;
+  }
+}
+
 Future<bool> _sessionAlwaysCurrent() async => true;
 
 class BackgroundAlertWake {
@@ -125,7 +159,14 @@ class BackgroundAlertWake {
     required this.toVisible,
     this.presentGroupedDeliveries = true,
     this.readLevels,
+    this.readSignedInAt,
     this.isSessionCurrent = _sessionAlwaysCurrent,
+    this.unreadNotice,
+    this.lateLine,
+    this.appRenewsSignIn = false,
+    this.retryPauses = kWakeRetryPauses,
+    this.noticeAfter = kUnreadNoticeAfter,
+    this.repairWithin = kUnreadRepairWithin,
     AlertPresentationClaimer? claimer,
   }) : claimer = claimer ?? AlertPresentationClaimer.shared;
 
@@ -135,6 +176,25 @@ class BackgroundAlertWake {
   /// "alert": a wake that cannot learn the choice notifies, it never stays silent.
   final Future<WakeNotificationLevels> Function(String jwt)? readLevels;
   final Future<bool> Function() isSessionCurrent;
+
+  /// When the parent signed in on this phone, by the server's clock. Null, or a failed read, means that every
+  /// alert counts as new.
+  final Future<DateTime?> Function()? readSignedInAt;
+
+  /// The row for a push whose alerts cannot be read. Null where the system has already shown one of its own
+  /// (the iPhone): then a failed read stays a single quiet attempt.
+  final VisibleAlert Function({required bool sos})? unreadNotice;
+
+  /// The sentence above a late alert's text, or null when it is on time.
+  final String? Function(NotificationDelivery delivery)? lateLine;
+
+  /// The app is open and renews an expired sign-in by itself, so a 401 is worth waiting out. False in the
+  /// background, where nothing renews it.
+  final bool appRenewsSignIn;
+
+  final List<Duration> retryPauses;
+  final Duration noticeAfter;
+  final Duration repairWithin;
 
   final Future<String?> Function() readJwt;
   final Future<Object> Function(String jwt) fetchAlerts;
@@ -158,28 +218,136 @@ class BackgroundAlertWake {
     }
   }
 
-  Future<WakeOutcome> run() async {
-    String? jwt;
+  Future<Object> _fetchOnce(String jwt) async {
     try {
-      jwt = await readJwt();
-    } catch (_) {
-      jwt = null;
-    }
-    if (jwt == null || jwt.isEmpty) return WakeOutcome.signedOut;
-    if (!await _current()) return WakeOutcome.superseded;
-
-    final Object fetched;
-    try {
-      fetched = await fetchAlerts(jwt);
+      return await fetchAlerts(jwt);
     } catch (e) {
+      return AlertFetchFailed(e.toString());
+    }
+  }
+
+  /// Reads the page, and tries again for a few seconds when that can help.
+  Future<({String jwt, Object page})> _read(String jwt) async {
+    var token = jwt;
+    var page = await _fetchOnce(token);
+    if (unreadNotice == null) return (jwt: token, page: page);
+    for (final pause in retryPauses) {
+      final refused = page is AlertFetchUnauthorized;
+      if (page is AlertFetchOk || (refused && !appRenewsSignIn)) break;
+      await Future<void>.delayed(pause);
+      if (!await _current()) break;
+      if (refused) {
+        final String? stored;
+        try {
+          stored = await readJwt();
+        } catch (_) {
+          continue;
+        }
+        if (stored == null || stored.isEmpty) break;
+        if (stored == token) continue;
+        token = stored;
+      }
+      page = await _fetchOnce(token);
+    }
+    return (jwt: token, page: page);
+  }
+
+  /// Posts the unread notice, unless the parent signed out while the read was running.
+  Future<void> _postUnreadNotice(bool sos) async {
+    final notice = unreadNotice;
+    if (notice == null) return;
+    try {
+      final stored = await _storedSignIn();
+      if (stored.signedOut || !await _current()) return;
+      final row = notice(sos: sos);
+      await notifier.show(row);
+      if (!await _current()) await notifier.dismiss(row);
+    } catch (_) {
+      // The plugin refused; there is no other way to reach the parent from here.
+    }
+  }
+
+  /// The stored sign-in. `jwt` null with `signedOut` false means that the storage could not be read.
+  Future<({String? jwt, bool signedOut})> _storedSignIn() async {
+    try {
+      final jwt = await readJwt().timeout(kWakeStorageTimeout);
+      return jwt == null || jwt.isEmpty
+          ? (jwt: null, signedOut: true)
+          : (jwt: jwt, signedOut: false);
+    } catch (_) {
+      return (jwt: null, signedOut: false);
+    }
+  }
+
+  Future<void> _dismissUnreadNotices() async {
+    final notice = unreadNotice;
+    if (notice == null) return;
+    for (final sos in [false, true]) {
+      try {
+        await notifier.dismiss(notice(sos: sos));
+      } catch (_) {}
+    }
+  }
+
+  /// [sos]: the push says it is an SOS (`s: "1"`), which picks the words of the unread notice.
+  Future<WakeOutcome> run({bool sos = false}) async {
+    var stored = await _storedSignIn();
+    if (stored.jwt == null && !stored.signedOut && unreadNotice != null) {
+      await Future<void>.delayed(const Duration(seconds: 1));
+      stored = await _storedSignIn();
+    }
+    if (stored.signedOut) return WakeOutcome.signedOut;
+    if (!await _current()) return WakeOutcome.superseded;
+    final jwt = stored.jwt;
+    if (jwt == null) {
+      await _postUnreadNotice(sos);
       return WakeOutcome.failed;
     }
+
+    final reading = _read(jwt);
+    var announced = false;
+    ({String jwt, Object page})? read;
+    if (unreadNotice == null) {
+      read = await reading;
+    } else {
+      read = await _within(reading, noticeAfter);
+      if (read == null) {
+        // Notice first, repair after: the parent hears the push now, and a slow answer may still bring the
+        // real alert.
+        await _postUnreadNotice(sos);
+        announced = true;
+        read = await _within(reading, repairWithin);
+      }
+    }
     if (!await _current()) return WakeOutcome.superseded;
+    if (read == null) return WakeOutcome.failed;
+    final fetched = read.page;
+    if (fetched is! AlertFetchOk && !announced) await _postUnreadNotice(sos);
+
+    final outcome = await _present(read.jwt, fetched);
+    if (fetched is AlertFetchOk && fetched.helpUnread && outcome == WakeOutcome.nothingNew) {
+      // This push may be the child's message, so the parent hears that something is there.
+      if (!announced) await _postUnreadNotice(sos);
+      return outcome;
+    }
+    // Only now: until the real alerts are in the shade the notice is all the parent has.
+    if (outcome == WakeOutcome.shown || outcome == WakeOutcome.nothingNew) {
+      await _dismissUnreadNotices();
+    }
+    return outcome;
+  }
+
+  static Future<T?> _within<T>(Future<T> work, Duration limit) =>
+      Future.any<T?>([work, Future<T?>.delayed(limit)]);
+
+  Future<WakeOutcome> _present(String jwt, Object fetched) async {
 
     final List<Alert> alerts;
+    final DateTime? serverNow;
     switch (fetched) {
-      case AlertFetchOk(alerts: final page):
+      case AlertFetchOk(alerts: final page, serverNow: final time):
         alerts = page;
+        serverNow = time;
       case AlertFetchUnauthorized():
         return WakeOutcome.unauthorized;
       case AlertFetchFailed():
@@ -190,12 +358,20 @@ class BackgroundAlertWake {
 
     final candidates = notificationHistoryKeys(alerts);
     final shown = await _tryReadHistory(candidates) ?? <String>{};
+    DateTime? signedInAt;
+    try {
+      signedInAt = await readSignedInAt?.call().timeout(kWakeStorageTimeout);
+    } catch (_) {
+      // Unknown: a repeat is preferable to a missed alert.
+    }
     NotificationPlan planFor(
             Set<String> history, WakeNotificationLevels settings) =>
         planNotifications(
           alerts: alerts,
           alreadyShown: history,
           presentGroupedDeliveries: presentGroupedDeliveries,
+          signedInAt: signedInAt,
+          serverNow: serverNow,
           inAppOnly: (delivery) =>
               notificationLevelFor(settings.levels, delivery.alert.category) ==
                   NotificationLevel.appOnly ||
@@ -211,7 +387,8 @@ class BackgroundAlertWake {
     final reader = readLevels;
     if (reader != null) {
       try {
-        wakeLevels = await reader(jwt);
+        // The alert is waiting for this answer, so it gets a few seconds and no more.
+        wakeLevels = await reader(jwt).timeout(kWakeLevelsTimeout);
       } catch (_) {
         wakeLevels = WakeNotificationLevels.none;
       }
@@ -253,13 +430,15 @@ class BackgroundAlertWake {
           .map((delivery) => delivery.key)
           .toSet();
       var didShow = false;
+      var canNote = true;
       for (final delivery in claimedToShow) {
         if (!stillFresh.contains(delivery.key)) continue;
         final quiet = notificationLevelFor(levels, delivery.alert.category) ==
             NotificationLevel.quiet;
         final visible = toVisible(delivery.alert)
             .withDeliveryId(delivery.deliveryId)
-            .withQuiet(quiet);
+            .withQuiet(quiet)
+            .withFirstLine(_lateLineFor(delivery));
         if (!await _current()) {
           await dismissPresented();
           return WakeOutcome.superseded;
@@ -270,8 +449,19 @@ class BackgroundAlertWake {
           await dismissPresented();
           return WakeOutcome.superseded;
         }
-        handled.add(delivery.rememberKey);
         didShow = true;
+        // Noted at once: Android may stop the app before the last one is up, and all of them would ring again.
+        // A note that can't be written never holds up the next alert; it is tried again at the end.
+        final key = delivery.rememberKey;
+        if (canNote) {
+          try {
+            await writeShown({key}).timeout(kWakeStorageTimeout);
+            continue;
+          } catch (_) {
+            canNote = false;
+          }
+        }
+        handled.add(key);
       }
       if (!await _current()) {
         await dismissPresented();
@@ -288,6 +478,15 @@ class BackgroundAlertWake {
       return WakeOutcome.failed;
     } finally {
       claimer.releaseAll(claimedIds);
+    }
+  }
+
+  /// The line is an extra: a wrong date format must never cost the parent the alert itself.
+  String? _lateLineFor(NotificationDelivery delivery) {
+    try {
+      return lateLine?.call(delivery);
+    } catch (_) {
+      return null;
     }
   }
 
@@ -357,7 +556,47 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   if (defaultTargetPlatform == TargetPlatform.iOS &&
       isNativeGroupedWakeData(message.data)) return;
 
-  await (await buildWake()).run();
+  await (await buildWake()).run(sos: isSosWakeData(message.data));
+}
+
+/// The app's settings file, or null when it can't be opened. The background wake starts with a fresh read, so one
+/// failure is tried again.
+Future<SharedPreferences?> _openSettings() async {
+  for (var attempt = 0; attempt < 2; attempt++) {
+    if (attempt > 0) {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    }
+    try {
+      final prefs =
+          await SharedPreferences.getInstance().timeout(_settingsTimeout);
+      await prefs.reload().timeout(_settingsTimeout);
+      return prefs;
+    } catch (_) {
+      // Tried once more, then the caller goes on without the settings.
+    }
+  }
+  return null;
+}
+
+/// The wake for a phone whose settings file can't be opened (osra#2088). The file holds the number of the current
+/// session and the parent's server, so the alert itself can't be fetched. Unless the phone is signed out, the notice
+/// is posted: it says nothing about the family.
+BackgroundAlertWake _wakeWithoutSettings(FlutterSecureStorage storage) {
+  final l10n = lookupAppLocalizations(
+      Locale(resolveAlertLanguage(null, PlatformDispatcher.instance.locale)));
+  return BackgroundAlertWake(
+    readJwt: () => readSessionAccessToken(storage),
+    fetchAlerts: (_) async => const AlertFetchFailed('no_settings'),
+    retryPauses: const [],
+    unreadNotice: defaultTargetPlatform == TargetPlatform.iOS
+        ? null
+        : ({required bool sos}) => VisibleAlert.unread(l10n: l10n, sos: sos),
+    // A session number, because the notifier would otherwise look it up in the same file.
+    notifier: FlutterLocalNotifier(sessionGeneration: 0),
+    readShown: (_) async => {},
+    writeShown: (_) async {},
+    toVisible: (alert) => VisibleAlert.from(alert, l10n: l10n, isEnglish: false),
+  );
 }
 
 bool hasHelpRequests(Object? alertsPage) {
@@ -365,33 +604,36 @@ bool hasHelpRequests(Object? alertsPage) {
   return meta is Map && meta['helpRequests'] == true;
 }
 
-/// #2031: "Ask for help" messages have no alert row, so a wake reads their list too. Whatever goes wrong here,
+/// #2031: "Ask for help" messages have no alert row, so a wake reads their list too. Null when it can't be read:
 /// the alerts are still shown.
 @visibleForTesting
-Future<List<Alert>> fetchHelpRequestDeliveries(Dio dio, String jwt) async {
+Future<List<Alert>?> fetchHelpRequestDeliveries(Dio dio, String jwt) async {
   try {
     final res = await dio.get(
       '/v1/help-requests',
       options: Options(headers: {'Authorization': 'Bearer $jwt'}),
     );
+    if (res.data is! Map || (res.data as Map)['items'] is! List) return null;
     return [
       for (final item in parseHelpRequests(res.data).take(20))
         helpRequestAsDelivery(item),
     ];
   } catch (_) {
-    return const [];
+    return null;
   }
 }
 
 /// The real seams, in one place so [firebaseMessagingBackgroundHandler] stays a
 /// three-line entry point and a test can build the same object.
 Future<BackgroundAlertWake> buildWake({
+  bool appRenewsSignIn = false,
   bool? presentGroupedDeliveries,
   HttpClientAdapter? httpClientAdapter,
   Future<int?> Function()? readSessionGeneration,
 }) async {
   const storage = FlutterSecureStorage();
-  final prefs = await SharedPreferences.getInstance();
+  final prefs = await _openSettings();
+  if (prefs == null) return _wakeWithoutSettings(storage);
   final sessionGeneration = await readPersistedSessionGeneration(
     read: readSessionGeneration,
   );
@@ -401,7 +643,11 @@ Future<BackgroundAlertWake> buildWake({
   final language = resolveAlertLanguage(
       prefs.getString(kAppLocaleKey), PlatformDispatcher.instance.locale);
   final l10n = lookupAppLocalizations(Locale(language));
+  final use24Hour = savedPhoneUses24Hour(prefs);
   final dio = base == null ? null : createParentDio(base);
+  dio?.options
+    ?..connectTimeout = const Duration(seconds: 10)
+    ..receiveTimeout = const Duration(seconds: 15);
   if (dio != null && httpClientAdapter != null) {
     dio.httpClientAdapter = httpClientAdapter;
   }
@@ -415,6 +661,12 @@ Future<BackgroundAlertWake> buildWake({
         ),
     presentGroupedDeliveries: presentGroupedDeliveries ??
         (defaultTargetPlatform != TargetPlatform.iOS),
+    // The iPhone shows its own banner for every push, with the same words.
+    unreadNotice: defaultTargetPlatform == TargetPlatform.iOS
+        ? null
+        : ({required bool sos}) => VisibleAlert.unread(l10n: l10n, sos: sos),
+    lateLine: (delivery) => lateAlertLine(delivery, l10n: l10n, use24Hour: use24Hour),
+    appRenewsSignIn: appRenewsSignIn,
     readLevels: (jwt) async {
       if (dio == null) return WakeNotificationLevels.none;
       try {
@@ -431,6 +683,10 @@ Future<BackgroundAlertWake> buildWake({
       storage,
       expectedGeneration: sessionGeneration,
     ),
+    readSignedInAt: () => readSessionSignedInAt(
+      storage,
+      expectedGeneration: sessionGeneration,
+    ),
     fetchAlerts: (jwt) async {
       // No server to ask: fail without a request, so the reason is visible in
       // the outcome rather than as a DNS error.
@@ -441,11 +697,15 @@ Future<BackgroundAlertWake> buildWake({
           queryParameters: {'ack': 'false', 'limit': 20},
           options: Options(headers: {'Authorization': 'Bearer $jwt'}),
         );
-        return AlertFetchOk([
-          ...AlertsPage.fromJson(res.data).items,
-          // Only when the server says there is one: otherwise a wake stays one request.
-          if (hasHelpRequests(res.data)) ...await fetchHelpRequestDeliveries(dio, jwt),
-        ]);
+        // Only when the server says there is one: otherwise a wake stays one request.
+        final help = hasHelpRequests(res.data)
+            ? await fetchHelpRequestDeliveries(dio, jwt)
+            : const <Alert>[];
+        return AlertFetchOk(
+          [...AlertsPage.fromJson(res.data).items, ...?help],
+          serverNow: _serverTime(res.headers),
+          helpUnread: help == null,
+        );
       } on DioException catch (e) {
         if (e.response?.statusCode == 401)
           return const AlertFetchUnauthorized();
@@ -458,6 +718,6 @@ Future<BackgroundAlertWake> buildWake({
     readShown: history.read,
     writeShown: history.record,
     toVisible: (alert) =>
-        VisibleAlert.from(alert, l10n: l10n, isEnglish: language == 'en'),
+        VisibleAlert.from(alert, l10n: l10n, isEnglish: language == 'en', use24Hour: use24Hour),
   );
 }

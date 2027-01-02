@@ -39,8 +39,8 @@ import org.w3c.dom.Element
  */
 class ChildScreenStringsTest {
 
-    private val english = res("values/strings.xml")
-    private val arabic = res("values-ar/strings.xml")
+    private val english = res("values")
+    private val arabic = res("values-ar")
 
     /**
      * Only `app_name_ar` stays English-only (brand-name data string). As of #1697, `values-ar/strings.xml`
@@ -111,13 +111,11 @@ class ChildScreenStringsTest {
         assertEquals(string("onboarding_progress_complete"), OnboardingPolicy.progressLine(granted))
         val noOverlay = OnboardingPolicy.rows(notificationCaptureAvailable = true) { it != OnboardingPolicy.Grant.OVERLAY }
         assertEquals(
-            string("onboarding_progress", OnboardingPolicy.formatWesternInt(7), OnboardingPolicy.formatWesternInt(8)),
+            string("onboarding_progress", OnboardingPolicy.formatWesternInt(8), OnboardingPolicy.formatWesternInt(9)),
             OnboardingPolicy.progressLine(noOverlay),
         )
 
-        assertEquals(string("onboarding_capture_notifications"), OnboardingPolicy.captureNotice(false, true))
-        assertEquals(string("onboarding_capture_call_sms"), OnboardingPolicy.captureNotice(true, false))
-        assertEquals(string("onboarding_capture_both"), OnboardingPolicy.captureNotice(false, false))
+        assertEquals(string("onboarding_capture_screen_only"), OnboardingPolicy.captureNotice(false, false))
 
         LocationStatus.values().forEach { status ->
             assertEquals("the location line for $status", "\n" + string(locationLineKey(status)), LocationStatusPolicy.line(status))
@@ -129,6 +127,7 @@ class ChildScreenStringsTest {
         val stale = AdminEnrolmentMessages.forOutcome(EnrolmentOutcome.STALE_KNOX_ADMIN)!!
         assertEquals(string("admin_stale_title"), stale.title)
         assertEquals(string("admin_stale_body"), stale.body)
+        assertEquals(string("admin_stale_recovery"), stale.recovery)
         assertEquals(string("admin_stale_action"), stale.action)
         assertEquals(string("admin_parent_removal_note"), AdminEnrolmentMessages.PARENT_REMOVAL_NOTE)
     }
@@ -156,6 +155,7 @@ class ChildScreenStringsTest {
         OnboardingPolicy.Grant.DEVICE_ADMIN -> "onboarding_grant_device_admin_$part"
         OnboardingPolicy.Grant.WEB_FILTER -> "onboarding_grant_web_filter_$part"
         OnboardingPolicy.Grant.LOCATION -> "onboarding_grant_location_$part"
+        OnboardingPolicy.Grant.NOTIFICATIONS -> "c05_grant_notifications_$part"
         OnboardingPolicy.Grant.PRIVATE_DNS -> "onboarding_grant_private_dns_$part"
         OnboardingPolicy.Grant.BATTERY -> "onboarding_grant_battery_$part"
         OnboardingPolicy.Grant.USB_DEBUGGING -> "onboarding_grant_usb_$part"
@@ -167,6 +167,7 @@ class ChildScreenStringsTest {
         LocationStatus.MISSING_PERMISSION -> "location_status_missing_permission"
         LocationStatus.MISSING_BACKGROUND -> "location_status_missing_background"
         LocationStatus.SERVICE_STOPPED -> "location_status_service_stopped"
+        LocationStatus.APPROXIMATE -> "location_status_approximate"
         LocationStatus.ACTIVE -> "location_status_active"
     }
 
@@ -182,8 +183,8 @@ class ChildScreenStringsTest {
             literals = listOf(
                 "Need help right now?",
                 "Stay calm — tap Cancel if this was accidental.",
-                "Alert sent — stay where you are",
-                "OSRA received the alert.",
+                "Alert sent",
+                "OSRA received the alert. Keep your phone with you. If you are in danger, go to a safe place.",
                 "SOS cancelled.",
             ),
             references = listOf(
@@ -193,7 +194,9 @@ class ChildScreenStringsTest {
                 "R.string.sos_sent_body",
                 "R.string.sos_sending_title",
                 "R.string.sos_queued_title",
+                "R.string.sos_queued_body",
                 "R.string.sos_failed_title",
+                "R.string.sos_failed_body",
                 "R.string.sos_retry",
                 "R.string.sos_cancelled",
                 "R.string.sos_cancel",
@@ -253,7 +256,7 @@ class ChildScreenStringsTest {
                 "R.string.status_paired_title",
                 "R.string.status_repair",
                 "R.string.status_remove_protection",
-                "R.string.setup_error_server_url_required",
+                "R.string.setup_error_unfinished",
                 "OnboardingPolicy.progressLineRes",
                 "LocationStatusPolicy.lineRes",
             ),
@@ -292,8 +295,16 @@ class ChildScreenStringsTest {
         fun value(key: String): String? = strings[key] ?: plurals[key]?.get("other")
     }
 
-    private fun res(relativeToRes: String): Resources {
-        val document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(locate("src/main/res/$relativeToRes"))
+    /** The texts of both editions together: the setup texts that only Full has stand in a file of their own (#2100). */
+    private fun res(folder: String): Resources {
+        val main = parse("src/main/res/$folder/strings.xml")
+        val full = parse("src/full/res/$folder/full_setup_strings.xml")
+        assertEquals("a text stands in one of the two files, not in both", emptySet<String>(), main.keys intersect full.keys)
+        return Resources(main.strings + full.strings, main.plurals + full.plurals)
+    }
+
+    private fun parse(relativeToModule: String): Resources {
+        val document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(locate(relativeToModule))
         val strings = document.getElementsByTagName("string")
         val plurals = document.getElementsByTagName("plurals")
         return Resources(

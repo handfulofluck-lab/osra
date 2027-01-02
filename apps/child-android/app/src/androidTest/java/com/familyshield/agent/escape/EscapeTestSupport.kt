@@ -11,19 +11,26 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityWindowInfo
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.UiDevice
 import com.familyshield.agent.commands.LockActivity
 import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.enforcement.AndroidPackageFacts
+import com.familyshield.agent.enforcement.BedtimeLockOverrideStore
+import com.familyshield.agent.enforcement.BlockActivity
 import com.familyshield.agent.enforcement.EssentialPackages
 import com.familyshield.agent.enforcement.LockEnforcementPolicy
 import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.security.TamperState
 import com.familyshield.agent.services.AccessibilityMonitorService
+import com.familyshield.agent.setup.AppInfoSharing
+import com.familyshield.agent.vpn.VpnState
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -149,11 +156,23 @@ internal object EscapeTestSupport {
         }
     }
 
+    /** The state in which parent settings offers the accessibility settings. The caller binds the service again. */
+    fun turnAccessibilityMonitorOff(instrumentation: Instrumentation) {
+        runShell(instrumentation, "settings delete secure enabled_accessibility_services")
+        runBlocking {
+            withTimeout(DEFAULT_TIMEOUT_MS) {
+                AccessibilityMonitorService.runningState.first { !it }
+            }
+        }
+    }
+
     /** Seeds the parent code in the real Hilt-managed ParentPinStore (which also clears attempt debt). */
     fun seedParentCode(targetContext: Context, code: String = validTestCode()) {
         val app = targetContext.applicationContext
         val store = EntryPointAccessors.fromApplication(app, WorkerEntryPoint::class.java).parentPinStore()
         store.set(code)
+        // #442: a finished setup has this answer; without it the disclosure would open over the screen under test.
+        AppInfoSharing.agree(app, minutesToday = 0)
         TamperState.grantGrace(app, 0L)
     }
 
@@ -175,6 +194,52 @@ internal object EscapeTestSupport {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     .putExtra(LockActivity.EXTRA_MODE, LockActivity.MODE_UNLOCK),
             )
+        }
+    }
+
+    /**
+     * #2453 (8148193115): clears residual block state left over from a prior instrumentation row
+     * (paused-internet flag, bedtime override, VPN filter-loss state, and any live BlockActivity
+     * task) so tests that block nothing start from a clean phone.
+     */
+    fun clearBlockAndDismiss(
+        instrumentation: Instrumentation,
+        targetContext: Context,
+        entry: WorkerEntryPoint,
+    ) {
+        val app = targetContext.applicationContext
+        runCatching { entry.ruleRepository().setPausedInternet(false) }
+        runCatching { BedtimeLockOverrideStore.clear(app) }
+        runCatching { VpnState.clearFilterLoss(app) }
+        val stages = listOf(
+            Stage.PRE_ON_CREATE,
+            Stage.CREATED,
+            Stage.STARTED,
+            Stage.RESUMED,
+            Stage.PAUSED,
+            Stage.STOPPED,
+        )
+        runCatching {
+            instrumentation.runOnMainSync {
+                val monitor = ActivityLifecycleMonitorRegistry.getInstance()
+                val openBlocks = stages
+                    .flatMap { stage -> monitor.getActivitiesInStage(stage) }
+                    .filterIsInstance<BlockActivity>()
+                    .distinct()
+                for (block in openBlocks) {
+                    if (!block.isFinishing && !block.isDestroyed) {
+                        runCatching { block.finishAndRemoveTask() }.onFailure { block.finish() }
+                    }
+                }
+            }
+        }
+        runCatching {
+            val taskIdRegex = Regex("""Task\{\S+ #(\d+) """)
+            runShell(instrumentation, "dumpsys activity recents")
+                .lineSequence()
+                .filter { "* Recent #" in it && "BlockActivity" in it }
+                .mapNotNull { taskIdRegex.find(it)?.groupValues?.get(1) }
+                .forEach { taskId -> runShell(instrumentation, "am stack remove $taskId") }
         }
     }
 
@@ -378,7 +443,27 @@ internal class LocalRulesServer : Closeable {
         """{"id":"rules-741","rulesVersion":1,"childId":"test-child-741",""" +
             """"screenTime":{"bedtimeStart":"00:00","bedtimeEnd":"00:00"},"appRules":[]}"""
 
+    /** When set, the signed-in reads of the rules and commands get this status and body instead of their own answer. */
+    @Volatile
+    var refusal: Pair<Int, String>? = null
+
+    /** When true, the server closes the connection without an answer, as a phone without a working network sees it. */
+    @Volatile
+    var silent: Boolean = false
+
     val alertPostCount: AtomicInteger = AtomicInteger(0)
+
+    /** Every SOS as it reaches the server, with the elapsed-realtime clock at its first line. */
+    val sosPosts = java.util.concurrent.LinkedBlockingQueue<SosPost>()
+
+    /** The first line of every POST, in order. */
+    val posts = java.util.concurrent.CopyOnWriteArrayList<String>()
+
+    /** The body of every pairing request. The parent's Allow follows at once. */
+    val pairingBodies = java.util.concurrent.CopyOnWriteArrayList<String>()
+
+    /** The body of every telemetry report. */
+    val telemetryBodies = java.util.concurrent.CopyOnWriteArrayList<String>()
 
     val baseUrl: String
         get() = "http://127.0.0.1:${socket.localPort}/"
@@ -391,6 +476,7 @@ internal class LocalRulesServer : Closeable {
                     conn.soTimeout = 5_000
                     val reader = BufferedReader(InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))
                     val requestLine = reader.readLine() ?: return@use
+                    val receivedAtMs = SystemClock.elapsedRealtime()
                     var contentLength = 0
                     while (true) {
                         val header = reader.readLine() ?: break
@@ -399,6 +485,7 @@ internal class LocalRulesServer : Closeable {
                             contentLength = header.substringAfter(':').trim().toIntOrNull() ?: 0
                         }
                     }
+                    var posted = ""
                     if (contentLength > 0) {
                         val buf = CharArray(contentLength)
                         var read = 0
@@ -407,14 +494,40 @@ internal class LocalRulesServer : Closeable {
                             if (n <= 0) break
                             read += n
                         }
+                        posted = String(buf, 0, read)
                     }
+                    if (requestLine.startsWith("POST")) posts.add(requestLine)
+                    if (requestLine.startsWith("POST /v1/alerts/internal ") && posted.contains(""""category":"sos"""")) {
+                        sosPosts.add(SosPost(receivedAtMs, posted))
+                    }
+                    if (requestLine.contains("/telemetry")) telemetryBodies.add(posted)
+                    val claim = requestLine.contains("/v1/devices/pair/claim ")
+                    val poll = requestLine.contains("/v1/devices/pair/claims/$PAIRING_CLAIM_ID/poll")
+                    if (claim) pairingBodies.add(posted)
                     if (requestLine.contains("/v1/alerts")) {
                         alertPostCount.incrementAndGet()
                     }
-                    val body = if (requestLine.contains("/v1/rules/")) rulesJsonBody else """{"ok":true}"""
+                    if (silent) return@use
+                    val isRead = requestLine.startsWith("GET") &&
+                        (requestLine.contains("/v1/rules/") || requestLine.contains("/commands"))
+                    val refused = refusal?.takeIf { isRead }
+                    val body = when {
+                        refused != null -> refused.second
+                        claim -> """{"claimId":"$PAIRING_CLAIM_ID","pollSecret":"test-poll-secret"}"""
+                        poll -> """{"token":"test-jwt-paired","device":{"id":"$PAIRED_DEVICE_ID"},"childId":"test-child-paired","hmacSecret":"test-hmac"}"""
+                        requestLine.contains("/v1/rules/") -> rulesJsonBody
+                        isRead -> "[]"
+                        else -> """{"ok":true}"""
+                    }
+                    val status = when {
+                        refused != null -> "${refused.first} Test"
+                        claim -> "202 Accepted"
+                        poll -> "201 Created"
+                        else -> "200 OK"
+                    }
                     val bodyBytes = body.toByteArray(StandardCharsets.UTF_8)
                     val response = buildString {
-                        append("HTTP/1.1 200 OK\r\n")
+                        append("HTTP/1.1 $status\r\n")
                         append("Content-Type: application/json\r\n")
                         append("Content-Length: ${bodyBytes.size}\r\n")
                         append("Connection: close\r\n\r\n")
@@ -437,9 +550,16 @@ internal class LocalRulesServer : Closeable {
         runCatching { socket.close() }
         runCatching { thread.join(2_000L) }
     }
+
+    class SosPost(val receivedAtMs: Long, val body: String)
+
+    companion object {
+        const val PAIRING_CLAIM_ID = "claim-442"
+        const val PAIRED_DEVICE_ID = "test-device-paired"
+    }
 }
 
-private open class SimpleActivityLifecycleCallbacks : Application.ActivityLifecycleCallbacks {
+internal open class SimpleActivityLifecycleCallbacks : Application.ActivityLifecycleCallbacks {
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
     override fun onActivityStarted(activity: Activity) = Unit
     override fun onActivityResumed(activity: Activity) = Unit

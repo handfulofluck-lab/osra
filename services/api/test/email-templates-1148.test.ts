@@ -15,8 +15,13 @@ import {
   normalizeEmailLocale,
   passwordChangedEmail,
   passwordResetEmail,
+  pauseWarningEmail,
   phoneChangedEmail,
+  protectionEndedEmail,
   sosAlertEmail,
+  afterRestoreEmail,
+  timeZoneCheckEmail,
+  timeZoneProtectionEndedEmail,
   type DigestChild,
   type EmailLanguage,
   type Locale,
@@ -85,10 +90,39 @@ function renderAllTemplates(locale: Locale): Array<{ name: string; msg: EmailMes
         locale,
       ),
     },
+    {
+      name: "pauseWarningEmail",
+      msg: pauseWarningEmail(
+        "p@example.invalid",
+        {
+          pausesAt: new Date("2026-12-12T06:00:00.000Z"), timeZone: "Asia/Dubai", store: "google_play", pausedInStore: false, owner: true,
+          offline: [{ name: "Tab A9", since: new Date("2026-12-09T09:15:00.000Z") }], withSos: ["Tab A9"],
+        },
+        locale,
+      ),
+    },
     { name: "phoneChangedEmail", msg: phoneChangedEmail("p@example.invalid", { maskedNewPhone: "***45" }, locale) },
     {
       name: "childDeletedEmail",
       msg: childDeletedEmail("p@example.invalid", { childName: "Layla", actorName: "Nadia" }, locale),
+    },
+    {
+      name: "protectionEndedEmail",
+      msg: protectionEndedEmail("p@example.invalid", { childName: "Layla", actorName: "Nadia" }, locale),
+    },
+    {
+      name: "afterRestoreEmail",
+      msg: afterRestoreEmail(
+        "p@example.invalid",
+        { from: new Date("2026-12-30T20:05:00Z"), to: new Date("2026-12-31T07:40:00Z"), timeZone: "Asia/Dubai", notifications: true, datesOfBirth: true },
+        locale,
+      ),
+    },
+    { name: "timeZoneCheckEmail", msg: timeZoneCheckEmail("p@example.invalid", { childName: "Layla" }, locale) },
+    { name: "timeZoneCheckEmail to the owner", msg: timeZoneCheckEmail("p@example.invalid", { childName: "Layla", zone: "New York (GMT-5)" }, locale) },
+    {
+      name: "timeZoneProtectionEndedEmail",
+      msg: timeZoneProtectionEndedEmail("p@example.invalid", { childName: "Layla" }, locale),
     },
   ];
 }
@@ -155,7 +189,7 @@ describe("#1148 7-language email rendering and invariants", () => {
 
   // Mutant: drop `ur` from `isRtlEmailLanguage`, drop `-u-nu-latn` from `Intl.DateTimeFormat`, or fall back to `en`.
   it.each(SUPPORTED_EMAIL_LOCALES)(
-    "renders all 11 templates cleanly in %s with proper dir, Western digits, and distinct localization",
+    "renders every template cleanly in %s with proper dir, Western digits, and distinct localization",
     (lang) => {
       const rtl = isRtlEmailLanguage(lang);
       expect(rtl).toBe(lang === "ar" || lang === "ur");
