@@ -49,6 +49,12 @@ clock direction, and 48 dp tap targets. For device evidence, send an Android dai
 in a paired test family, approve it once, and confirm the child receives the grant. A
 separate decline should close the request with no new bonus.
 
+For scheduled digest claims (#93), run `OSRA_REQUIRE_DATABASE_TESTS=1 pnpm --filter @familyshield/api exec vitest run test/digest-claims-db.test.ts test/email.test.ts`
+with the dedicated loopback `OSRA_TEST_DATABASE_URL` described below. The database test creates
+and drops its own schema and captures mail in memory. Two families on the last Sunday of an
+ISO week need two new claims between them. The following tick must attempt zero inserts.
+The unit tests cover batching, a lost insert race and a failed claim lookup.
+
 For family-local screen time (#1712), run `test/insights-daily-extra-time-db.test.ts` with
 `OSRA_REQUIRE_DATABASE_TESTS=1` and the dedicated loopback database described below.
 The test advances UTC+3, UTC+4 and UTC+8 families across local midnight and verifies the same
@@ -99,6 +105,17 @@ shared/staging/production URL. Without the variable the file skips locally; with
 `OSRA_REQUIRE_DATABASE_TESTS=1`, a missing variable is deliberately an error so CI cannot skip it.
 Production application of 0043 belongs only in the approved post-snapshot apply window, documented in the
 PR; this local procedure performs no AWS operation.
+
+For device command and alert recovery (osra-security#301), run from `services/api` with a disposable
+loopback PostgreSQL 16 database named `osra_test_*` and a disposable Redis server. Use IP literals
+on loopback only, without passwords, query strings or fragments. Redis uses its default database.
+Set `OSRA_TEST_DATABASE_URL`, `OSRA_TEST_REDIS_URL` and `OSRA_REQUIRE_DATABASE_TESTS=1`, then run
+`pnpm exec vitest run --maxWorkers=1 --minWorkers=1 test/nightly-recovery-db.test.ts`.
+The suite creates and migrates a unique schema, then drops that schema at teardown. Two test workers
+exit by design with status 83 and 84. Push and mail are simulated. The concurrency checks use
+PostgreSQL blocker information to establish wait order. Run them with the owner of the disposable
+database. Remove the temporary services afterward. Passing these checks does not establish delivery
+on a physical phone.
 
 For flagged chat direction (#1708), the same PostgreSQL suite verifies migration
 `0066_social_event_direction`: older rows remain null, inbound and outbound can be
@@ -1231,7 +1248,8 @@ swift test list
 swift test
 ```
 
-The discovery step requires 495 macOS tests. Named checks include pairing, HMAC signing, rule interpretation,
+The discovery step requires 728 macOS tests, including the four current pairing cases from #2701.
+Named checks include pairing, HMAC signing, rule interpretation,
 localisation, the school-week regressions from #1694, the six native shield tests from #1320, the seven
 helpline sync tests from #1828, the four Screen Time capability reporting tests from #1805 and the fourteen
 decimal-digit, PIN, pairing-code and keycap input tests from #771. Removing

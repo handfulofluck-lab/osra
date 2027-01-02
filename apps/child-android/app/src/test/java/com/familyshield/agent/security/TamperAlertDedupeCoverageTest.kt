@@ -97,7 +97,7 @@ class TamperAlertDedupeCoverageTest {
 
     @Test
     fun `LocationService overlayCheckOnce attaches an overlay_revoked dedupe key`() {
-        val locSource = sourceFile("app/src/main/java/com/familyshield/agent/services/LocationService.kt")
+        val locSource = sourceFile("app/src/main/java/com/familyshield/agent/services/ForegroundCommandHost.kt")
         val overlayBody = locSource
             .substringAfter("private suspend fun overlayCheckOnce(", missingDelimiterValue = "")
             .substringBefore("private suspend fun postTamperOnce(", missingDelimiterValue = "")
@@ -108,7 +108,7 @@ class TamperAlertDedupeCoverageTest {
 
     @Test
     fun `LocationService privateDnsCheckOnce attaches a private_dns_bypass dedupe key`() {
-        val locSource = sourceFile("app/src/main/java/com/familyshield/agent/services/LocationService.kt")
+        val locSource = sourceFile("app/src/main/java/com/familyshield/agent/services/ForegroundCommandHost.kt")
         val dnsBody = locSource
             .substringAfter("private suspend fun privateDnsCheckOnce(", missingDelimiterValue = "")
             .substringBefore("private suspend fun overlayCheckOnce(", missingDelimiterValue = "")

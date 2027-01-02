@@ -272,6 +272,22 @@ class PairingPersistenceContractTest {
     }
 
     @Test
+    fun `failed pending writes leave the in-memory mark matching the durable one`() = runBlocking {
+        val ds = RecordingDataStore()
+        val settings = newSettings(SplitDisk(), ds)
+        ds.failNextUpdate = true
+        assertNotNull(runCatching { settings.setUnlinkPending(true) }.exceptionOrNull())
+        // Mutant: caching pending before store.edit leaves true here and disables protection in-process.
+        assertFalse(settings.unlinkPendingSync())
+
+        settings.setUnlinkPending(true)
+        assertTrue(settings.unlinkPendingSync())
+        ds.failNextUpdate = true
+        assertNotNull(runCatching { settings.finishUnlink() }.exceptionOrNull())
+        assertTrue("a failed clear cannot claim the durable mark is gone", settings.unlinkPendingSync())
+    }
+
+    @Test
     fun `3-state A19b SecureStoreWriter catches commit=true when fail-closed NoopSharedPreferences flags unreadable`() {
         var isUnreadable = false
         val droppedValues = mutableMapOf<String, String>()

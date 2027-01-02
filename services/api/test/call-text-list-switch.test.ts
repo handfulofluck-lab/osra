@@ -136,7 +136,9 @@ describe("the parent's switch for the list of calls and texts", () => {
     expect(await read(DUBAI, deviceHeader)).toBeUndefined();
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("OSRA_DEPLOYMENT_SCOPE", "production");
-    expect(await read(DUBAI, authHeader)).toEqual({ callTextList: true, textCheck: false });
+    expect(await read(DUBAI, authHeader)).toEqual({ callTextList: true, textCheck: true });
+    const paris = { region: "EU", timezone: "Europe/Paris", timezoneSource: "device" };
+    expect((await read(paris, authHeader)).textCheck).toBe(false);
   });
 
   it("tells the phone the answer, and no in the United States", async () => {
