@@ -95,6 +95,7 @@ class AccessibilityMonitorService : AccessibilityService() {
     @Inject lateinit var social: SocialCapture
     @Inject lateinit var searches: com.familyshield.agent.social.SearchCapture
     @Inject lateinit var urlGuard: com.familyshield.agent.vpn.UrlCategoryGuard
+    @Inject lateinit var siteBlockGuard: com.familyshield.agent.vpn.SiteBlockGuard
     @Inject lateinit var settings: AgentSettings
     @Inject lateinit var consentState: ConsentState
     @Inject lateinit var pinStore: ParentPinStore
@@ -585,7 +586,19 @@ class AccessibilityMonitorService : AccessibilityService() {
         // if Back did not leave it; the guard has already reported the attempt to the parent.
         searches.onAddressRead = { _, address ->
             when (urlGuard.check(address)) {
-                com.familyshield.agent.vpn.UrlCategoryGuard.Action.NONE -> false
+                // #1051 way A: no blocklist path rule matched — a blocked site's page in front gets the block page.
+                com.familyshield.agent.vpn.UrlCategoryGuard.Action.NONE -> when (siteBlockGuard.check(address)) {
+                    com.familyshield.agent.vpn.SiteBlockGuard.Action.SHOW_PAGE -> {
+                        showSiteBlockPage(address)
+                        true
+                    }
+                    com.familyshield.agent.vpn.SiteBlockGuard.Action.HOME_AND_SHOW_PAGE -> {
+                        performGlobalAction(GLOBAL_ACTION_HOME)
+                        showSiteBlockPage(address)
+                        true
+                    }
+                    com.familyshield.agent.vpn.SiteBlockGuard.Action.NONE -> false
+                }
                 com.familyshield.agent.vpn.UrlCategoryGuard.Action.BACK -> {
                     performGlobalAction(GLOBAL_ACTION_BACK)
                     showPageBlockedToast()
@@ -3692,6 +3705,21 @@ class AccessibilityMonitorService : AccessibilityService() {
     }
 
     override fun onInterrupt() = Unit
+
+    /**
+     * #1051 way A: brings the block page for a blocked site to the front (its words are the existing localized
+     * `site_page_blocked` string). Only reached from the address read of the browser in front; [SiteBlockGuard]
+     * already said no while SOS, a Ring or a Lock is active or showing.
+     */
+    private fun showSiteBlockPage(address: String?) {
+        runCatching {
+            val intent = android.content.Intent(this, com.familyshield.agent.vpn.SiteBlockActivity::class.java)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            // The address that raised the page, so it closes by itself once the parent unblocks the site.
+            if (address != null) intent.putExtra(com.familyshield.agent.vpn.SiteBlockActivity.EXTRA_ADDRESS, address)
+            startActivity(intent)
+        }
+    }
 
     private fun showPageBlockedToast() {
         main.post {
