@@ -1012,6 +1012,7 @@ class AgentSettings internal constructor(
                 TamperState.clearProtectionRemovedForRepair(context)
                 runCatching { com.familyshield.agent.security.ProtectionRemovedWorker.cancel(context) }
                 com.familyshield.agent.enforcement.LockPeriodTracker.clear(context)
+                com.familyshield.agent.commands.CommandCompletionStore.clear(context)
                 com.familyshield.agent.enforcement.AttemptCounter.clear(context)
                 com.familyshield.agent.setup.MiuiBackgroundPopupPolicy.clearParentConfirmation(context)
                 // #1636: the parent's confirmation of Xiaomi's pages stays. The next pairing decides, see savePairing.
@@ -1081,6 +1082,7 @@ class AgentSettings internal constructor(
                 ),
             )
             pairingGeneration.advance()
+            com.familyshield.agent.commands.CommandCompletionStore.clear(context)
         }
     }
 

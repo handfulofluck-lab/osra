@@ -5,6 +5,8 @@ The pictures in `site/art/run/` are rendered with Blender from these four files.
 | File | What it does |
 |---|---|
 | `kit.py` | The parts: track, houses, trees, ring, phones, light, camera |
+| `kid.py` | Maya, her family and her room: `kid()` with a pose, a face, hair and clothes, `bed()`, `quilt()`, `lamp()` |
+| `day.py <scene> <d or m> <en or ar> <scale> <samples>` | **Version 2: the child's day, without the ball.** `wake` and `chat` are the models |
 | `scenes.py <name> <d or m> <en or ar> <scale> <samples>` | One scene, composed for a computer (`d`) or a phone (`m`), without the ball; the ball as its own picture; and its way in per cent |
 | `marble.py` | The single ball used in lists |
 | `pack.py` | WebP files for the site and `scripts/site/marketing/scenes.json` |
