@@ -11,6 +11,8 @@ import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.DeviceUnlinker
 import com.familyshield.agent.network.UnlinkPolicy
+import com.familyshield.agent.network.buildUnlinkSteps
+import com.familyshield.agent.network.runUnlinkSteps
 import com.familyshield.agent.network.dto.CommandAckDto
 import com.familyshield.agent.network.dto.DeviceCommandDto
 import com.familyshield.agent.security.DeviceAdminManager
@@ -37,7 +39,8 @@ import retrofit2.Response
 
 /**
  * Mutants: repeat a completed action, allow it after a relock or an older timestamp, race or evict the record,
- * lower the timestamp floor, remember a refusal, refuse a new Unlock when memory fails, or keep the old pairing's completion.
+ * lower the timestamp floor, remember a refusal, refuse a new Unlock when memory fails, recreate a receipt after cleanup,
+ * leave an old Lock after pairing changes, or keep the old pairing's completion.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -163,14 +166,14 @@ class CommandCompletionStoreTest {
     @Test
     fun `a refused action does not become a completed command`() {
         var runs = 0
-        val refused = CommandCompletionStore.execute(context, "lock", "lock-failed") {
+        val refused = CommandCompletionStore.execute(context, "lock", "lock-failed", action = {
             runs += 1
             CommandOutcome.Refused("lock_screen_unavailable")
-        }
-        val next = CommandCompletionStore.execute(context, "lock", "lock-failed") {
+        })
+        val next = CommandCompletionStore.execute(context, "lock", "lock-failed", action = {
             runs += 1
             CommandOutcome.Applied()
-        }
+        })
 
         assertEquals(CommandOutcome.Refused("lock_screen_unavailable"), refused)
         assertTrue(next is CommandOutcome.Applied)
@@ -286,11 +289,11 @@ class CommandCompletionStoreTest {
                 runs += 1
                 CommandOutcome.Applied()
             }
-            CommandCompletionStore.execute(context, "unlock", "unlock-a", issuedAtMs, action)
-            CommandCompletionStore.execute(context, "unlock", "unlock-b", issuedAtMs, action)
+            CommandCompletionStore.execute(context, "unlock", "unlock-a", issuedAtMs, action = action)
+            CommandCompletionStore.execute(context, "unlock", "unlock-b", issuedAtMs, action = action)
 
-            val older = CommandCompletionStore.execute(context, "unlock", "unlock-a", issuedAtMs, action)
-            val latest = CommandCompletionStore.execute(context, "unlock", "unlock-b", issuedAtMs, action)
+            val older = CommandCompletionStore.execute(context, "unlock", "unlock-a", issuedAtMs, action = action)
+            val latest = CommandCompletionStore.execute(context, "unlock", "unlock-b", issuedAtMs, action = action)
 
             assertEquals("issuedAtMs=$issuedAtMs", 2, runs)
             assertEquals(CommandOutcome.Refused(CommandCompletionStore.REASON_SUPERSEDED), older)
@@ -324,10 +327,10 @@ class CommandCompletionStoreTest {
         Mockito.`when`(prefs.edit()).thenThrow(IllegalStateException("editor unavailable"))
         var runs = 0
 
-        val outcome = CommandCompletionStore.execute(broken, "unlock", "unlock-editor") {
+        val outcome = CommandCompletionStore.execute(broken, "unlock", "unlock-editor", action = {
             runs += 1
             CommandOutcome.Applied()
-        }
+        })
 
         assertTrue(outcome is CommandOutcome.Applied)
         assertEquals(1, runs)
@@ -344,10 +347,10 @@ class CommandCompletionStoreTest {
             .thenThrow(IllegalStateException("write unavailable"))
         var runs = 0
 
-        val outcome = CommandCompletionStore.execute(broken, "unlock", "unlock-put") {
+        val outcome = CommandCompletionStore.execute(broken, "unlock", "unlock-put", action = {
             runs += 1
             CommandOutcome.Applied()
-        }
+        })
 
         assertTrue(outcome is CommandOutcome.Applied)
         assertEquals(1, runs)
@@ -432,6 +435,41 @@ class CommandCompletionStoreTest {
     }
 
     @Test
+    fun `cleanup wins against an in-flight command and leaves no receipt`() {
+        val actionStarted = CountDownLatch(1)
+        val finishAction = CountDownLatch(1)
+        val cleanupStarted = CountDownLatch(1)
+        val cleanupReturned = CountDownLatch(1)
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            val executing = pool.submit<CommandOutcome> {
+                CommandCompletionStore.execute(context, "unlock", "unlock-during-clear", action = {
+                    actionStarted.countDown()
+                    finishAction.await(5, TimeUnit.SECONDS)
+                    CommandOutcome.Applied()
+                })
+            }
+            check(actionStarted.await(5, TimeUnit.SECONDS))
+            val cleaning = pool.submit {
+                cleanupStarted.countDown()
+                CommandCompletionStore.clear(context)
+                cleanupReturned.countDown()
+            }
+            check(cleanupStarted.await(5, TimeUnit.SECONDS))
+            cleanupReturned.await(1, TimeUnit.SECONDS)
+            finishAction.countDown()
+
+            assertTrue(executing.get(5, TimeUnit.SECONDS) is CommandOutcome.Applied)
+            cleaning.get(5, TimeUnit.SECONDS)
+            val prefs = context.getSharedPreferences("osra_command_completion", Context.MODE_PRIVATE)
+            assertTrue("receipt survived cleanup: ${prefs.all}", prefs.all.isEmpty())
+        } finally {
+            finishAction.countDown()
+            pool.shutdownNow()
+        }
+    }
+
+    @Test
     fun `newer Resume arrives first and older Unlock is refused with protection still open`() {
         CommandCompletionStore.clear(context)
         LockState.set(context, LockActivity.MODE_BEDTIME)
@@ -444,6 +482,259 @@ class CommandCompletionStoreTest {
         assertEquals(LockState.MODE_NONE, LockState.mode(context))
         assertSuperseded(acks, olderUnlock.id)
         assertEquals(1, acks.count { it.second.status == "ok" })
+    }
+
+    @Test
+    fun `old Lock is taken back when unpairing finishes while its action waits`() {
+        var deviceId: String? = "device-old"
+        var generation: String? = "generation-old"
+        val deviceAdmin = Mockito.mock(DeviceAdminManager::class.java)
+        val dispatcher = dispatcherForIdentity({ deviceId }, { generation }, deviceAdmin)
+        val actionStarted = CountDownLatch(1)
+        val finishAction = CountDownLatch(1)
+        Mockito.`when`(deviceAdmin.lockNow()).thenAnswer {
+            actionStarted.countDown()
+            finishAction.await(5, TimeUnit.SECONDS)
+            true
+        }
+        val pool = Executors.newSingleThreadExecutor()
+        try {
+            val executing = pool.submit<CommandDispatcher.DispatchAckStatus> {
+                runBlocking {
+                    dispatcher.dispatchAndAck("lock", emptyMap(), "lock-during-unpair", issuedAtIso = "1970-01-01T00:00:01Z")
+                }
+            }
+            check(actionStarted.await(5, TimeUnit.SECONDS))
+            CommandCompletionStore.clear(context)
+            deviceId = null
+            generation = null
+            finishAction.countDown()
+
+            executing.get(5, TimeUnit.SECONDS)
+
+            assertEquals(LockState.MODE_NONE, LockState.mode(context))
+        } finally {
+            finishAction.countDown()
+            pool.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `old Lock is taken back before a new pairing Lock runs`() {
+        var deviceId: String? = "device-old"
+        var generation: String? = "generation-old"
+        val deviceAdmin = Mockito.mock(DeviceAdminManager::class.java)
+        val dispatcher = dispatcherForIdentity({ deviceId }, { generation }, deviceAdmin)
+        val actionStarted = CountDownLatch(1)
+        val finishAction = CountDownLatch(1)
+        Mockito.`when`(deviceAdmin.lockNow()).thenAnswer {
+            actionStarted.countDown()
+            finishAction.await(5, TimeUnit.SECONDS)
+            true
+        }
+        val pool = Executors.newSingleThreadExecutor()
+        try {
+            val executing = pool.submit<CommandDispatcher.DispatchAckStatus> {
+                runBlocking {
+                    dispatcher.dispatchAndAck("lock", emptyMap(), "lock-old-pairing", issuedAtIso = "1970-01-01T00:00:01Z")
+                }
+            }
+            check(actionStarted.await(5, TimeUnit.SECONDS))
+            CommandCompletionStore.clear(context)
+            deviceId = "device-new"
+            generation = "generation-new"
+            finishAction.countDown()
+            executing.get(5, TimeUnit.SECONDS)
+            assertEquals(LockState.MODE_NONE, LockState.mode(context))
+
+            val newAdmin = Mockito.mock(DeviceAdminManager::class.java)
+            Mockito.`when`(newAdmin.lockNow()).thenReturn(true)
+            val newDispatcher = dispatcherForIdentity({ deviceId }, { generation }, newAdmin)
+            runBlocking {
+                newDispatcher.dispatchAndAck("lock", emptyMap(), "lock-new-pairing", issuedAtIso = "1970-01-01T00:00:02Z")
+            }
+
+            assertEquals(LockActivity.MODE_LOCKED, LockState.mode(context))
+        } finally {
+            finishAction.countDown()
+            pool.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `unlink after clearLock and a Lock finishing before clearPairing leaves no Lock`() {
+        var deviceId: String? = "device-old"
+        var generation: String? = "generation-old"
+        val deviceAdmin = Mockito.mock(DeviceAdminManager::class.java)
+        val dispatcher = dispatcherForIdentity({ deviceId }, { generation }, deviceAdmin)
+        val actionStarted = CountDownLatch(1)
+        val finishAction = CountDownLatch(1)
+        val gapStarted = CountDownLatch(1)
+        val finishUnlink = CountDownLatch(1)
+        Mockito.`when`(deviceAdmin.lockNow()).thenAnswer {
+            actionStarted.countDown()
+            finishAction.await(5, TimeUnit.SECONDS)
+            true
+        }
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            val executing = pool.submit<CommandDispatcher.DispatchAckStatus> {
+                runBlocking {
+                    dispatcher.dispatchAndAck("lock", emptyMap(), "lock-in-unlink-gap", issuedAtIso = "1970-01-01T00:00:01Z")
+                }
+            }
+            val unlinking = pool.submit<Boolean> {
+                runBlocking {
+                    runUnlinkSteps(
+                        steps = buildUnlinkSteps(
+                            stopVpn = {},
+                            clearLock = { LockState.clear(context) },
+                            stopLocation = {
+                                gapStarted.countDown()
+                                finishUnlink.await(5, TimeUnit.SECONDS)
+                            },
+                            clearPairing = {
+                                CommandCompletionStore.clear(context)
+                                deviceId = null
+                                generation = null
+                            },
+                            forgetRules = {},
+                            removeAdmin = {},
+                            notify = {},
+                        ),
+                        markPending = {},
+                        clearPending = {},
+                        isAdminActive = { false },
+                        adminWaitMs = 0L,
+                    )
+                }
+            }
+            check(actionStarted.await(5, TimeUnit.SECONDS))
+            check(gapStarted.await(5, TimeUnit.SECONDS))
+            finishAction.countDown()
+            executing.get(5, TimeUnit.SECONDS)
+            finishUnlink.countDown()
+            check(unlinking.get(5, TimeUnit.SECONDS))
+
+            assertEquals(LockState.MODE_NONE, LockState.mode(context))
+            val prefs = context.getSharedPreferences("osra_command_completion", Context.MODE_PRIVATE)
+            assertTrue(prefs.all.isEmpty())
+        } finally {
+            finishAction.countDown()
+            finishUnlink.countDown()
+            pool.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `new pairing Lock waits for the final unlink clear`() {
+        var deviceId: String? = "device-old"
+        var generation: String? = "generation-old"
+        val deviceAdmin = Mockito.mock(DeviceAdminManager::class.java)
+        val dispatcher = dispatcherForIdentity({ deviceId }, { generation }, deviceAdmin)
+        val actionStarted = CountDownLatch(1)
+        val finishAction = CountDownLatch(1)
+        val gapStarted = CountDownLatch(1)
+        val finishUnlink = CountDownLatch(1)
+        val newActionStarted = CountDownLatch(1)
+        Mockito.`when`(deviceAdmin.lockNow()).thenAnswer {
+            actionStarted.countDown()
+            finishAction.await(5, TimeUnit.SECONDS)
+            true
+        }
+        val pool = Executors.newFixedThreadPool(3)
+        var newExecuting: java.util.concurrent.Future<CommandDispatcher.DispatchAckStatus>? = null
+        try {
+            val executing = pool.submit<CommandDispatcher.DispatchAckStatus> {
+                runBlocking {
+                    dispatcher.dispatchAndAck("lock", emptyMap(), "lock-before-repair", issuedAtIso = "1970-01-01T00:00:01Z")
+                }
+            }
+            val unlinking = pool.submit<Boolean> {
+                runBlocking {
+                    runUnlinkSteps(
+                        steps = buildUnlinkSteps(
+                            stopVpn = {},
+                            clearLock = { LockState.clear(context) },
+                            stopLocation = {
+                                gapStarted.countDown()
+                                finishUnlink.await(5, TimeUnit.SECONDS)
+                            },
+                            clearPairing = {
+                                CommandCompletionStore.clear(context)
+                                deviceId = "device-new"
+                                generation = "generation-new"
+                                val newAdmin = Mockito.mock(DeviceAdminManager::class.java)
+                                Mockito.`when`(newAdmin.lockNow()).thenAnswer {
+                                    newActionStarted.countDown()
+                                    true
+                                }
+                                val newDispatcher = dispatcherForIdentity({ deviceId }, { generation }, newAdmin)
+                                newExecuting = pool.submit<CommandDispatcher.DispatchAckStatus> {
+                                    runBlocking {
+                                        newDispatcher.dispatchAndAck(
+                                            "lock",
+                                            emptyMap(),
+                                            "lock-after-repair",
+                                            issuedAtIso = "1970-01-01T00:00:02Z",
+                                        )
+                                    }
+                                }
+                                check(newActionStarted.await(1, TimeUnit.SECONDS))
+                            },
+                            forgetRules = {},
+                            removeAdmin = {},
+                            notify = {},
+                        ),
+                        markPending = {},
+                        clearPending = {},
+                        isAdminActive = { false },
+                        adminWaitMs = 0L,
+                    )
+                }
+            }
+            check(actionStarted.await(5, TimeUnit.SECONDS))
+            check(gapStarted.await(5, TimeUnit.SECONDS))
+            finishAction.countDown()
+            executing.get(5, TimeUnit.SECONDS)
+            finishUnlink.countDown()
+            check(unlinking.get(5, TimeUnit.SECONDS))
+            newExecuting!!.get(5, TimeUnit.SECONDS)
+
+            assertEquals(LockActivity.MODE_LOCKED, LockState.mode(context))
+        } finally {
+            finishAction.countDown()
+            finishUnlink.countDown()
+            pool.shutdownNow()
+        }
+    }
+
+    private fun dispatcherForIdentity(
+        deviceId: () -> String?,
+        generation: () -> String?,
+        deviceAdmin: DeviceAdminManager,
+    ): CommandDispatcher {
+        val api = Mockito.mock(ApiService::class.java) { Unit }
+        val settings = Mockito.mock(AgentSettings::class.java)
+        val rules = Mockito.mock(RuleRepository::class.java)
+        val consent = Mockito.mock(ConsentState::class.java)
+        runBlocking {
+            Mockito.`when`(settings.deviceId()).thenAnswer { deviceId() }
+        }
+        Mockito.`when`(settings.deviceIdSync()).thenAnswer { deviceId() }
+        Mockito.`when`(settings.pairingGenerationSync()).thenAnswer { generation() }
+        Mockito.`when`(consent.protectionEnd()).thenReturn(null)
+        return CommandDispatcher(
+            context,
+            rules,
+            Mockito.mock(android.app.admin.DevicePolicyManager::class.java),
+            consent,
+            deviceAdmin,
+            api,
+            settings,
+            Mockito.mock(ParentPinStore::class.java),
+            Mockito.mock(PositionUploads::class.java),
+        )
     }
 
     private fun command(type: String, id: String, issuedAtMs: Long): DeviceCommandDto = DeviceCommandDto(
@@ -500,6 +791,8 @@ class CommandCompletionStoreTest {
         val unlinker = Mockito.mock(DeviceUnlinker::class.java)
         Mockito.`when`(settings.isSignAndUploadAllowed()).thenReturn(true)
         Mockito.`when`(settings.deviceId()).thenReturn("device-1")
+        Mockito.`when`(settings.deviceIdSync()).thenReturn("device-1")
+        Mockito.`when`(settings.pairingGenerationSync()).thenReturn("generation-1")
         Mockito.`when`(settings.pushToken()).thenReturn("push-token")
         Mockito.`when`(settings.uploadedPushToken()).thenReturn("push-token")
         Mockito.`when`(consent.isPaused()).thenReturn(protectionEnded || releaseResponse)
