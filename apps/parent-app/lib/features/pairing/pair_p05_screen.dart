@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../api/permission_errors.dart';
@@ -15,6 +16,7 @@ import '../../providers/family_provider.dart';
 import '../../providers/pairing_session_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/play_protect_update_card.dart';
+import '../plan/family_plan.dart';
 import 'child_not_available_notice.dart';
 import 'install_link_sharer.dart';
 import 'pair_qr_payload.dart';
@@ -194,8 +196,13 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
       if (!mounted || generation != _generation) return;
       setState(() {
         _loading = false;
-        _unavailableText = childNotAvailableText(context.l10n, e);
-        _errorKind = e.response?.statusCode == 428 ? 'consent' : 'network';
+        final planNeeded = planNeededText(context.l10n, e);
+        _unavailableText = planNeeded ?? childNotAvailableText(context.l10n, e);
+        _errorKind = planNeeded != null
+            ? 'plan'
+            : e.response?.statusCode == 428
+                ? 'consent'
+                : 'network';
       });
     } on FormatException {
       if (!mounted || generation != _generation) return;
@@ -211,6 +218,14 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
       });
     }
   }
+
+  /// Null when the plan screen is off in this build. Back from it, the parent may have a plan: ask again.
+  VoidCallback? get _openPlan => _errorKind != 'plan' || !ref.watch(planEnabledProvider)
+      ? null
+      : () async {
+          await context.push('/settings/plan');
+          if (mounted) await _generate();
+        };
 
   Future<void> _readClaim({int? expectedGeneration}) async {
     final generation = expectedGeneration ?? _generation;
@@ -367,7 +382,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
       if (code == 409 || code == 410 || code == 404) {
         return l10n.pairClaimError;
       }
-      return friendlyErrorText(l10n, error, () => l10n.pairClaimError);
+      return planNeededText(l10n, error) ?? friendlyErrorText(l10n, error, () => l10n.pairClaimError);
     }
     return l10n.pairClaimError;
   }
@@ -494,7 +509,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                   child: Padding(
                     padding: const EdgeInsets.all(AppSpace.lg),
                     child: switch (_unavailableText) {
-                      final text? => ChildNotAvailableNotice(text: text, onBack: widget.onBack),
+                      final text? => ChildNotAvailableNotice(text: text, onBack: widget.onBack, onOpenPlan: _openPlan),
                       null => Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [

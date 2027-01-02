@@ -6,15 +6,20 @@
 import type { FamilyPurchase, Prisma, ServicePause } from "@prisma/client";
 import { prisma } from "../db.js";
 
+/** A plan that no store sold: a grant of the team, or the free days (#2484). */
+export const WITHOUT_STORE = ["grant", "trial"] as const;
+export const withoutStore = (source: string): source is (typeof WITHOUT_STORE)[number] => (WITHOUT_STORE as readonly string[]).includes(source);
+
 type Purchase = Pick<FamilyPurchase, "source" | "status" | "expiresAt" | "lastVerifiedAt" | "storeRefHash">;
 
 /**
  * Whether this purchase keeps the family protected. The store said "paid" or "grace" last, so it does, also past its
- * date: a renewal notice may be lost (#815). An admin grant has no store behind it, so its own date counts.
+ * date: a renewal notice may be lost (#815). An admin grant and the free days have no store behind them, so their own
+ * date counts.
  */
 function keepsRunning(row: Purchase, now: Date): boolean {
   if (row.status !== "active" && row.status !== "grace") return false;
-  return row.source !== "grant" || (row.expiresAt !== null && now < row.expiresAt);
+  return !withoutStore(row.source) || (row.expiresAt !== null && now < row.expiresAt);
 }
 
 /** Karim's switch. With it off every family is running, whatever a row says. */
@@ -48,7 +53,7 @@ export async function serviceForParents(familyId: string) {
 /** The purchase that a pause would rest on, or null when the family stays protected. */
 export function holdOf<T extends Purchase>(rows: T[], now: Date): T | null {
   if (rows.some((row) => keepsRunning(row, now))) return null;
-  const held = rows.filter((row) => row.source !== "grant" && (row.status === "on_hold" || row.status === "paused"));
+  const held = rows.filter((row) => !withoutStore(row.source) && (row.status === "on_hold" || row.status === "paused"));
   return held.sort((a, b) => b.lastVerifiedAt.getTime() - a.lastVerifiedAt.getTime())[0] ?? null;
 }
 
