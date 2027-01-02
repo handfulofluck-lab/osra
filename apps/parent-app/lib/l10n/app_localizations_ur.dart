@@ -3528,6 +3528,9 @@ class AppLocalizationsUr extends AppLocalizations {
   String get alertTitleLockScreenMissing => 'لاک اسکرین نظر نہیں آ رہی';
 
   @override
+  String get alertTitleComputerRemoved => 'ایک کمپیوٹر سے OSRA ہٹا دیا گیا';
+
+  @override
   String get alertTitleProtectionRemovedForUninstall =>
       'OSRA تحفظ بند کر دیا گیا';
 
@@ -4444,6 +4447,11 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String alertBodyLockScreenMissing(String model) {
     return 'OSRA اس وقت $model پر لاک اسکرین نہیں دکھا پا رہا اور کوشش جاری رکھے ہوئے ہے۔ اس کی وجہ کوئی خرابی بھی ہو سکتی ہے۔ براہ کرم کمپیوٹر خود چیک کر لیں۔';
+  }
+
+  @override
+  String alertBodyComputerRemoved(String model) {
+    return 'ایڈمنسٹریٹر کے پاس ورڈ کے ذریعے $model سے OSRA ہٹا دیا گیا۔ OSRA کے اصول، الرٹس اور SOS اب اس کمپیوٹر پر کام نہیں کرتے۔ اگر یہ آپ نے یا والدین میں سے کسی اور نے نہیں کیا، تو کمپیوٹر چیک کریں اور اس پر OSRA دوبارہ سیٹ اپ کریں۔';
   }
 
   @override

@@ -5796,6 +5796,12 @@ abstract class AppLocalizations {
   /// **'The lock screen isn\'t showing'**
   String get alertTitleLockScreenMissing;
 
+  /// No description provided for @alertTitleComputerRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA was removed from a computer'**
+  String get alertTitleComputerRemoved;
+
   /// No description provided for @alertTitleProtectionRemovedForUninstall.
   ///
   /// In en, this message translates to:
@@ -7056,6 +7062,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'OSRA can\'t show the lock screen on {model} right now and keeps trying. An error can cause this too. Please check the computer yourself.'**
   String alertBodyLockScreenMissing(String model);
+
+  /// No description provided for @alertBodyComputerRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA was removed from {model} with an administrator\'s password. OSRA\'s rules, alerts and SOS no longer work there. If you or another parent didn\'t do this, check the computer and set up OSRA on it again.'**
+  String alertBodyComputerRemoved(String model);
 
   /// No description provided for @alertBodyProtectionRemovedForUninstall.
   ///

@@ -867,6 +867,7 @@ void main() {
         'agent_data_cleared',
         'app_uninstalled',
         'lock_screen_missing',
+        'computer_removed',
         'protection_removed_for_uninstall',
         'protection_ended',
         'consent_withdrawn',

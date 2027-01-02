@@ -79,6 +79,7 @@ const ALERT_BODY_REQUIRED_PARAMS = {
   alertBodyDataCleared: ["model"],
   alertBodyAppUninstalled: ["childName", "model"],
   alertBodyLockScreenMissing: ["model"],
+  alertBodyComputerRemoved: ["model"],
   alertBodyProtectionRemovedForUninstall: [],
   alertBodyProtectionEnded: ["who", "child"],
   alertBodyTimeZoneEnded: ["child"],
@@ -216,6 +217,7 @@ export function isCriticalPrefsBypassAlert(alert: Pick<Alert, "category" | "meta
   return (
     record.type === "app_uninstalled" ||
     record.type === "unpaired_by_parent_pin" ||
+    record.type === "computer_removed" ||
     record.type === "parent_pin_set" ||
     record.type === "battery_setting_opened" ||
     record.type === "protection_ended" ||
@@ -280,6 +282,7 @@ const HELD_WHILE_PAUSED = new Set(["tamper", "device_restarted", "update_decline
  */
 export const TAMPER_WHILE_PAUSED: Readonly<Record<string, "shown" | "kept" | "again" | "moot" | "lost">> = {
   unpaired_by_parent_pin: "shown",
+  computer_removed: "shown",
   parent_pin_set: "shown",
   unlocked_by_parent_pin: "shown",
   protection_ended: "shown",

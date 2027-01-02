@@ -3521,6 +3521,9 @@ class AppLocalizationsId extends AppLocalizations {
   String get alertTitleLockScreenMissing => 'Layar kunci tidak muncul';
 
   @override
+  String get alertTitleComputerRemoved => 'OSRA dihapus dari komputer';
+
+  @override
   String get alertTitleProtectionRemovedForUninstall =>
       'Perlindungan OSRA dinonaktifkan';
 
@@ -4435,6 +4438,11 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String alertBodyLockScreenMissing(String model) {
     return 'OSRA saat ini tidak dapat menampilkan layar kunci di $model dan terus mencoba. Kesalahan teknis juga dapat menyebabkan hal ini. Harap periksa sendiri komputer tersebut.';
+  }
+
+  @override
+  String alertBodyComputerRemoved(String model) {
+    return 'OSRA dihapus dari $model menggunakan kata sandi administrator. Aturan, peringatan, dan SOS OSRA tidak lagi berfungsi di sana. Jika bukan Anda atau orang tua lain yang melakukannya, periksa komputer tersebut lalu siapkan kembali OSRA di sana.';
   }
 
   @override

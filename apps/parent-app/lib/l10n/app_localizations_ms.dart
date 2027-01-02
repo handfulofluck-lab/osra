@@ -3525,6 +3525,10 @@ class AppLocalizationsMs extends AppLocalizations {
   String get alertTitleLockScreenMissing => 'Skrin kunci tidak dipaparkan';
 
   @override
+  String get alertTitleComputerRemoved =>
+      'OSRA telah dialih keluar daripada komputer';
+
+  @override
   String get alertTitleProtectionRemovedForUninstall =>
       'Perlindungan OSRA dimatikan';
 
@@ -4436,6 +4440,11 @@ class AppLocalizationsMs extends AppLocalizations {
   @override
   String alertBodyLockScreenMissing(String model) {
     return 'OSRA tidak dapat memaparkan skrin kunci pada $model sekarang dan terus mencuba. Ralat juga boleh menyebabkannya. Sila periksa sendiri komputer itu.';
+  }
+
+  @override
+  String alertBodyComputerRemoved(String model) {
+    return 'OSRA telah dialih keluar daripada $model menggunakan kata laluan pentadbir. Peraturan, amaran dan SOS OSRA tidak lagi berfungsi di situ. Jika anda atau ibu bapa lain tidak melakukannya, semak komputer tersebut dan sediakan semula OSRA padanya.';
   }
 
   @override

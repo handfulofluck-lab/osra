@@ -67,6 +67,10 @@ void main() {
       'bodyKey': 'alertBodyLockScreenMissing',
       'bodyParams': {'model': 'Mac'},
     },
+    'computer_removed': {
+      'bodyKey': 'alertBodyComputerRemoved',
+      'bodyParams': {'model': 'Mac'},
+    },
     'computer_zone_changed': {
       'bodyKey': 'alertBodyComputerZone',
       'bodyParams': {'newZone': 'Asia/Tokyo', 'oldZone': 'Asia/Dubai'},
@@ -114,6 +118,7 @@ void main() {
     required String filename,
     Size size = const Size(320, 568),
     double textScale = 2.0,
+    bool dark = false,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
@@ -172,7 +177,7 @@ void main() {
             locale: locale,
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            theme: withFrameFonts(AppTheme.light),
+            theme: withFrameFonts(dark ? AppTheme.dark : AppTheme.light),
             themeMode: ThemeMode.light,
             routerConfig: router,
           ),
@@ -194,6 +199,7 @@ void main() {
     required String filename,
     Size size = const Size(320, 568),
     double textScale = 2.0,
+    bool dark = false,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
@@ -242,7 +248,7 @@ void main() {
             locale: locale,
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            theme: withFrameFonts(AppTheme.light),
+            theme: withFrameFonts(dark ? AppTheme.dark : AppTheme.light),
             themeMode: ThemeMode.light,
             routerConfig: router,
           ),
@@ -283,5 +289,27 @@ void main() {
         });
       }
     }
+  }
+
+  // #628: the alert about a removed computer in dark mode too, as the UI/UX Bureau asked.
+  for (final lang in const ['en', 'ar']) {
+    testWidgets('own title, computer_removed in dark mode $lang', (tester) async {
+      final alert = alertFor('computer_removed');
+      await pumpAlertRow(tester,
+          alert: alert,
+          locale: Locale(lang),
+          filename: 'own-title-row-$lang-computer_removed-390-dark.png',
+          size: const Size(390, 844),
+          textScale: 1.0,
+          dark: true);
+      await tester.pumpWidget(const SizedBox());
+      await pumpAlertDetail(tester,
+          alert: alert,
+          locale: Locale(lang),
+          filename: 'own-title-detail-$lang-computer_removed-390-dark.png',
+          size: const Size(390, 844),
+          textScale: 1.0,
+          dark: true);
+    });
   }
 }
