@@ -146,6 +146,26 @@ void main() {
     expect(find.textContaining(l10n.weekdayShort(5)), findsOneWidget);
   });
 
+  testWidgets('the repaired routine is sent with "Save" on the page, and stands there when it is opened again', (tester) async {
+    final stored = {...ruleSetPayload('child-1'), 'routines': [routine(const [])]};
+    final api = await pump(tester, editor, rules: stored);
+    final l10n = words(tester);
+    await tester.tap(find.text('Homework'));
+    await tester.pumpAndSettle();
+    await tester.tap(inDialog(find.text(l10n.weekdayShort(5))));
+    await tester.pumpAndSettle();
+    await save(tester);
+    expect(api.calls('PATCH', '/v1/rules/child-1'), isEmpty);
+    await tester.tap(find.text(l10n.save));
+    await tester.pumpAndSettle();
+    final sent = (api.calls('PATCH', '/v1/rules/child-1').single.data as Map)['routines'] as List;
+    expect(sent.single, containsPair('days', [5]));
+
+    await pump(tester, editor, rules: {...stored, 'routines': sent});
+    expect(find.textContaining(l10n.routineNoDays), findsNothing);
+    expect(find.textContaining(l10n.weekdayShort(5)), findsOneWidget);
+  });
+
   testWidgets('the list of all rules says it too, instead of the times', (tester) async {
     for (final days in const [<int>[], [6]]) {
       await pump(
