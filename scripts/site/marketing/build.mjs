@@ -503,7 +503,7 @@ function video(c, phone, name, named = false) {
   const still = `/guide/img/video-${phone}-${name}-${c.lang}.webp`;
   if (!existsSync(join(SITE, still))) throw new Error(`site${still} is missing`);
   const inner = `<!doctype html><html lang="${c.lang}" dir="${c.lang === "ar" ? "rtl" : "ltr"}"><meta charset="utf-8"><title>${esc(title)}</title><link rel="stylesheet" href="/style.css"><body class="still"><a href="https://www.youtube-nocookie.com/embed/${id}?autoplay=1&amp;playsinline=1&amp;rel=0&amp;hl=${c.lang}"><img src="${still}" alt=""><span class="button">${esc(v.play)}</span></a></body></html>`;
-  return `<figure class="video"><iframe title="${esc(title)}" srcdoc="${inner.replace(/&/g, "&amp;").replace(/"/g, "&quot;")}" allow="${["autoplay", "encrypted-media", "fullscreen", "picture-in-picture"].map((f) => `${f} https://www.youtube-nocookie.com`).join("; ")}" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+  return `<figure class="video"><iframe title="${esc(title)}" srcdoc="${inner.replace(/&/g, "&amp;").replace(/"/g, "&quot;")}" allow="${["autoplay", "encrypted-media", "fullscreen", "picture-in-picture"].map((f) => `${f} https://www.youtube-nocookie.com`).join("; ")}" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
 <figcaption><strong>${esc(title)}</strong> ${esc(v.note)} <a href="https://policies.google.com/privacy?hl=${c.lang}">${esc(v.policy)}</a></figcaption></figure>
 `;
 }
