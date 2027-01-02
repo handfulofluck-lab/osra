@@ -4680,6 +4680,10 @@ class AppLocalizationsMs extends AppLocalizations {
       'Kemungkinan kebimbangan — semakan automatik mungkin tersilap.';
 
   @override
+  String get p15MaybeTold =>
+      'OSRA mungkin sudah memaklumkan anda tentang mesej ini.';
+
+  @override
   String get p15PreviewLoadFailed =>
       'Tidak dapat memuatkan pratonton. Semak sambungan anda dan cuba lagi.';
 
