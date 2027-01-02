@@ -41,6 +41,7 @@ from typing import Callable, Literal, Mapping, Sequence
 from fastapi import APIRouter, FastAPI, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, UUID4, ValidationError
 
+from gambling_branch import BRANCH_FILE, BranchError, load_branch, read_spec
 from staging_own_model import (
     APPROVED_PROMPT_SHA256,
     MAX_TEXT_CHARS,
@@ -348,7 +349,8 @@ def manifest_of(model_dir: Path) -> dict[str, str]:
     missing = [name for name in MANIFEST_FILES if not (model_dir / name).is_file()]
     if missing:
         raise AdapterUnavailable(f"checkpoint is missing {missing}")
-    return {name: sha256_file(model_dir / name) for name in MANIFEST_FILES}
+    names = (*MANIFEST_FILES, BRANCH_FILE) if (model_dir / BRANCH_FILE).is_file() else MANIFEST_FILES
+    return {name: sha256_file(model_dir / name) for name in names}
 
 
 def verify_manifest(model_dir: Path, expected: Mapping[str, str]) -> dict[str, str]:
@@ -356,11 +358,12 @@ def verify_manifest(model_dir: Path, expected: Mapping[str, str]) -> dict[str, s
     if missing_pins:
         raise AdapterUnavailable(f"manifest does not pin {missing_pins}")
     actual = manifest_of(model_dir)
-    mismatched = [name for name in MANIFEST_FILES if actual[name] != expected[name]]
+    # A branch file nobody pinned is refused like a changed one, and so is a pinned one that isn't there.
+    mismatched = [name for name in (*MANIFEST_FILES, BRANCH_FILE) if actual.get(name) != expected.get(name)]
     if mismatched:
         raise AdapterUnavailable(
             "checkpoint digests do not match the pin: "
-            + ", ".join(f"{name} {actual[name]} != {expected[name]}" for name in mismatched)
+            + ", ".join(f"{name} {actual.get(name)} != {expected.get(name)}" for name in mismatched)
         )
     return actual
 
@@ -810,7 +813,19 @@ def load_hf_cpu_model(
     id2label = config.get("id2label")
     if not isinstance(id2label, dict) or not id2label:
         raise AdapterUnavailable("config.json carries no id2label map")
-    verify_labels(id2label, labels)
+    branch_path = model_dir / BRANCH_FILE
+    branch_spec = None
+    if BRANCH_FILE in actual_manifest:
+        # The checkpoint keeps its seven classes, and the file beside it adds the eighth.
+        if labels != LABELS_WITH_GAMBLING:
+            raise AdapterUnavailable("gambling branch beside a model that serves seven classes")
+        verify_labels(id2label, LABELS)
+        try:
+            branch_spec = read_spec(branch_path, model_sha256=actual_manifest["model.safetensors"], config=config)
+        except BranchError as exc:
+            raise AdapterUnavailable(f"gambling branch refused: {exc}") from exc
+    else:
+        verify_labels(id2label, labels)
 
     try:
         import torch
@@ -826,6 +841,7 @@ def load_hf_cpu_model(
             str(model_dir), local_files_only=True
         )
         model.eval()
+        branch = load_branch(branch_path, branch_spec) if branch_spec else None
     except Exception as exc:
         raise AdapterUnavailable(f"checkpoint {tag} did not load: {type(exc).__name__}") from exc
 
@@ -841,8 +857,11 @@ def load_hf_cpu_model(
             )
             mask = torch.tensor([[1] * len(row) + [0] * (longest - len(row)) for row in rows], dtype=torch.long)
             with torch.no_grad():
-                logits = model(input_ids=input_ids, attention_mask=mask).logits
-            return torch.sigmoid(logits).cpu().tolist()
+                if branch is None:
+                    return torch.sigmoid(model(input_ids=input_ids, attention_mask=mask).logits).cpu().tolist()
+                seen = model(input_ids=input_ids, attention_mask=mask, output_hidden_states=True)
+                old = torch.sigmoid(seen.logits).cpu().tolist()
+                return [[*row, gambling] for row, gambling in zip(old, branch(seen.hidden_states, mask), strict=True)]
 
         def pieces(piece_text: str) -> list[int]:
             return tokenizer(piece_text, add_special_tokens=False, truncation=False)["input_ids"]
