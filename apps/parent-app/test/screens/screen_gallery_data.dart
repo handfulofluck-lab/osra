@@ -633,6 +633,9 @@ class GalleryFamily {
         commandJson('c1-$device', 'lock', 'acked', now.subtract(const Duration(minutes: 30)),
             deviceId: device, ackedAt: now.subtract(const Duration(minutes: 29))),
         if (device == 'dev-1')
+          commandJson('c6-$device', 'lock', 'failed', now.subtract(const Duration(minutes: 40)),
+              deviceId: device, result: const {'reason': 'superseded_by_newer_command'}),
+        if (device == 'dev-1')
           commandJson('c5-$device', 'bonus_time', 'acked', now.subtract(const Duration(minutes: 50)),
               deviceId: device, ackedAt: now.subtract(const Duration(minutes: 49)))
             ..['payload'] = const {'minutes': 15},

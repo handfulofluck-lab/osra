@@ -317,6 +317,20 @@ void main() {
       expect(line('phone'), findsNothing);
     });
 
+    // Mutant: skip only `superseded` in `_lateRefusal` -> a Lock replaced by a newer Resume shows a red refusal on Home.
+    testWidgets('is not told for a lock replaced by a newer command (#2694)', (tester) async {
+      await pumpCard(tester, [device('phone', 'android')], {
+        'phone': [
+          {
+            ...command('lock', 'failed', 2),
+            'result': {'reason': 'superseded_by_newer_command'},
+          },
+          command('resume_internet', 'acked', 3),
+        ],
+      });
+      expect(line('phone'), findsNothing);
+    });
+
     testWidgets('goes when a newer command is on its way, and after a day', (tester) async {
       await pumpCard(tester, [device('phone', 'android'), device('tablet', 'android')], {
         'phone': [command('lock', 'pending', 2), command('lock', 'failed', 1)],

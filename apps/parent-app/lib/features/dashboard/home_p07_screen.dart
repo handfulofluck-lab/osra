@@ -1929,8 +1929,8 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
   }
 
   /// The newest Lock or Unlock of a device, when it failed or ran out within the last day. An older one is
-  /// history, which the child's page keeps. One that the server ended because the phone was opened with the parent
-  /// PIN meanwhile (`superseded`) didn't fail, so it is not told.
+  /// history, which the child's page keeps. One that was replaced by a newer command or by opening the phone
+  /// with the parent PIN (`superseded` / `superseded_by_newer_command`) didn't fail, so it is not told.
   DeviceCommand? _lateRefusal(List<DeviceCommand> history, DateTime now) {
     DeviceCommand? newest;
     for (final c in history) {
@@ -1939,7 +1939,7 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
       if (newest == null || created.isAfter(newest.createdAt!)) newest = c;
     }
     if (newest == null || (newest.status != 'failed' && newest.status != 'expired')) return null;
-    if (newest.result?['reason'] == 'superseded') return null;
+    if (newest.isReplacedByNewerCommand) return null;
     return now.difference(newest.createdAt!) < const Duration(days: 1) ? newest : null;
   }
 

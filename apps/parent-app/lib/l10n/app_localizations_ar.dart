@@ -7616,6 +7616,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get resetPinReplaced => 'استُبدل بطلب أحدث';
 
   @override
+  String get commandReplacedByNewer => 'استُبدل بأمر أحدث';
+
+  @override
   String get resetPinUnknown => 'تعذّر التحقّق من النتيجة';
 
   @override

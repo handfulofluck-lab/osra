@@ -7336,6 +7336,10 @@ class AppLocalizationsMs extends AppLocalizations {
       'Digantikan dengan penetapan semula yang lebih baharu';
 
   @override
+  String get commandReplacedByNewer =>
+      'Digantikan dengan perintah yang lebih baharu';
+
+  @override
   String get resetPinUnknown => 'Tidak dapat menyemak hasilnya';
 
   @override
