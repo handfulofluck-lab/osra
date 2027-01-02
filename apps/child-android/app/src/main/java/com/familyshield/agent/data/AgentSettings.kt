@@ -261,26 +261,26 @@ class AgentSettings internal constructor(
      * idempotent, so re-running it is safe.
      */
     suspend fun setUnlinkPending(pending: Boolean) {
-        synchronized(this) {
-            unlinkPendingCache = pending
-            unlinkPendingLoaded = true
-        }
         store.edit {
             it[KEY_UNLINK_PENDING] = pending
             // A phone with a pairing starts a new removal; without one, the last removal is being finished.
             if (pending && !it[KEY_DEVICE_ID].isNullOrBlank()) it.remove(KEY_REMOVAL_STATE)
         }
+        synchronized(this) {
+            unlinkPendingCache = pending
+            unlinkPendingLoaded = true
+        }
     }
 
     /** The removal is complete: the mark goes, and the pairing page may say so until the next pairing. */
     suspend fun finishUnlink() {
-        synchronized(this) {
-            unlinkPendingCache = false
-            unlinkPendingLoaded = true
-        }
         store.edit {
             it[KEY_UNLINK_PENDING] = false
             if (it[KEY_DEVICE_ID].isNullOrBlank()) it[KEY_REMOVAL_STATE] = REMOVAL_FINISHED
+        }
+        synchronized(this) {
+            unlinkPendingCache = false
+            unlinkPendingLoaded = true
         }
     }
 
@@ -1012,6 +1012,7 @@ class AgentSettings internal constructor(
                 TamperState.clearProtectionRemovedForRepair(context)
                 runCatching { com.familyshield.agent.security.ProtectionRemovedWorker.cancel(context) }
                 com.familyshield.agent.enforcement.LockPeriodTracker.clear(context)
+                com.familyshield.agent.commands.CommandCompletionStore.clear(context)
                 com.familyshield.agent.enforcement.AttemptCounter.clear(context)
                 com.familyshield.agent.setup.MiuiBackgroundPopupPolicy.clearParentConfirmation(context)
                 // #1636: the parent's confirmation of Xiaomi's pages stays. The next pairing decides, see savePairing.
@@ -1081,6 +1082,7 @@ class AgentSettings internal constructor(
                 ),
             )
             pairingGeneration.advance()
+            com.familyshield.agent.commands.CommandCompletionStore.clear(context)
         }
     }
 

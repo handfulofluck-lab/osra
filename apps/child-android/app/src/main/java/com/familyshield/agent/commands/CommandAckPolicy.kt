@@ -65,6 +65,9 @@ object CommandAckPolicy {
     /** #1085: an Unlock (or legacy Resume) issued before the manual Lock stored now; the newer Lock stands. */
     const val REASON_UNLOCK_OLDER_THAN_LOCK = "older_than_lock"
 
+    /** A late `lock`/`unlock` older than a newer already-applied `lock`/`unlock` server timestamp. */
+    const val REASON_SUPERSEDED_BY_NEWER_COMMAND = "superseded_by_newer_command"
+
     /**
      * Runs [handler], turning a throw into [CommandOutcome.Refused] so the command is reported as
      * `failed` instead of crashing the poll loop. [onFailure] only logs; it does not change the ack.
@@ -188,22 +191,33 @@ class CommandAckSender(
     private val maxAttempts: Int = 1,
     private val retryDelayMs: Long = 1_500L,
     private val delayFn: suspend (Long) -> Unit = { kotlinx.coroutines.delay(it) },
+    private val shouldSend: suspend () -> Boolean = { true },
 ) {
-    suspend fun sendOnce(commandId: String, ack: CommandAckDto) {
+    /**
+     * Sends the command acknowledgement with up to [maxAttempts] bounded retries on transient
+     * failures. Checks [shouldSend] before every attempt so a pairing change aborts pending
+     * retries without sending a stale command's ack under a new pairing. Returns `true` when the
+     * server accepted the acknowledgement, `false` when retries were exhausted, aborted by
+     * [shouldSend], or a non-retryable error occurred, and rethrows
+     * [kotlinx.coroutines.CancellationException].
+     */
+    suspend fun sendOnce(commandId: String, ack: CommandAckDto): Boolean {
         val attempts = maxAttempts.coerceAtLeast(1)
         for (attempt in 1..attempts) {
+            if (!shouldSend()) return false
             try {
                 send(commandId, ack)
                 infoLog(CommandLogFormat.ackSuccessLine(commandId, ack.status, attempt))
-                return
+                return true
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 val http = (e as? retrofit2.HttpException)?.code()
                 val retryable = http == null || http == 408 || http == 429 || http >= 500
                 log(CommandLogFormat.ackFailureLine(commandId, ack.status, attempt, e), e)
-                if (!retryable || attempt >= attempts) return
+                if (!retryable || attempt >= attempts) return false
                 delayFn(retryDelayMs)
             }
         }
+        return false
     }
 }

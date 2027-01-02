@@ -179,7 +179,10 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
             // Screen readers get the same sentence as the field's name, once.
             ExcludeSemantics(
               child: Text(
-                l10n.deleteAccountTypeEmail(ltrIsolateEmail(_email)),
+                // Between right-to-left words the @ at the end of a line is easy to misread, so there the address
+                // gets its own line.
+                l10n.deleteAccountTypeEmail(
+                    '${Directionality.of(context) == TextDirection.rtl ? '\n' : ''}${ltrIsolateEmail(_email)}'),
                 key: const ValueKey('deleteAccountTypeEmail'),
                 style: Theme.of(context).textTheme.bodyMedium,
               ),

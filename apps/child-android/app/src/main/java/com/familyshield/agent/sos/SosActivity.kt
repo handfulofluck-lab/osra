@@ -56,6 +56,7 @@ import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.enforcement.BedtimeLockOverrideStore
 import com.familyshield.agent.enforcement.LockState
+import com.familyshield.agent.location.LocationOffController
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.AlertDto
 import com.familyshield.agent.services.LocationService
@@ -132,9 +133,10 @@ class SosActivity : ComponentActivity() {
 
     /**
      * Returns directly to [LockActivity] when Device Lock or scheduled bedtime is active so closing
-     * SOS (via Close or Back) never flashes the launcher or exposes another app in between.
+     * SOS (via Close or Back) never flashes the launcher or exposes another app in between. The same goes for the
+     * page that blocks the phone while Location is off.
      */
-    private fun returnToLockIfActive() {
+    private fun returnToBlockingPage() {
         val storedManual = LockState.mode(this)
         val ruleMode = runCatching {
             val ep = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
@@ -176,11 +178,13 @@ class SosActivity : ComponentActivity() {
                         .putExtra(LockActivity.EXTRA_MODE, returnMode),
                 )
             }
+        } else {
+            LocationOffController.returnToBlockScreenAfterSos(this)
         }
     }
 
     private fun closeSos() {
-        returnToLockIfActive()
+        returnToBlockingPage()
         finish()
     }
 
@@ -213,7 +217,7 @@ class SosActivity : ComponentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(EXTRA_DISMISS, false)) {
-            returnToLockIfActive()
+            returnToBlockingPage()
             finish()
             return
         }

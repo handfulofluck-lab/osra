@@ -50,7 +50,7 @@ public struct RingAlertReporter: RingAlertReporting {
     private let suppliedReporter: AlertReporter?
     private let sender: Sender
     private var currentReporter: AlertReporter {
-        suppliedReporter ?? AlertReporter(hmacSecret: AlertReporter.pairedHmacSecret())
+        suppliedReporter ?? AlertReporter()
     }
 
     init(defaults: UserDefaults? = UserDefaults(suiteName: AgentIdentityStore.suiteName),
