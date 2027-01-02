@@ -1,5 +1,5 @@
-// "How it works": one day told from both phones. At every hour the amber ball (the child) crosses a track from her phone to the
-// parent's ring. An SOS without internet waits at a gap; at bedtime nothing has to cross; a Lock runs the other way.
+// "How it works": one day told from both phones. At every hour a line shows what crosses from her phone to the parent's.
+// An SOS without internet waits (a broken line); at bedtime nothing has to cross; a Lock runs the other way.
 // The facts were checked against the apps by Ahmed (osra-security#292). Change a line here only together with the apps.
 // way: "over" = her phone to yours, "wait" = the same with a gap, "rest" = nothing crosses, "back" = yours to hers.
 const STOPS = [
@@ -70,16 +70,13 @@ const WORDS = {
   },
 };
 
-// The parent: the ring of the mark without the ball, which is on its way.
-const RING = '<svg viewBox="16 16 68 68" aria-hidden="true"><path d="M76 50 A26 26 0 1 1 50 24" fill="none" stroke="currentColor" stroke-width="12" stroke-linecap="round"/><path class="lit" d="M73.5 53 A24 24 0 1 1 50 21.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>';
-
 export default function how(c, { esc, p, open2, pic2, page }) {
   const w = WORDS[c.lang], t = w.table;
   const stop = ([key, way, ground]) => {
     const [time, title, hers, yours, only] = w.stops[key];
     return `<section class="band ${ground}" id="${key}"><div class="wrap">
 <h2><time>${esc(time)}</time> ${esc(title)}</h2>
-<div class="cross ${way}"><span class="rail" aria-hidden="true"><i></i>${RING}</span>
+<div class="cross ${way}"><span class="rail" aria-hidden="true"><b></b><i></i><b></b></span>
 <div><h3>${esc(w.hers)}</h3><p>${esc(hers)}</p></div>
 <div><h3>${esc(w.yours)}</h3><p>${esc(yours)}</p></div>
 </div>${only ? `\n<p class="only">${esc(only)}</p>` : ""}

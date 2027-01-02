@@ -128,28 +128,30 @@ page differs from its sources.
   an id the page shows nothing. The frame first holds our own still and a play link. Nothing is asked of YouTube before
   the reader presses play, and the line under the video says what Google receives then. No script is needed for this.
 
-## 8. The day as a marble run (2027-01-02)
+## 8. A child's day (2027-01-02)
 
-Asked by the maintainer: every page impressive, not the usual look of a generated site, with pictures made for a computer
-and others for a phone. One idea carries all pages: **one family's day in a small toy town. The ring of the logo is the
-parent, the amber ball is the child.** The ball runs on its own and the track holds it. That is what OSRA does.
+Asked by the maintainer: every page impressive, with pictures made for a computer and others for a phone, and words that
+speak to a parent's wish to protect. One idea carries the home page: **one child, Maya, from waking up to falling asleep.** At each hour
+stands a question a parent has, and OSRA's answer. It replaces the marble run of the same morning.
 
-- **Pages in this look:** home, prices, guide, help, how it works (`RUN` in `build.mjs`). The others follow; sections 7's `opening()`,
+- **Order of the home page:** the day begins; why it matters, with two published figures; school, the wrong link, the chat; OSRA's own AI
+  (the largest part); why early counts; SOS, extra time, sleep; then the child's side, the rules, a command's way, plans, trust, phones, questions.
+- **Pages in this look:** home, prices, guide, help, how it works (`RUN` in `build.mjs`). The others follow; section 7's `opening()`,
   `split()` and `choose()` stay only until then.
-- **One scene, one sentence.** `pic2(c, name)` places a scene, `plate(c, name, alt)` a free-standing object. A scene is a
-  question a parent has at that hour and our answer. No grid of cards, no icon tiles, no frame around a picture.
+- **One scene, one sentence.** `pic2(c, name)` places a scene, `plate(c, name, alt)` a free-standing object. No grid of cards, no
+  icon tiles, no frame around a picture.
 - **Two compositions.** Each scene exists for a computer (`-d`, words beside it) and for a phone (`-m`, words above it),
-  switched at 700 px. They are composed twice, not cropped. Arabic has its own or a mirrored one; the ring, a clock and an app
+  switched at 900 px. `scenes.json` holds the sizes. Arabic has its own or a mirrored one; the ring, a clock and an app
   screen are never mirrored.
-- **Colour follows the daylight**, from the tokens: `primary` at dawn and for closing, page, `safeContainer`, amber
-  container, `infoContainer` in the evening, ink at night. Two neighbours never share a ground.
-- **Motion is one thing:** the ball rolls along its track while the reader scrolls (`animation-timeline: view()`). It is a
-  picture of its own, so nothing else moves. Where the browser can't, or the reader asks for less motion, the ball rests
-  at the end of its way. No script.
-- **Type** is IBM Plex, large: up to 120 px for the opening line. Checked at 320 px with the text doubled.
-- **A command's way** (`arrived()`): three balls on one track, pending, delivered, confirmed by device.
-- **Two phones, one track** (`/how/`, `how.mjs`): the ball crosses from her phone to the parent's ring. It waits at a gap when an SOS has
-  no internet, stays at bedtime, and runs the other way for a Lock. Drawn by the style sheet, so it needs no picture.
+- **Colour follows the daylight**, from the tokens. Two neighbours never share a ground.
+- **Words about the AI** say what it does and that it is ours. No percentages, no "best", no promise that it finds everything; its limits
+  stand in the same part.
+- **Figures** are published ones only, each with a link to its source.
+- **No motion and no script.** On phones the page links stand behind a `details` button.
+- **Type** is IBM Plex, large. Checked at 320 px with the text doubled.
+- **A command's way** (`arrived()`): three numbered steps, pending, delivered, confirmed by device.
+- **Two phones, one line** (`/how/`, `how.mjs`): an arrow from her phone to the parent's. It is broken while an SOS has no internet, absent
+  at bedtime, and points the other way for a Lock. Drawn by the style sheet.
 - **Android or iPhone** (`pick()`): two radio buttons that change the whole part below them.
 - **Pictures** come from `scripts/site/art/` (see its README). Only the picture of the reader's width and language is loaded, the
   ones further down when the reader gets near.

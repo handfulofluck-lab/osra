@@ -271,6 +271,7 @@ class CommandPoller @Inject constructor(
                         ack = dispatcher.executeLocalForAck(
                             command.type, payload, command.id,
                             issuedAtIso = command.ts, expiresAtIso = command.expiresAt, serverClock = serverClock,
+                            expectedDeviceId = scope.deviceId, expectedGeneration = scope.generation,
                         )
                         executed = true
                         if (ack != null) {
