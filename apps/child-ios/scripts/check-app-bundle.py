@@ -34,12 +34,15 @@ And for the app and each .appex, built and in the source tree:
 
 It prints what it found, so the CI log shows the bundle list, and exits 1 on any mismatch.
 """
+import contextlib
+import io
 import os
 import plistlib
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 
 APP_GROUP = "group.com.osratech.child"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -169,6 +172,12 @@ def used_reason_apis(program):
     return {kind: names for kind, names in found.items() if names}
 
 
+def are_reasons(value):
+    """A list of Apple's codes, such as 1C8F.1, and nothing else in it."""
+    return isinstance(value, list) and bool(value) and all(
+        isinstance(code, str) and re.fullmatch(r"[0-9A-F]{4}\.[0-9]", code) for code in value)
+
+
 def check_privacy(bundle, name):
     """Apple's privacy manifest: there, valid, no tracking, and a reason for every protected interface in use."""
     path = os.path.join(bundle, "PrivacyInfo.xcprivacy")
@@ -185,7 +194,7 @@ def check_privacy(bundle, name):
     prefix = "NSPrivacyAccessedAPICategory"
     declared = {str(entry.get("NSPrivacyAccessedAPIType", "")).replace(prefix, "", 1)
                 for entry in manifest.get("NSPrivacyAccessedAPITypes", [])
-                if entry.get("NSPrivacyAccessedAPITypeReasons")}
+                if are_reasons(entry.get("NSPrivacyAccessedAPITypeReasons"))}
     program = os.path.join(bundle, os.path.splitext(os.path.basename(bundle))[0])
     if not os.path.isfile(program):
         fail(f"{name}: no executable at {program}")
@@ -203,6 +212,46 @@ def check_privacy(bundle, name):
     unused = sorted(declared - set(used))
     if unused:
         print(f"note  {name}: PrivacyInfo.xcprivacy also names {unused}, not found in the program")
+
+
+def check_the_privacy_check():
+    """Made-up bundles, so that a check which accepts anything can't pass. Runs with every build."""
+    print("\nthe privacy check itself")
+    defaults, uptime, file_time = b"\0_OBJC_CLASS_$_NSUserDefaults\0", b"systemUptime\0", b"_NSFileModificationDate\0"
+    good = {"UserDefaults": ["1C8F.1", "CA92.1"], "SystemBootTime": ["35F9.1"]}
+    cases = [  # what, reasons (None: no file), tracking, program, accepted
+        ("a complete file", good, False, defaults + uptime, True),
+        ("no file", None, False, defaults + uptime, False),
+        ("tracking", good, True, defaults + uptime, False),
+        ("an interface that isn't named", good, False, defaults + file_time, False),
+        ("a program without any known name", good, False, b"\0other\0", False),
+        ("no reason", {**good, "UserDefaults": []}, False, defaults, False),
+        ("a text instead of a list", {**good, "UserDefaults": "1C8F.1"}, False, defaults, False),
+        ("an empty text as the reason", {**good, "UserDefaults": [""]}, False, defaults, False),
+        ("a good and an empty reason", {**good, "UserDefaults": ["1C8F.1", " "]}, False, defaults, False),
+    ]
+    before = list(failures)
+    wrong = []
+    for what, reasons, tracking, program, accepted in cases:
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()):
+            bundle = os.path.join(folder, "Made.app")
+            os.mkdir(bundle)
+            with open(os.path.join(bundle, "Made"), "wb") as f:
+                f.write(program)
+            if reasons is not None:
+                with open(os.path.join(bundle, "PrivacyInfo.xcprivacy"), "wb") as f:
+                    plistlib.dump({"NSPrivacyTracking": tracking, "NSPrivacyAccessedAPITypes": [
+                        {"NSPrivacyAccessedAPIType": f"NSPrivacyAccessedAPICategory{kind}",
+                         "NSPrivacyAccessedAPITypeReasons": codes} for kind, codes in reasons.items()]}, f)
+            failures.clear()
+            check_privacy(bundle, "app")
+            if (not failures) != accepted:
+                wrong.append(what)
+    failures[:] = before
+    if wrong:
+        fail(f"the privacy check judged wrongly: {wrong}")
+    else:
+        ok(f"{len(cases)} made-up bundles judged rightly")
 
 
 def check_icon(app):
@@ -414,6 +463,7 @@ def main(argv):
     if len(argv) < 2:
         print(__doc__)
         return 2
+    check_the_privacy_check()
     for app in argv[1:]:
         check_app(app)
     check_entitlements()
