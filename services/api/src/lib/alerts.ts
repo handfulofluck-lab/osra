@@ -116,6 +116,7 @@ const ALERT_BODY_REQUIRED_PARAMS = {
   alertBodyBatterySettingOpened: [],
   alertBodyNotificationsOff: [],
   alertBodyPreciseLocationOff: ["childName"],
+  alertBodyStoppedRepeatedly: ["childName"],
   alertBodyPermissionMissing: ["childName", "steps"],
   alertBodyPhoneBlockedScreen: [],
   alertBodyComputerPartNotStarted: [],
@@ -298,6 +299,8 @@ export const TAMPER_WHILE_PAUSED: Readonly<Record<string, "shown" | "kept" | "ag
   battery_exemption_lost: "shown",
   tray_pipe_create_failed: "shown",
   precise_location_off: "shown",
+  // The phone says it once and doesn't send it again after the pause.
+  protection_stopped_repeatedly: "shown",
 
   device_admin_removed: "kept",
 
