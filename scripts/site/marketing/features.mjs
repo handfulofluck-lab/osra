@@ -33,7 +33,7 @@ const WORDS = {
       visible: {
         kicker: "Open, never hidden",
         title: "Your child sees the same rules you do",
-        text: "OSRA Kids never hides on your child's phone. They can open it at any time to see their rules, remaining time and what is shared with you — and tap Ask to open (or Request access on iPhone) when they need an app.",
+        text: "OSRA Kids never hides on your child's phone. They can open it at any time to see their rules, remaining time and what is shared with you, and tap Ask to open (or Request access on iPhone) when they need an app.",
         detail: "You receive their request on your phone and answer it in one tap.",
       },
     },

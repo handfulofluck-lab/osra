@@ -25,11 +25,11 @@ export const PRICES = {
 export default {
   title: "OSRA plans and prices",
   description:
-    "Start with 14 free days in every country — no payment method needed and nothing charged automatically. Two simple family plans with the same safety features in both.",
+    "Start with 14 free days in every country. No payment method needed and nothing charged automatically. Two simple family plans with the same safety features in both.",
 
   hero: {
     h1: "Two plans. Every safety feature in both.",
-    lede: "Start with 14 free days in every country — no payment method needed and nothing charged automatically. Only the number of children and children's devices changes between the two plans.",
+    lede: "Start with 14 free days in every country. No payment method needed and nothing charged automatically. Only the number of children and children's devices changes between the two plans.",
     status: "In-app purchase only · Coming soon on Google Play and the App Store",
     colLaunch: "Launch price",
     colFull: "Standard price",
@@ -56,7 +56,7 @@ export default {
             fullSub: "per year after",
           },
         ],
-        note: "For most families, across Android, iPhone and iPad — plus Windows and Mac when they arrive in Q1 2027.",
+        note: "For most families, across Android, iPhone and iPad, plus Windows and Mac when they arrive in Q1 2027.",
       },
       {
         plate: "plan2-m",
@@ -89,7 +89,7 @@ export default {
     changeDown:
       "You can change to Family once your children and their devices fit it.",
     taxNote:
-      "Prices are shown in US dollars. Subscriptions are bought inside the OSRA parent app through Google Play or the App Store — never on this website. Before you pay, the store shows the final price in your own currency with any tax.",
+      "Prices are shown in US dollars. Subscriptions are bought inside the OSRA parent app through Google Play or the App Store, never on this website. Before you pay, the store shows the final price in your own currency with any tax.",
   },
 
   trial: {
@@ -122,11 +122,11 @@ export default {
 
   included: {
     h2: "The plans differ only in size",
-    lede: "Both plans include the exact same protection — nothing is held back for a higher tier.",
+    lede: "Both plans include the exact same protection. Nothing is held back for a higher tier.",
     items: [
       {
         title: "All your children's devices together",
-        text: "Covers Android phones, iPhones and iPads up to your plan's limit — plus Windows and Mac computers when they arrive in Q1 2027.",
+        text: "Covers Android phones, iPhones and iPads up to your plan's limit, plus Windows and Mac computers when they arrive in Q1 2027.",
       },
       {
         title: "Two parents, no extra charge",
@@ -169,7 +169,7 @@ export default {
       },
       {
         q: "Android and iPhone in the same family",
-        a: "One subscription covers both platforms. Subscribe once on either phone — a plan bought on Google Play works on an iPhone parent app too, and vice versa. Manage it in the store where you bought it.",
+        a: "One subscription covers both platforms. Subscribe once on either phone: a plan bought on Google Play works on an iPhone parent app too, and vice versa. Manage it in the store where you bought it.",
       },
     ],
   },

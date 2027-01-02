@@ -39,7 +39,7 @@ export default {
   },
   q1Note: "OSRA Kids Full, Windows and Mac are coming soon in Q1 2027.",
   computersNote:
-    "Covered by the same family plan — no separate purchase. Works best when the parent is an administrator and the child uses a Standard account.",
+    "Covered by the same family plan, with no separate purchase. Works best when the parent is an administrator and the child uses a Standard account.",
   windowsReq: "Windows 10 (22H2) and Windows 11",
   macReq: "macOS (Apple Silicon and Intel)",
   after: {
