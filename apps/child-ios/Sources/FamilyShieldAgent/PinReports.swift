@@ -107,7 +107,7 @@ public enum PinReports {
         var request: URLRequest
         if let failures = report.failures {
             let time = Int64(report.at.timeIntervalSince1970 * 1000)
-            guard let alert = AlertReporter(hmacSecret: AlertReporter.pairedHmacSecret()).makeRequest(
+            guard let alert = AlertReporter().makeRequest(
                 category: "tamper", title: "Too many wrong parent-PIN tries",
                 body: "The parent PIN was entered wrong \(failures) times on this phone. It is locked for a while.",
                 childId: report.childId, metadata: ["type": "parent_pin_locked"],

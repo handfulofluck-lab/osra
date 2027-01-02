@@ -153,8 +153,8 @@ class ApproximateLocationTest {
     @Test
     fun `both regular checks look, and the step has no way around`() {
         fun source(path: String) = File("src/main/java/com/familyshield/agent/$path").readText()
-        val checks = source("services/LocationService.kt").substringAfter("private suspend fun tamperChecksOnce()").substringBefore("private suspend fun checkWorkerStallWatchdog")
-        assertTrue(checks.contains("ApproximateLocation.check(this, settings)"))
+        val checks = source("services/ForegroundCommandHost.kt").substringAfter("private suspend fun tamperChecksOnceLocked()").substringBefore("private suspend fun checkWorkerStallWatchdog")
+        assertTrue(checks.contains("ApproximateLocation.check(context, settings)"))
         assertTrue(source("telemetry/TelemetryWorker.kt").contains("ApproximateLocation.check("))
         assertTrue(source("setup/PairingActivity.kt").contains("onSkip = if (precise && !ApproximateLocation.isSwitchedOff("))
     }
