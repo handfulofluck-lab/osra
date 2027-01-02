@@ -1297,6 +1297,9 @@ try {
         try {
             $first, $second = @($saved.GetValueNames() | Where-Object { $_ -in "$card|4", "$card|6" })
             if (-not $first -or -not $second) { throw 'The service has not saved both lists' }
+            # A stop that ran out of time leaves old ones here, in front of the first list. Then say that, not only where they are.
+            $left = @($saved.GetValueNames() | Where-Object { $_ -like '{00000624-*' }).Count
+            if ($left -gt 0) { throw "The stop before this left $left old connections. Wrong so far: $($wrong -join ' | ')" }
             foreach ($i in 1..5000) { $saved.SetValue("{00000624-0000-0000-0000-$('{0:x12}' -f $i)}|4", '') }
             $list = $saved.GetValue($second)
             $saved.DeleteValue($second)
@@ -1329,7 +1332,9 @@ try {
         if ((Wait-Until 20 { (Get-Service4).State -eq 'Stopped' }) -eq 0) { throw 'Windows did not notice the end' }
         Start-Service $serviceName
         if ((Wait-Until 60 { Test-Blocked $blocked }) -le 0) { $wrong += "round ${round}: the filter did not come back" }
+        $clock.Restart()
         Stop-Service $serviceName
+        Write-Host "  round ${round}: the normal stop took $($clock.ElapsedMilliseconds) ms"
         $now = Get-DnsPart
         if ($now -ne $ownLists) { $wrong += "round ${round}: $($now -replace "`n", '; ')" }
         Start-Service $serviceName
