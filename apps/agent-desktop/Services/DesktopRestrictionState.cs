@@ -122,6 +122,13 @@ public sealed class DesktopRestrictionState
         }
     }
 
+    /// <summary>A lock, a pause or the end of a given time is due or on its way, or nobody knows because the store was damaged.</summary>
+    internal bool Stands(int sessionId)
+    {
+        lock (_gate)
+            return TryGet(sessionId, out var entry) && (entry.Locked || entry.Paused || entry.WindDownAt is not null || entry.Unreadable);
+    }
+
     /// <summary>What the lock page has to say now, by the service's own record; null when nothing is locked.</summary>
     internal PageReason? PageFor(int sessionId, DateTime utcNow)
     {
