@@ -570,6 +570,324 @@ public sealed class WindowsUpdate626Tests
         Assert.Contains(rules, rule => rule.IdentityReference.Value == "S-1-5-32-544" && rule.FileSystemRights == System.Security.AccessControl.FileSystemRights.FullControl);
     }
 
+    // #626 follow-up 4 (Ahmed 8089783458 point 4): FileUpdateStore.LastError is what the updater reads as Unusable:
+    // an untrusted folder or a failed save makes it true; a save that works clears it. A damaged state file is not the
+    // folder's fault: a fresh memory, the store stays usable, the next save replaces it.
+    [Fact]
+    public void TheFileStoreIsUnusableWhileItsFolderIsNotTrustedOrCannotBeWritten()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "osra-update-unusable-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var untrusted = new FileUpdateStore(dir, directoryIsTrusted: _ => false, protect: _ => { });
+            Assert.False(untrusted.Unusable);
+            Assert.Equal(0, untrusted.Load().NewestBuild);
+            Assert.NotNull(untrusted.LastError);
+            Assert.True(untrusted.Unusable);
+            Assert.False(untrusted.Save(new UpdateMemory()));
+
+            var trusted = new FileUpdateStore(dir, directoryIsTrusted: _ => true, protect: _ => { }, fileSecurity: () => null);
+            Assert.True(trusted.Save(new UpdateMemory { NewestBuild = 7 }), trusted.LastError?.ToString());
+            Assert.False(trusted.Unusable);
+            Assert.Null(trusted.LastError);
+            Assert.Equal(7, trusted.Load().NewestBuild);
+            Assert.False(trusted.Unusable);
+
+            File.WriteAllText(Path.Combine(dir, "state.json"), "{ not json");
+            Assert.Equal(0, trusted.Load().NewestBuild);
+            Assert.False(trusted.Unusable);
+            Assert.True(trusted.Save(new UpdateMemory { NewestBuild = 8 }));
+            Assert.Equal(8, trusted.Load().NewestBuild);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch (Exception) { }
+        }
+    }
+
+    // #626 follow-up 4 (Ahmed 8089783458 point 4): an update store that cannot be used (untrusted/unwritable folder) is
+    // reported as a failed check with reason `storage`; no try is used, nothing is fetched, downloaded or installed, and
+    // the next look asks again. Once the folder works again the updater goes on by itself.
+    // Mutants: swallowing the store error (no report); counting a try; fetching or installing with a store that cannot save.
+    [Fact]
+    public async Task AnUnusableStoreIsReportedAsStorageFailureAndUsesNoTry()
+    {
+        var world = new World { RunningBuild = 4, Answer = (WindowsUpdate626Vectors.ValidJson, WindowsUpdate626Vectors.ValidSig) };
+        world.Store.Unusable = true;
+        world.Store.SaveResult = false;
+        var updater = world.Build();
+        world.Now += TimeSpan.FromMinutes(11);
+        await updater.LookAsync();
+
+        var report = updater.Report()!;
+        Assert.Equal("failed", report.Result);
+        Assert.Equal("storage", report.Problem!.Value.Code());
+        Assert.Null(report.Build); // nothing was ever accepted: no build to name
+        Assert.Equal("storage", report.Json("production")["failureCode"]);
+        Assert.Equal(0, world.Fetches);
+        Assert.Equal(0, world.Downloads);
+        Assert.Equal(0, world.Installs);
+        Assert.Equal(0, world.Store.Memory.Tries);
+        Assert.Equal(1, world.Log.Count(entry => entry == "event=update_failed reason=storage"));
+
+        world.Now += TimeSpan.FromMinutes(1); // still unusable: still reported, one log line, no try, nothing fetched
+        await updater.LookAsync();
+        Assert.Equal("storage", updater.Report()!.Problem!.Value.Code());
+        Assert.Equal(1, world.Log.Count(entry => entry == "event=update_failed reason=storage"));
+        Assert.Equal(0, world.Store.Memory.Tries);
+        Assert.Equal(0, world.Fetches);
+
+        world.Store.SaveResult = true; // the folder works again: the next look saves, fetches, downloads and installs
+        world.Now += TimeSpan.FromMinutes(1);
+        await updater.LookAsync();
+        Assert.False(world.Store.Unusable);
+        Assert.Equal(1, world.Fetches);
+        Assert.Equal(1, world.Downloads);
+        Assert.Equal(1, world.Installs);
+        Assert.Equal(0, world.Store.Memory.Tries);
+    }
+
+    // #626 follow-up 4 (lead 8092406238): a state file that cannot be read for a moment must not be overwritten with an
+    // empty memory. Load() runs once in the constructor; if another program holds the file, the memory starts empty and
+    // the store is unusable. The updater then reads again first; only a read that works — the file read, gone or
+    // damaged — is followed by a save. Meanwhile: storage, no try, nothing fetched or started. When the file is free
+    // again the old memory is back on its own: the two tries, the newest build and the waiting restart.
+    // Mutants: saving the empty memory over the good one after a failed read; not reading again; starting an install
+    // from the restored waiting memory.
+    [Fact]
+    public async Task AStateFileThatCouldNotBeReadIsNotOverwrittenAndItsWaitingRestartAndTriesComeBack()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "osra-update-read-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var store = new FileUpdateStore(dir, directoryIsTrusted: _ => true, protect: _ => { }, fileSecurity: () => null);
+        var statePath = Path.Combine(dir, "state.json");
+        try
+        {
+            var good = new UpdateMemory
+            {
+                NewestBuild = 5,
+                NewestRelease = new DateTimeOffset(2026, 12, 25, 0, 0, 0, TimeSpan.Zero),
+                FirstSeen = Now - TimeSpan.FromDays(2),
+                Tries = 2,
+                LastTry = Now - TimeSpan.FromDays(1),
+                RebootPending = new UpdateMemory.RebootWaiting { Build = 5, Sha256 = new string('a', 64) },
+            };
+            Assert.True(store.Save(good), store.LastError?.ToString());
+
+            // Another program holds the state file: the read in the constructor fails and the memory starts empty.
+            var world = new World
+            {
+                RunningBuild = 4,
+                StoreOverride = store,
+                Answer = (WindowsUpdate626Vectors.ValidJson, WindowsUpdate626Vectors.ValidSig),
+            };
+            var updater = (WindowsUpdater?)null;
+            using (new FileStream(statePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                updater = world.Build();
+                Assert.True(store.LoadFailed);
+                world.Now += TimeSpan.FromMinutes(11);
+                await updater.LookAsync(); // reads again first: still held -> storage, nothing fetched or started
+                Assert.Equal("storage", updater.Report()!.Problem!.Value.Code());
+                Assert.Equal(0, world.Fetches);
+                Assert.Equal(0, world.Downloads);
+                Assert.Equal(0, world.Installs);
+                Assert.Equal(1, world.Log.Count(entry => entry == "event=update_failed reason=storage"));
+            }
+
+            // The file was never overwritten: the good memory is still on disk (read with a separate reader, so the
+            // updater's own store keeps its unusable state until its next look).
+            var disk = new FileUpdateStore(dir, directoryIsTrusted: _ => true, protect: _ => { }, fileSecurity: () => null);
+            var onDisk = disk.Load();
+            Assert.Equal(5, onDisk.NewestBuild);
+            Assert.Equal(2, onDisk.Tries);
+            Assert.Equal(5, onDisk.RebootPending!.Build);
+
+            // The next look reads again first: the memory is back — two tries and the waiting restart — and nothing is
+            // started on top of the half-finished update.
+            world.Now += TimeSpan.FromMinutes(1);
+            await updater!.LookAsync();
+            Assert.Equal(0, world.Fetches);
+            Assert.Equal(0, world.Downloads);
+            Assert.Equal(0, world.Installs);
+            Assert.False(store.Unusable);
+            var back = disk.Load();
+            Assert.Equal(2, back.Tries);
+            Assert.Equal(5, back.RebootPending!.Build);
+            Assert.Equal(5, back.NewestBuild);
+            Assert.DoesNotContain(world.Log, entry => entry.StartsWith("event=update_installing", StringComparison.Ordinal));
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch (Exception) { }
+        }
+    }
+
+    // #626 follow-up 4 (lead 8093369468/8093386148; Codex 8093348791): Started() runs once, right after the constructor.
+    // If the state file could not be read then, Started() saw an empty memory and could not decide; its decision is
+    // remembered and made exactly once when the memory comes back. This start was the restart: build 5 waits, build 5
+    // runs and both programs beside it are build 5 -> installed, nothing waits any more; the newer manifest is taken
+    // afterwards. Mutants: forgetting the start check (the parent never reads installed); deciding twice.
+    [Fact]
+    public async Task AfterARefusedReadAtTheStartTheStartCheckRunsOnceWhenTheMemoryIsBackAndReportsInstalled()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "osra-update-start-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var store = new FileUpdateStore(dir, directoryIsTrusted: _ => true, protect: _ => { }, fileSecurity: () => null);
+        var statePath = Path.Combine(dir, "state.json");
+        try
+        {
+            Assert.True(store.Save(new UpdateMemory
+            {
+                NewestBuild = 5,
+                NewestRelease = new DateTimeOffset(2026, 12, 25, 0, 0, 0, TimeSpan.Zero),
+                RebootPending = new UpdateMemory.RebootWaiting { Build = 5, Sha256 = new string('a', 64) },
+            }), store.LastError?.ToString());
+            var world = new World
+            {
+                RunningBuild = 5,
+                TrayExeBuild = 5,
+                ServiceExeBuild = 5,
+                StoreOverride = store,
+                Answer = (WindowsUpdate626Vectors.NewerJson, WindowsUpdate626Vectors.NewerSig),
+            };
+            WindowsUpdater updater;
+            using (new FileStream(statePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                updater = world.Build();
+                updater.Started(); // the read failed: the decision is remembered, nothing is decided yet
+                Assert.Null(updater.Report());
+            }
+
+            await updater.LookAsync(); // reads again first, makes the start decision once: installed
+            Assert.Equal("installed", updater.Report()!.Result);
+            Assert.Equal(5, updater.Report()!.Build);
+            Assert.Equal(0, world.Fetches);
+            Assert.Equal(0, world.Installs);
+            Assert.Contains(world.Log, entry => entry == "event=updated build=5");
+            var disk = new FileUpdateStore(dir, directoryIsTrusted: _ => true, protect: _ => { }, fileSecurity: () => null);
+            var afterStart = disk.Load();
+            Assert.Null(afterStart.RebootPending);
+            Assert.Null(afterStart.InstallingNow);
+            Assert.Equal(0, afterStart.Tries);
+
+            // The regular look then takes the newer manifest and installs build 6.
+            world.Now += TimeSpan.FromMinutes(11);
+            await updater.LookAsync();
+            Assert.Equal(1, world.Fetches);
+            Assert.Equal(1, world.Downloads);
+            Assert.Equal(1, world.Installs);
+            Assert.Equal(6, disk.Load().NewestBuild);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch (Exception) { }
+        }
+    }
+
+    // #626 follow-up 4 (lead 8093386148; Codex 8093348791): the remembered start decision on a build that is still old
+    // (build 4 runs, build 5 waits): exactly one failed try, as Started() decides today; a second look counts nothing more.
+    [Fact]
+    public async Task AfterARefusedReadAtTheStartAStillOldBuildCountsOneFailedTryAndNoSecondOne()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "osra-update-start-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var store = new FileUpdateStore(dir, directoryIsTrusted: _ => true, protect: _ => { }, fileSecurity: () => null);
+        var statePath = Path.Combine(dir, "state.json");
+        try
+        {
+            Assert.True(store.Save(new UpdateMemory
+            {
+                NewestBuild = 5,
+                NewestRelease = new DateTimeOffset(2026, 12, 25, 0, 0, 0, TimeSpan.Zero),
+                Tries = 1,
+                RebootPending = new UpdateMemory.RebootWaiting { Build = 5, Sha256 = new string('a', 64) },
+            }), store.LastError?.ToString());
+            var world = new World
+            {
+                RunningBuild = 4,
+                TrayExeBuild = 4,
+                ServiceExeBuild = 4,
+                StoreOverride = store,
+                Answer = (WindowsUpdate626Vectors.ValidJson, WindowsUpdate626Vectors.ValidSig),
+            };
+            WindowsUpdater updater;
+            using (new FileStream(statePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                updater = world.Build();
+                updater.Started();
+            }
+
+            await updater.LookAsync();
+            Assert.Equal("failed", updater.Report()!.Result);
+            Assert.Equal(UpdateProblem.InstallerFailed, updater.Report()!.Problem);
+            Assert.Equal(5, updater.Report()!.Build);
+            var disk = new FileUpdateStore(dir, directoryIsTrusted: _ => true, protect: _ => { }, fileSecurity: () => null);
+            var afterStart = disk.Load();
+            Assert.Equal(2, afterStart.Tries); // one failed try more
+            Assert.Null(afterStart.RebootPending);
+
+            world.Now += TimeSpan.FromMinutes(1);
+            await updater.LookAsync();
+            Assert.Equal(2, disk.Load().Tries); // a second look counts nothing more
+            Assert.Equal(0, world.Fetches);
+            Assert.Equal(0, world.Installs);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch (Exception) { }
+        }
+    }
+
+    // #626 follow-up 4 (lead 8093369468 row 3; Codex 8093348791): a refused read at the start with InstallingNow of the
+    // build that runs now: the remembered start decision reports installed, not interrupted.
+    [Fact]
+    public async Task AfterARefusedReadAtTheStartTheInstallingBuildNowReportsInstalledNotInterrupted()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "osra-update-start-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var store = new FileUpdateStore(dir, directoryIsTrusted: _ => true, protect: _ => { }, fileSecurity: () => null);
+        var statePath = Path.Combine(dir, "state.json");
+        try
+        {
+            Assert.True(store.Save(new UpdateMemory
+            {
+                NewestBuild = 5,
+                NewestRelease = new DateTimeOffset(2026, 12, 25, 0, 0, 0, TimeSpan.Zero),
+                InstallingNow = new UpdateMemory.Installing { Build = 5, Sha256 = new string('a', 64), StartedAt = Now },
+            }), store.LastError?.ToString());
+            var world = new World
+            {
+                RunningBuild = 5,
+                TrayExeBuild = 5,
+                ServiceExeBuild = 5,
+                StoreOverride = store,
+                Answer = (WindowsUpdate626Vectors.ValidJson, WindowsUpdate626Vectors.ValidSig),
+            };
+            WindowsUpdater updater;
+            using (new FileStream(statePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                updater = world.Build();
+                updater.Started();
+            }
+
+            await updater.LookAsync();
+            Assert.Equal("installed", updater.Report()!.Result);
+            Assert.Equal(5, updater.Report()!.Build);
+            var disk = new FileUpdateStore(dir, directoryIsTrusted: _ => true, protect: _ => { }, fileSecurity: () => null);
+            var afterStart = disk.Load();
+            Assert.Null(afterStart.InstallingNow);
+            Assert.Equal(0, afterStart.Tries);
+            Assert.Contains(world.Log, entry => entry == "event=updated build=5");
+            Assert.DoesNotContain(world.Log, entry => entry.Contains("interrupted", StringComparison.OrdinalIgnoreCase));
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch (Exception) { }
+        }
+    }
+
     // MARK: #2287 / #624 — Windows too old, and closing the tray before an update
 
     [Fact]
@@ -942,6 +1260,9 @@ public sealed class WindowsUpdate626Tests
         public UpdateChannel Channel { get; init; } = Production();
         public int RunningBuild { get; set; }
         public FakeStore Store { get; init; } = new();
+
+        /// <summary>#626 follow-up 4 (lead 8092406238): a real FileUpdateStore for the row that locks the state file; the World's download bookkeeping still uses <see cref="Store"/>.</summary>
+        public IUpdateStore? StoreOverride { get; init; }
         public DateTimeOffset Now { get; set; } = WindowsUpdate626Tests.Now;
         public (byte[] Json, byte[] Signature)? Answer { get; init; }
         public UpdateProblem? DownloadProblem { get; init; }
@@ -962,7 +1283,7 @@ public sealed class WindowsUpdate626Tests
         public WindowsUpdater Build(int? runningBuild = null) => new(new UpdateEnvironment(
             Channel,
             runningBuild ?? RunningBuild,
-            Store,
+            StoreOverride ?? Store,
             () => Now,
             _ =>
             {
@@ -1004,12 +1325,29 @@ public sealed class WindowsUpdate626Tests
         public Dictionary<string, long> Packages { get; } = new();
         public bool SaveResult { get; set; } = true;
 
-        public UpdateMemory Load() => Memory.Clone();
+        /// <summary>#626 follow-up 4: the store cannot be used; a Save that works clears it, as FileUpdateStore.LastError.</summary>
+        public bool Unusable { get; set; }
+
+        /// <summary>#626 follow-up 4 (lead 8092406238): when set, Load cannot read the memory (an empty one comes back, store unusable).</summary>
+        public bool LoadFailed { get; set; }
+
+        public UpdateMemory Load()
+        {
+            if (!LoadFailed) return Memory.Clone();
+            Unusable = true;
+            return new UpdateMemory();
+        }
 
         public bool Save(UpdateMemory memory)
         {
-            if (!SaveResult) return false;
+            if (!SaveResult)
+            {
+                Unusable = true;
+                return false;
+            }
             Memory = memory.Clone();
+            Unusable = false;
+            LoadFailed = false;
             return true;
         }
 
