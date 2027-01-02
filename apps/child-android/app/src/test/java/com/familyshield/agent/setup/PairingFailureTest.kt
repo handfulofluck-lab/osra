@@ -32,6 +32,8 @@ class PairingFailureTest {
     fun `the log names the cause and never quotes an answer`() {
         assertTrue(PairingFailure.logLine(PairingFailure.ServerAnswer(503)).contains("503"))
         assertTrue(PairingFailure.logLine(UnknownHostException("api.osratech.com")).contains("UnknownHostException"))
+        // Mutant: the text of a lost connection is logged (Ahmed, osra#2606).
+        assertFalse(PairingFailure.logLine(UnknownHostException("api.osratech.com")).contains("osratech"))
         val quoted = IllegalStateException("Value {token: abc} cannot be converted")
         assertFalse(PairingFailure.logLine(quoted).contains("abc"))
         assertTrue(PairingFailure.logLine(quoted).contains("IllegalStateException"))
