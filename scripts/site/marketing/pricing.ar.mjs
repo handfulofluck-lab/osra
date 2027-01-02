@@ -36,7 +36,7 @@ export default {
     tiers: [
       {
         plate: "plan1-m",
-        alt: "بيت واحد وأمامه ثلاث كرات.", // verbatim copy.ar.mjs
+        alt: "ثلاثة أطفال أمام بيت.", // verbatim copy.ar.mjs
         name: "العائلة", // verbatim copy.ar.mjs
         children: `حتى ${PRICES.family.children} أطفال`, // PENDING ARABIC BUREAU REVIEW
         devices: `حتى ${PRICES.family.devices} من أجهزة الأطفال`, // PENDING ARABIC BUREAU REVIEW
@@ -60,7 +60,7 @@ export default {
       },
       {
         plate: "plan2-m",
-        alt: "بيتان متجاوران وأمامهما عشر كرات.", // verbatim copy.ar.mjs
+        alt: "عشرة أطفال أمام بيت.", // verbatim copy.ar.mjs
         name: "العائلة بلس", // verbatim copy.ar.mjs
         children: `حتى ${PRICES.plus.children} أطفال`, // PENDING ARABIC BUREAU REVIEW
         devices: `حتى ${PRICES.plus.devices} من أجهزة الأطفال`, // PENDING ARABIC BUREAU REVIEW

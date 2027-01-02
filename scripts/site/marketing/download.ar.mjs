@@ -28,9 +28,9 @@ export default {
       req: "«مدة استخدام الجهاز» من آبل · الحدود اليومية تتطلب iOS 17.4 أو أحدث · الرنين يتطلب iOS 26 أو أحدث", // PENDING ARABIC BUREAU REVIEW
       lines: [
         "حظر التطبيقات ووقت النوم من خلال «مدة استخدام الجهاز» من آبل", // verbatim copy.ar.mjs
-        "تصفية المحتوى الإباحي، مع إمكانية حظر حتى 50 موقعًا والسماح حتى 50 موقعًا", // PENDING ARABIC BUREAU REVIEW
+        "مواقع بعينها: حتى 50 موقعًا محظورًا و50 موقعًا مسموحًا به", // PENDING ARABIC BUREAU REVIEW
         "الأماكن المحفوظة، ومعرفة الموقع الآن، وزر الاستغاثة", // PENDING ARABIC BUREAU REVIEW
-        "قفل الهاتف (يُفتح تلقائيًا بعد 24 ساعة للأمان)، وإيقاف التطبيقات والمواقع مؤقتًا، وتشغيل الرنين", // PENDING ARABIC BUREAU REVIEW
+        "القفل، وإيقاف التطبيقات والمواقع مؤقتًا، والرنين", // PENDING ARABIC BUREAU REVIEW
         "لا تتوفر تنبيهات سلامة المحادثات على آيفون طفلك", // PENDING ARABIC BUREAU REVIEW
       ],
     },

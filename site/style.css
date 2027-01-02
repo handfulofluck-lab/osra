@@ -751,3 +751,5 @@ main a, footer a { overflow-wrap: anywhere; }
   .plan-tier.featured { border-color: var(--primary); }
   .plan-offer { border-color: var(--border); }
 }
+/* A list that follows its introduction stands clear of it. */
+.run .lede + .fixes, .run .comp-note + :not(.comp-note) { margin-block-start: clamp(2.5rem, 5vw, 4.5rem); }

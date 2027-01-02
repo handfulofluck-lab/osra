@@ -36,7 +36,7 @@ export default {
     tiers: [
       {
         plate: "plan1-m",
-        alt: "One house with three marbles in front of it.",
+        alt: "Three children in front of a house.",
         name: "Family",
         children: `Up to ${PRICES.family.children} children`,
         devices: `Up to ${PRICES.family.devices} children's devices`,
@@ -60,7 +60,7 @@ export default {
       },
       {
         plate: "plan2-m",
-        alt: "Two houses side by side with ten marbles in front of them.",
+        alt: "Ten children in front of a house.",
         name: "Family Plus",
         children: `Up to ${PRICES.plus.children} children`,
         devices: `Up to ${PRICES.plus.devices} children's devices`,
