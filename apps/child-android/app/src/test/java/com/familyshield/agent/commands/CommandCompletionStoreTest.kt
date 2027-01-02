@@ -431,6 +431,21 @@ class CommandCompletionStoreTest {
         assertEquals(LockState.MODE_NONE, LockState.mode(context))
     }
 
+    @Test
+    fun `newer Resume arrives first and older Unlock is refused with protection still open`() {
+        CommandCompletionStore.clear(context)
+        LockState.set(context, LockActivity.MODE_BEDTIME)
+        val acks = mutableListOf<Pair<String, CommandAckDto>>()
+        val olderUnlock = command("unlock", "unlock-older-than-resume", 1_000L)
+        val newerResume = command("resume", "resume-newer-first", 2_000L)
+
+        poll(listOf(newerResume, olderUnlock), acks, protectionEnded = true)
+
+        assertEquals(LockState.MODE_NONE, LockState.mode(context))
+        assertSuperseded(acks, olderUnlock.id)
+        assertEquals(1, acks.count { it.second.status == "ok" })
+    }
+
     private fun command(type: String, id: String, issuedAtMs: Long): DeviceCommandDto = DeviceCommandDto(
         id = id,
         type = type,

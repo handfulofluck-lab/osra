@@ -2,7 +2,10 @@ package com.familyshield.agent.commands
 
 import android.content.Context
 
-/** One process-wide decision and best-effort commit before ack; memory failure never blocks a new command. */
+/**
+ * One process-wide decision and best-effort commit before ack; memory failure never blocks a new command.
+ * Completed IDs grow with the command history until unpairing clears them.
+ */
 object CommandCompletionStore {
     const val REASON_SUPERSEDED = "superseded_by_newer_command"
     const val DETAIL_ALREADY_APPLIED = "already_applied"
