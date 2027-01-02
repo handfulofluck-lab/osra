@@ -154,6 +154,9 @@ class Parent {
     this.emailVerificationSent = true,
   });
 
+  /// The server's rule for reading a location, and for asking a device for one: only a guardian needs the permission.
+  bool get mayReadLocation => role != 'guardian' || permissions.contains('location');
+
   /// True while the parent must still confirm their address: the banner shows and the server holds back
   /// child data and pairing.
   bool get needsEmailVerification =>

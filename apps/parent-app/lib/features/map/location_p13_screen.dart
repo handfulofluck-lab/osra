@@ -244,6 +244,8 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
           final ping = locationAsync.valueOrNull;
           // #2230: place, age, battery and buttons of the card belong to one device, the one that sent the place.
           final cardDevice = deviceOfFix(ping, devices) ?? devices.firstOrNull;
+          // Without the location right, pulling down only loads the page again and no device is asked.
+          final mayLocate = overview.parent.mayReadLocation;
           final ringDevice = devices.where((d) => d.id == _ringingDeviceId).firstOrNull ?? cardDevice;
           final ringing = _ringingDeviceId != null && ringDevice?.id == _ringingDeviceId;
           final isIosDevice = ringDevice?.platform.toLowerCase() == 'ios';
@@ -261,7 +263,8 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
           }
 
           return RefreshIndicator(
-            onRefresh: () => _refreshLocation(focusedChild, cardDevice, sayWhich: devices.length > 1),
+            onRefresh: () =>
+                _refreshLocation(focusedChild, mayLocate ? cardDevice : null, sayWhich: devices.length > 1),
             child: SingleChildScrollView(
               key: const ValueKey('p13ScrollView'),
               physics: const AlwaysScrollableScrollPhysics(),
@@ -462,23 +465,24 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
                             spacing: AppSpace.sm,
                             runSpacing: AppSpace.sm,
                             children: [
-                              FilledButton.tonalIcon(
-                                key: const ValueKey('p13RefreshButton'),
-                                onPressed: _refreshing
-                                    ? null
-                                    : () => _refreshLocation(focusedChild, cardDevice, sayWhich: devices.length > 1),
-                                style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
-                                icon: _refreshing
-                                    ? const SizedBox(
-                                        width: 16,
-                                        height: 16,
-                                        child: CircularProgressIndicator(strokeWidth: 2),
-                                      )
-                                    : const Icon(Icons.refresh, size: 18),
-                                label: Text(
-                                  _refreshing ? l10n.locationP13Refreshing : l10n.locationP13Refresh,
+                              if (mayLocate)
+                                FilledButton.tonalIcon(
+                                  key: const ValueKey('p13RefreshButton'),
+                                  onPressed: _refreshing
+                                      ? null
+                                      : () => _refreshLocation(focusedChild, cardDevice, sayWhich: devices.length > 1),
+                                  style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+                                  icon: _refreshing
+                                      ? const SizedBox(
+                                          width: 16,
+                                          height: 16,
+                                          child: CircularProgressIndicator(strokeWidth: 2),
+                                        )
+                                      : const Icon(Icons.refresh, size: 18),
+                                  label: Text(
+                                    _refreshing ? l10n.locationP13Refreshing : l10n.locationP13Refresh,
+                                  ),
                                 ),
-                              ),
                               FilledButton.tonalIcon(
                                 key: const ValueKey('p13DirectionsButton'),
                                 onPressed: ping == null

@@ -1027,6 +1027,13 @@ export async function deviceRoutes(app: FastifyInstance) {
   app.post("/:id/command", { preHandler: [requireParent, requirePermission("devices"), requireFamily({ model: "device", hidePending: true })] }, async (req, reply) => {
     const parsed = CommandSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
+    // A location request needs the same right as reading the location (`requireGuardianRead("location")`).
+    if (parsed.data.command === "locate_now") {
+      const granted = await guardianPermissions(req);
+      if (granted && !granted.includes("location")) {
+        return reply.code(403).send({ error: "permission_required", permission: "location" });
+      }
+    }
     const { id } = req.params as { id: string };
     const user = req.user as AuthedUser & { sub: string };
     const device = (req as unknown as {

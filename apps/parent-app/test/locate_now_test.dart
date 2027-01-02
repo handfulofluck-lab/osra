@@ -258,4 +258,28 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     container.dispose();
   });
+
+  /// The server asks for the right to read a location; without it the button is not there.
+  /// Mutant: dropping `mayLocate` in the Location tab offers it to the guardian without the right.
+  for (final (who, role, permissions, offered) in [
+    ('a guardian without the location right', 'guardian', ['devices', 'alerts'], false),
+    ('a guardian with the location right', 'guardian', ['devices', 'location'], true),
+    ('a co-parent, who reads every location', 'co-parent', ['devices'], true),
+    ('the owner', 'owner', <String>[], true),
+  ]) {
+    testWidgets('Locate now is ${offered ? '' : 'not '}offered to $who', (tester) async {
+      final me = familyMeMixedDevices();
+      me['parent'] = {...me['parent'] as Map<String, dynamic>, 'role': role, 'permissions': permissions};
+      await tester.pumpWidget(ProviderScope(
+        overrides: [apiClientProvider.overrideWithValue(FakeApiClient(standardRoutes(familyMe: me)))],
+        child: localizedTestApp(const ChildDetailScreen(childId: 'child-1')),
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Location'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('No location reported yet'), findsOneWidget, reason: 'the tab itself is open');
+      expect(find.textContaining('Locate now'), offered ? findsNWidgets(2) : findsNothing);
+    });
+  }
 }

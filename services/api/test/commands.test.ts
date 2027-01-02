@@ -509,3 +509,79 @@ describe("ring command lifecycle (#760)", () => {
     });
   });
 });
+
+/**
+ * Asking a phone for its location needs `devices` and the right to read a location.
+ * Mutants: no check in the route (the guardian without `location` gets 200); `requirePermission("location")` instead of
+ * the read rule (the co-parent gets 403); the check on every command (the guardian's lock gets 403).
+ */
+describe("locate_now needs the right to read the location", () => {
+  beforeEach(() => {
+    resetPrismaMock();
+    vi.mocked(publishJson).mockClear();
+  });
+
+  async function post(role: string, permissions: string[], command: string, device: Record<string, unknown> = DEVICE) {
+    const { setDeviceWakeSender } = await import("../src/lib/push/notify.js");
+    const wake = vi.fn(async () => ({ status: "ok" }) as never);
+    setDeviceWakeSender(wake);
+    const app = await buildApp(deviceRoutes, "/v1/devices");
+    try {
+      prismaMock.parent.findUnique.mockResolvedValue({ id: "parent-1", familyId: "fam-1", role, permissions });
+      prismaMock.device.findUnique.mockResolvedValue(device);
+      const res = await app.inject({
+        method: "POST",
+        url: "/v1/devices/dev-1/command",
+        headers: authHeader(app),
+        payload: { command },
+      });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      return { res, wake };
+    } finally {
+      setDeviceWakeSender(null);
+      await app.close();
+    }
+  }
+
+  it.each([
+    ["a phone that can answer", DEVICE],
+    ["a phone that cannot answer", { ...DEVICE, locationGrant: "none", locationGrantReportedAt: new Date() }],
+  ])("refuses a guardian with devices but not location, for %s: no row, no wake", async (_name, device) => {
+    const { res, wake } = await post("guardian", ["devices", "rules", "alerts", "social"], "locate_now", device);
+    expect(res.statusCode).toBe(403);
+    expect(res.json()).toEqual({ error: "permission_required", permission: "location" });
+    expect(prismaMock.deviceCommand.create).not.toHaveBeenCalled();
+    expect(publishJson).not.toHaveBeenCalled();
+    expect(wake).not.toHaveBeenCalled();
+  });
+
+  it("still asks for devices: location alone is not enough", async () => {
+    const { res, wake } = await post("guardian", ["location"], "locate_now");
+    expect(res.statusCode).toBe(403);
+    expect(res.json()).toEqual({ error: "permission_required", permission: "devices" });
+    expect(prismaMock.deviceCommand.create).not.toHaveBeenCalled();
+    expect(wake).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a guardian with devices and location", "guardian", ["devices", "location"]],
+    ["the owner", "owner", []],
+    ["a co-parent, who reads every location", "co-parent", ["devices"]],
+  ])("queues it and wakes the phone for %s", async (_name, role, permissions) => {
+    const { res, wake } = await post(role, permissions, "locate_now");
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ published: true, status: "pending", type: "locate_now" });
+    expect(prismaMock.deviceCommand.create).toHaveBeenCalledTimes(1);
+    expect(publishJson).toHaveBeenCalledWith("device:dev-1:commands", expect.objectContaining({ type: "locate_now" }));
+    expect(wake).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["lock", "unlock", "pause", "resume", "ring", "stop_ring", "sos_clear", "pause_internet", "resume_internet", "bonus_time", "wind_down"])(
+    "leaves %s to the devices permission alone",
+    async (command) => {
+      const { res } = await post("guardian", ["devices"], command);
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ published: true, status: "pending", type: command });
+    },
+  );
+});

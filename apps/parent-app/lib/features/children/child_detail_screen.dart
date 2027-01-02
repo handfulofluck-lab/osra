@@ -1513,7 +1513,8 @@ class _LocationTabState extends ConsumerState<_LocationTab> {
           const <Device>[])
         resolveDeviceDisplayName(d, renameOverrides),
     ];
-    final locate = devices.isEmpty
+    final mayLocate = ref.watch(familyProvider).valueOrNull?.parent.mayReadLocation == true;
+    final locate = devices.isEmpty || !mayLocate
         ? null
         : Wrap(
             spacing: AppSpace.sm,
