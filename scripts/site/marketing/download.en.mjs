@@ -30,7 +30,7 @@ export default {
         "App blocking and bedtime through Apple's Screen Time",
         "Adult content filter plus up to 50 blocked and 50 allowed sites",
         "Saved places, Locate now and one-tap SOS",
-        "Lock (24-hour safety release), Pause apps and sites, Extra time and Ring",
+        "Lock (24-hour safety release), Pause apps and sites, and Ring",
         "No chat safety alerts on a child's iPhone",
       ],
     },
