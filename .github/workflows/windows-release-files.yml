@@ -1,0 +1,42 @@
+name: Windows release files
+
+# The files that the release computer signs (#625). Started by hand on the release commit, once its full Windows test is green.
+# No secret and no signature here. The log shows the SHA-256 of each list; the person who signs compares it by hand.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  files:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        rid: [win-x64, win-arm64]
+    steps:
+      # Each action by its full commit, because what runs here makes the files that we sign.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0 # the next step needs the history
+      - name: Stop when this commit is not in main
+        shell: pwsh
+        run: |
+          git merge-base --is-ancestor $env:GITHUB_SHA refs/remotes/origin/main
+          if ($LASTEXITCODE -ne 0) { throw "Not in main: $env:GITHUB_SHA" }
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Build the files and their list
+        shell: pwsh
+        run: ./scripts/windows-release/make-release-files.ps1 -RuntimeIdentifier $env:RID -OutputDir release-files -Commit $env:GITHUB_SHA -Run $env:GITHUB_RUN_ID
+        env:
+          RID: ${{ matrix.rid }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: OSRA.Windows-release-files-${{ matrix.rid }}
+          path: release-files
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 14
