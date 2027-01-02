@@ -459,7 +459,10 @@ class GalleryFamily {
         alert('al-place', 'info', 'geofence', const Duration(hours: 52),
             acknowledged: true, metadata: {'bodyKey': 'alertBodyGeofenceGeneric'}),
         alert('al-help', 'info', 'helpline_visit', const Duration(hours: 53),
-            acknowledged: true, metadata: {'bodyKey': 'alertBodyHelplineVisitNoName'}),
+            acknowledged: true, metadata: {
+          'bodyKey': 'alertBodyHelplineVisitNoName',
+          'happenedAt': now.subtract(const Duration(hours: 79)).toUtc().toIso8601String(),
+        }),
       ];
 
   Map<String, dynamic> _app(String packageId, String name, String category, int minutes, int today, [int? limit]) => {

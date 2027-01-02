@@ -38,6 +38,7 @@ import '../alerts/alert_acknowledge_button.dart';
 import '../alerts/alert_detail_screen.dart';
 import '../alerts/app_alert_presentation.dart';
 import '../alerts/blocked_attempt_text.dart';
+import '../alerts/late_crossing_text.dart';
 import '../alerts/time_request_actions.dart';
 import '../alerts/suggestive_site_action.dart';
 import '../rules/active_window.dart';
@@ -2253,9 +2254,15 @@ class AlertTile extends ConsumerWidget {
           formatSuggestiveSiteBody(alert, l10n, childName: child?.displayName),
         _ => '',
       };
-      genericSubtitleText = detail.isEmpty
+      final lateSentence = (isInstallRequest || alert.category == 'helpline_visit')
+          ? lateEventSentence(context, alert, now: ref.watch(clockProvider)())
+          : null;
+      final baseSubtitle = detail.isEmpty
           ? (isTimeRequest && when.isEmpty ? category : '$category · $when')
           : (when.isEmpty ? detail : '$detail · $when');
+      genericSubtitleText = lateSentence == null
+          ? baseSubtitle
+          : '$baseSubtitle · $lateSentence';
     }
 
     final Widget? newBadge = newSinceCount > 0

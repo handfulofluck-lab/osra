@@ -142,6 +142,36 @@ const NOT_BOUND_TO_PERIOD: ReadonlySet<string> = new Set(["sos", "ring", "tamper
  */
 const JUDGED_BY_CAPTURE: ReadonlySet<string> = new Set(["helpline_visit", "install_request"]);
 
+/** From strictly over an hour late on, the alert tells the parent when the event actually happened (#2687 follow-up). */
+export const LATE_CAPTURE_MS = 60 * 60_000;
+/** The phone holds waiting alerts for up to 7 days (ADR-0094); anything older is not believed. */
+export const MAX_CAPTURED_AGO_MS = 7 * 24 * 60 * 60_000;
+
+/**
+ * When a delayed `helpline_visit` or `install_request` actually happened, derived solely from the server's
+ * arrival clock minus the phone's monotonic `capturedAgoMs`. Returns `null` when on time (<= 1 h), missing,
+ * out of bounds (> 7 days or negative), non-integer, or for any other category.
+ */
+export function lateCapturedAt(
+  category: string,
+  capturedAgoMs: unknown,
+  arrivedAt: Date,
+): { happenedAt: string; delayMinutes: number } | null {
+  if (!JUDGED_BY_CAPTURE.has(category)) return null;
+  if (typeof capturedAgoMs !== "number" || !Number.isSafeInteger(capturedAgoMs)) return null;
+  if (capturedAgoMs <= LATE_CAPTURE_MS || capturedAgoMs > MAX_CAPTURED_AGO_MS) return null;
+  return {
+    happenedAt: new Date(arrivedAt.getTime() - capturedAgoMs).toISOString(),
+    delayMinutes: Math.floor(capturedAgoMs / 60_000),
+  };
+}
+
+function formatLateCaptureDelay(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
+}
+
 type AuthedUser = { sub: string; familyId: string };
 
 function updateBlockedAlertBody(reason: "notifications_blocked" | "verification_refused" | "system_blocked"): string {
@@ -537,6 +567,8 @@ export async function alertsRoutes(app: FastifyInstance) {
       openGrant: _openGrant,
       openGrantRang: _openGrantRang,
       awaitingAct: _awaitingAct,
+      happenedAt: _happenedAt,
+      crossedAt: _crossedAt,
       ...rawClientMetadata
     } = parsed.data.metadata ?? {};
     const metadata = stripReservedSosMetadata(rawClientMetadata) ?? {};
@@ -832,6 +864,14 @@ export async function alertsRoutes(app: FastifyInstance) {
       effectiveTitle = resolvedHelpline.title;
       effectiveBody = resolvedHelpline.body;
       effectiveSeverity = "warning";
+    }
+
+    // #2687 follow-up: when a help-service or new-app alert waited more than an hour offline, stamp the
+    // server-computed event time so the parent never reads an old event as just now.
+    const lateCapture = lateCapturedAt(category, parsed.data.capturedAgoMs, arrivedAt);
+    if (lateCapture) {
+      acceptedMetadata = { ...acceptedMetadata, happenedAt: lateCapture.happenedAt };
+      effectiveBody = `${effectiveBody} This was ${formatLateCaptureDelay(lateCapture.delayMinutes)} before the phone could report it.`;
     }
 
     // Claude's ruling on #841 finding 5: while the site-name flag is off, a blocked site is a count with no
