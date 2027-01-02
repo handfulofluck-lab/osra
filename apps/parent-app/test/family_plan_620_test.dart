@@ -484,6 +484,17 @@ void main() {
       expect(rig.billing.buys, isEmpty);
     });
 
+    // #2500: paid during the free days, and the store's message never reached the server. Mutant: ask only without a trial.
+    for (final days in [9, 0]) {
+      testWidgets('Home alone reports it, ${days > 0 ? 'during' : 'after'} the free trial', (tester) async {
+        final rig = _Rig(plan: _trial(days))
+          ..billing.owned = const [StorePurchase(status: StorePurchaseStatus.restored, proof: 'lost')];
+        await rig.pump(tester, home: const Scaffold(body: PlanBanner()));
+        expect(rig.reports.single.body['purchaseToken'], 'lost');
+        expect(rig.billing.buys, isEmpty);
+      });
+    }
+
     testWidgets('while the server has not answered about a restored purchase, nothing can be bought',
         (tester) async {
       final answer = Completer<Object?>();

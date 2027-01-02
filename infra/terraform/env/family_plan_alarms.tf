@@ -27,7 +27,7 @@ locals {
       period      = 7200
       description = "A Google refund has had no answer from Play for 24 hours, so the plan is still on (osra-security#230). Check the server's access to Google Play."
     }
-    # The next three are written by each run of the pause job, every 10 minutes while they last.
+    # The next five are written by each run of the pause job, every 10 minutes while they last.
     "service-pause-stopped" = {
       event       = "service_pause.stopped"
       metric      = "ServicePauseStopped"
@@ -45,6 +45,18 @@ locals {
       metric      = "ServicePauseNotWarned"
       period      = 1800
       description = "A parent could not be warned by e-mail, so that family is not paused (#2024). Check the e-mail service. If the address refuses, ask the family owner to correct it: docs/ops/runbook-service-pause.md."
+    }
+    "service-pause-trial-not-plausible" = {
+      event       = "service_pause.trial_not_plausible"
+      metric      = "ServicePauseTrialNotPlausible"
+      period      = 1800
+      description = "A free trial has no start, no end or lasts less than promised, so that family is neither warned nor paused (#2484). A data bug: docs/ops/runbook-service-pause.md."
+    }
+    "service-pause-trials-unexplained" = {
+      event       = "service_pause.trials_unexplained"
+      metric      = "ServicePauseTrialsUnexplained"
+      period      = 1800
+      description = "More free trials were paused within 24 hours than began that long ago (#2484). Nothing is stopped. Find out why: docs/ops/runbook-service-pause.md."
     }
   } : {}
 }

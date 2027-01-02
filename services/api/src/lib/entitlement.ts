@@ -7,7 +7,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { Prisma, type FamilyPurchase } from "@prisma/client";
 import { prisma } from "../db.js";
 import { announceService } from "./pausedDevices.js";
-import { resumeService, withoutStore } from "./servicePause.js";
+import { endStillAnnounced, resumeService, withoutStore } from "./servicePause.js";
 import { decryptSecret, encryptSecret, isEncryptedSecret } from "./secretVault.js";
 
 /** `grant` is an admin-created finite period, not a store purchase. */
@@ -431,7 +431,9 @@ class PrismaEntitlementStore implements EntitlementStore {
         });
       }
       // #2024: a payment ends a pause at once, in the same step, so the two can never disagree.
-      resumed = await resumeService(tx, change.familyId, new Date());
+      const repeatsEnd = state === "active" && !change.autoRenews && existing?.status === "active" && !existing.autoRenews &&
+        existing.expiresAt?.getTime() === expiresAt?.getTime() && (await endStillAnnounced(tx, change.familyId, storeRefHash));
+      resumed = !repeatsEnd && (await resumeService(tx, change.familyId, new Date()));
       if (existing && isGranting(existing.status as EntitlementState)) return applied;
       // An admin grant and a trial charged nobody, so they are never the other half of a double payment.
       const other = await tx.familyPurchase.findFirst({
