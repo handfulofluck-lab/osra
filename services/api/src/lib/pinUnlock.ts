@@ -339,6 +339,8 @@ async function pinState(
     const opening = await tx.pinOpening.findUnique({ where: { deviceId: device.id } });
     if (!opening || opening.reportId !== report.id) return null;
     const since = Math.max(reportedAt, opening.openedAt.getTime() + 1);
+    // Without the phone's clock it can have happened at any time since the opening, so each later word of a parent counts.
+    const earliest = report.waitedMs === undefined ? opening.openedAt : new Date(since);
 
     const commands: WrittenCommand[] = [];
     for (const type of opening.ended) {
@@ -351,7 +353,7 @@ async function pinState(
       const confirmed = await tx.deviceCommand.findMany({
         where: {
           deviceId: device.id, type: { in: isInternet ? [type, ending] : [...SCREEN_COMMANDS] },
-          status: "acked", ackedAt: { gte: new Date(since) },
+          status: "acked", ackedAt: { gte: earliest },
         },
         select: { result: true },
       });
@@ -359,10 +361,12 @@ async function pinState(
       const later = confirmed.some(({ result }) => !WRITTEN_HERE.has((result as { reason?: string } | null)?.reason ?? ""));
       if (later) continue;
       const latest = await tx.deviceCommand.findFirst({
-        where: { ...pair, status: "acked" }, orderBy: { createdAt: "desc" }, select: { type: true, createdAt: true },
+        where: { ...pair, status: "acked" }, orderBy: { createdAt: "desc" }, select: { type: true, createdAt: true, result: true },
       });
       const wanted = isOn ? type : ending;
       if (!latest || latest.type === wanted) continue;
+      // What ended never comes back in the same opening: this is a late copy of an earlier report.
+      if (isOn && (latest.result as { reason?: string } | null)?.reason === "pin_return_ended") continue;
       const at = await placeFor(tx, device.id, wanted, since, latest.createdAt, now);
       commands.push(await writeDone(tx, device.id, wanted, at, now, isOn ? "pin_time_over" : "pin_return_ended"));
     }

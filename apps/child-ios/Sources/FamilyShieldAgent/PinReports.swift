@@ -79,8 +79,10 @@ public enum PinReports {
     public static func flush(_ identity: AgentIdentity, client: CommandClient = CommandClient(),
                              clock: SosClock? = .now()) async -> Bool {
         for report in load() where !(holdsUnlocks && report.isUnlock) {
-            // The server drops a return whose unlock it doesn't know yet.
-            if let unlock = report.returnOf, load().contains(where: { $0.id == unlock }) { continue }
+            // In order for one opening: the server drops a return whose unlock it doesn't know yet, and a return that
+            // arrives after its own end would read as locked.
+            if let unlock = report.returnOf, load().prefix(while: { $0.id != report.id })
+                .contains(where: { $0.id == unlock || $0.returnOf == unlock }) { continue }
             var settled = report.deviceId != identity.deviceId
             if !settled {
                 guard let request = request(report, identity, clock) else { continue }

@@ -493,6 +493,53 @@ describeDatabase("a phone opened with the parent PIN for a chosen time, on real 
     expect(await state(d, LOCK)).toMatchObject({ type: "lock", id: sent.id });
   });
 
+  /**
+   * Codex and Ahmed on #2708: after a restart the phone has no running clock, so its report says no time.
+   * Mutant: count it from the last contact -> the parent reads "open" for a phone that a parent closed.
+   */
+  it("a report without a time never goes against a parent's confirmed word", async () => {
+    for (const type of ["lock", "pause"]) {
+      const d = await phone([type], 60);
+      const id = await open(d, -45, 0);
+      await relock(d, id, -30, 0);
+      await confirmed(d, type);
+      const seen = { ...d, lastSeen: at(1) };
+      await recordPinState(seen, { id, screen: false }, at(2));
+      expect(await state(d, type === "lock" ? LOCK : PAUSE), type).toMatchObject({ type });
+      // Without a parent's word it counts.
+      const alone = await phone([type], 60);
+      const opened = await open(alone, -45, 0);
+      await relock(alone, opened, -30, 0);
+      await recordPinState({ ...alone, lastSeen: at(1) }, { id: opened, screen: false }, at(2));
+      expect(await state(alone, type === "lock" ? LOCK : PAUSE), type).toMatchObject({ type: type === "lock" ? "unlock" : "resume" });
+    }
+  });
+
+  /** Two parts of the app can send the same report at once. Mutant: no check -> "internet paused" after its end. */
+  it("a late copy of an earlier report doesn't bring back what ended", async () => {
+    const d = await phone(["pause_internet"], 60);
+    const id = await open(d, -40, 0);
+    await changed(d, id, -25, { internet: true }, 0);
+    await changed(d, id, -5, { internet: false }, 0);
+    await changed(d, id, -1, { internet: true }, 0);
+    await relock(d, id, -25, 1);
+    expect(await state(d, INTERNET)).toMatchObject({ type: "resume_internet" });
+  });
+
+  /** The phone's order after a return without a place: first the return, then its end (`PinReports.flush`). */
+  it("a return that had to wait and then its end leave the phone open", async () => {
+    const d = await phone(["lock"], 60);
+    const id = await open(d, -40, 0);
+    const waiting = await command(d.id, "pause", -40);
+    await prisma.deviceCommand.update({ where: { id: waiting.id }, data: { createdAt: new Date(at(-40).getTime() + 1) } });
+    expect(await relock(d, id, -25, 0)).toBe(false);
+    await prisma.deviceCommand.update({ where: { id: waiting.id }, data: { status: "expired" } });
+    expect(await relock(d, id, -25, 1)).toBe(true);
+    expect(await changed(d, id, -5, { screen: false }, 1)).toBe(true);
+    expect(await state(d, LOCK)).toMatchObject({ type: "unlock" });
+    expect(await opening(d)).toBeNull();
+  });
+
   it("an unknown id changes nothing, and the end of protection removes the opening", async () => {
     const d = await phone(["lock"]);
     await open(d, 0);

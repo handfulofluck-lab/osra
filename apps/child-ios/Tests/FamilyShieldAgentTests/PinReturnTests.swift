@@ -810,7 +810,21 @@ final class PinReturnTests: XCTestCase {
         StubProtocol.responder = { request in (request.url?.lastPathComponent == "pin-unlock" ? 204 : 500, Data()) }
         let waiting = await PinReports.flush(identity, client: client, clock: clock(16))
         XCTAssertFalse(waiting, "a return never holds back a Lock")
-        let requests = StubProtocol.requests
+        // Mutant: go on after 429 -> the return arrives after its end, and the parents read "locked" for an open phone.
+        let next = UUID()
+        PinReports.addUnlock(id: next, openMinutes: nil, clock: clock(16))
+        StubProtocol.responder = { request in (request.url?.lastPathComponent == "pin-relock" ? 429 : 204, Data()) }
+        let refused = await PinReports.flush(identity, client: client, clock: clock(16))
+        XCTAssertFalse(refused, "another unlock doesn't wait for it")
+        XCTAssertEqual(StubProtocol.requests.map { $0.request.url?.lastPathComponent },
+                       ["pin-unlock", "pin-relock", "pin-relock", "pin-unlock"])
+        XCTAssertEqual(PinReports.load().map(\.returnOf), [id, id], "kept until the server has it")
+        StubProtocol.responder = { _ in (204, Data()) }
+        await PinReports.flush(identity, client: client, clock: clock(16))
+        XCTAssertTrue(PinReports.load().isEmpty)
+        let sent = StubProtocol.requests
+        XCTAssertEqual(sent.count, 6)
+        let requests = [sent[0], sent[4], sent[5]]
         XCTAssertEqual(requests.map { $0.request.url?.path }, ["/v1/devices/dev-1/pin-unlock", "/v1/devices/dev-1/pin-relock",
                                                                   "/v1/devices/dev-1/pin-state"])
         let bodies = try requests.map { try XCTUnwrap(JSONSerialization.jsonObject(with: $0.body) as? [String: Any]) }
@@ -822,7 +836,6 @@ final class PinReturnTests: XCTestCase {
         XCTAssertEqual(bodies.map { $0["screen"] as? Bool }, [nil, true, false])
         XCTAssertEqual(bodies.map { $0["internet"] as? Bool }, [nil, false, nil])
         XCTAssertNil(bodies[2]["locked"])
-        XCTAssertEqual(PinReports.load().map(\.returnOf), [id, id], "kept until the server has it")
     }
 
     /// Mutant: report before anything opened -> the parents read that a locked phone is open.
