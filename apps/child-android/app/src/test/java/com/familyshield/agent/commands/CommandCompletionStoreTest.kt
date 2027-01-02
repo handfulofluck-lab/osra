@@ -79,7 +79,7 @@ class CommandCompletionStoreTest {
     }
 
     @Test
-    fun `a local relock confirms the old unlock without opening again`() {
+    fun `a local relock refuses the old unlock instead of opening again`() {
         var runs = 0
         val action = {
             runs += 1
@@ -92,13 +92,13 @@ class CommandCompletionStoreTest {
 
         assertEquals(2, runs)
         assertEquals(
-            CommandOutcome.Applied(mapOf(CommandCompletionStore.DETAIL_ALREADY_APPLIED to "true")),
+            CommandOutcome.Refused(CommandCompletionStore.REASON_SUPERSEDED),
             repeated,
         )
     }
 
     @Test
-    fun `a later lock command confirms the earlier unlock without running it again`() {
+    fun `a later lock command refuses the earlier unlock`() {
         var runs = 0
         val action = {
             runs += 1
@@ -111,7 +111,7 @@ class CommandCompletionStoreTest {
 
         assertEquals(2, runs)
         assertEquals(
-            CommandOutcome.Applied(mapOf(CommandCompletionStore.DETAIL_ALREADY_APPLIED to "true")),
+            CommandOutcome.Refused(CommandCompletionStore.REASON_SUPERSEDED),
             repeated,
         )
     }
@@ -256,7 +256,7 @@ class CommandCompletionStoreTest {
 
         assertEquals(33, runs)
         assertEquals(
-            CommandOutcome.Applied(mapOf(CommandCompletionStore.DETAIL_ALREADY_APPLIED to "true")),
+            CommandOutcome.Refused(CommandCompletionStore.REASON_SUPERSEDED),
             repeated,
         )
     }
@@ -278,6 +278,82 @@ class CommandCompletionStoreTest {
     }
 
     @Test
+    fun `only the exact latest receipt says already applied`() {
+        for (issuedAtMs in listOf<Long?>(null, 1_000L)) {
+            CommandCompletionStore.clear(context)
+            var runs = 0
+            val action = {
+                runs += 1
+                CommandOutcome.Applied()
+            }
+            CommandCompletionStore.execute(context, "unlock", "unlock-a", issuedAtMs, action)
+            CommandCompletionStore.execute(context, "unlock", "unlock-b", issuedAtMs, action)
+
+            val older = CommandCompletionStore.execute(context, "unlock", "unlock-a", issuedAtMs, action)
+            val latest = CommandCompletionStore.execute(context, "unlock", "unlock-b", issuedAtMs, action)
+
+            assertEquals("issuedAtMs=$issuedAtMs", 2, runs)
+            assertEquals(CommandOutcome.Refused(CommandCompletionStore.REASON_SUPERSEDED), older)
+            assertEquals(
+                CommandOutcome.Applied(mapOf(CommandCompletionStore.DETAIL_ALREADY_APPLIED to "true")),
+                latest,
+            )
+        }
+    }
+
+    @Test
+    fun `a completed Resume is not an Unlock receipt`() {
+        var runs = 0
+        val action = {
+            runs += 1
+            CommandOutcome.Applied()
+        }
+        CommandCompletionStore.execute(context, "resume", "shared-id", action = action)
+
+        val outcome = CommandCompletionStore.execute(context, "unlock", "shared-id", action = action)
+
+        assertEquals(1, runs)
+        assertEquals(CommandOutcome.Refused(CommandCompletionStore.REASON_SUPERSEDED), outcome)
+    }
+
+    @Test
+    fun `editor creation failure still applies a new unlock`() {
+        val prefs = Mockito.mock(SharedPreferences::class.java)
+        val broken = Mockito.mock(Context::class.java)
+        Mockito.`when`(broken.getSharedPreferences(Mockito.anyString(), Mockito.anyInt())).thenReturn(prefs)
+        Mockito.`when`(prefs.edit()).thenThrow(IllegalStateException("editor unavailable"))
+        var runs = 0
+
+        val outcome = CommandCompletionStore.execute(broken, "unlock", "unlock-editor") {
+            runs += 1
+            CommandOutcome.Applied()
+        }
+
+        assertTrue(outcome is CommandOutcome.Applied)
+        assertEquals(1, runs)
+    }
+
+    @Test
+    fun `preference write failure still applies a new unlock`() {
+        val editor = Mockito.mock(SharedPreferences.Editor::class.java)
+        val prefs = Mockito.mock(SharedPreferences::class.java)
+        val broken = Mockito.mock(Context::class.java)
+        Mockito.`when`(broken.getSharedPreferences(Mockito.anyString(), Mockito.anyInt())).thenReturn(prefs)
+        Mockito.`when`(prefs.edit()).thenReturn(editor)
+        Mockito.`when`(editor.putLong(Mockito.anyString(), Mockito.anyLong()))
+            .thenThrow(IllegalStateException("write unavailable"))
+        var runs = 0
+
+        val outcome = CommandCompletionStore.execute(broken, "unlock", "unlock-put") {
+            runs += 1
+            CommandOutcome.Applied()
+        }
+
+        assertTrue(outcome is CommandOutcome.Applied)
+        assertEquals(1, runs)
+    }
+
+    @Test
     fun `real poller restart keeps newer Lock above old Unlock and Resume`() {
         val acks = mutableListOf<Pair<String, CommandAckDto>>()
         val oldUnlock = command("unlock", "unlock-old", 1_000L)
@@ -288,7 +364,7 @@ class CommandCompletionStoreTest {
         poll(listOf(oldUnlock), acks)
 
         assertEquals(LockActivity.MODE_LOCKED, LockState.mode(context))
-        assertAlreadyApplied(acks, oldUnlock.id)
+        assertSuperseded(acks, oldUnlock.id)
         poll(listOf(command("unlock", "unlock-new", 3_000L)), acks)
         assertEquals(LockState.MODE_NONE, LockState.mode(context))
 
@@ -300,7 +376,7 @@ class CommandCompletionStoreTest {
         poll(listOf(oldResume), acks)
 
         assertEquals(LockActivity.MODE_LOCKED, LockState.mode(context))
-        assertAlreadyApplied(acks, oldResume.id)
+        assertSuperseded(acks, oldResume.id)
         poll(listOf(command("unlock", "unlock-after-resume", 6_000L)), acks)
         assertEquals(LockState.MODE_NONE, LockState.mode(context))
     }
@@ -309,9 +385,9 @@ class CommandCompletionStoreTest {
     fun `real poller restart confirms old Lock after parent PIN Unlock without relocking`() {
         val acks = mutableListOf<Pair<String, CommandAckDto>>()
         val oldLock = command("lock", "lock-before-pin", 1_000L)
-        val pinUnlock = command("unlock", "unlock-parent-pin", 2_000L)
-        poll(listOf(oldLock, pinUnlock), acks, lostAckIds = setOf(oldLock.id))
-        assertEquals(LockState.MODE_NONE, LockState.mode(context))
+        poll(listOf(oldLock), acks, lostAckIds = setOf(oldLock.id))
+        assertEquals(LockActivity.MODE_LOCKED, LockState.mode(context))
+        LockState.clear(context)
 
         poll(listOf(oldLock), acks)
 
@@ -336,11 +412,36 @@ class CommandCompletionStoreTest {
         }
     }
 
+    @Test
+    fun `real 428 release accepts fresh Unlock with absent or equal time after restart`() {
+        val acks = mutableListOf<Pair<String, CommandAckDto>>()
+        poll(listOf(command("lock", "lock-before-release", 2_000L)), acks)
+        val untimedUnlock = DeviceCommandDto(id = "unlock-release-untimed", type = "unlock")
+
+        poll(listOf(untimedUnlock), acks, releaseResponse = true)
+        assertEquals(LockState.MODE_NONE, LockState.mode(context))
+        poll(listOf(untimedUnlock), acks, releaseResponse = true)
+
+        assertEquals(LockState.MODE_NONE, LockState.mode(context))
+        assertAlreadyApplied(acks, untimedUnlock.id)
+        CommandCompletionStore.clear(context)
+        poll(listOf(command("lock", "lock-equal-release", 1_000L)), acks)
+        val equalUnlock = command("unlock", "unlock-release-equal", 1_000L)
+        poll(listOf(equalUnlock), acks, releaseResponse = true)
+        assertEquals(LockState.MODE_NONE, LockState.mode(context))
+    }
+
     private fun command(type: String, id: String, issuedAtMs: Long): DeviceCommandDto = DeviceCommandDto(
         id = id,
         type = type,
         ts = java.time.Instant.ofEpochMilli(issuedAtMs).toString(),
     )
+
+    private fun assertSuperseded(acks: List<Pair<String, CommandAckDto>>, id: String) {
+        val ack = acks.last { it.first == id }
+        assertEquals("failed", ack.second.status)
+        assertEquals(CommandCompletionStore.REASON_SUPERSEDED, ack.second.detail?.get("reason"))
+    }
 
     private fun assertAlreadyApplied(acks: List<Pair<String, CommandAckDto>>, id: String) {
         val ack = acks.last { it.first == id }
@@ -353,10 +454,18 @@ class CommandCompletionStoreTest {
         acks: MutableList<Pair<String, CommandAckDto>>,
         lostAckIds: Set<String> = emptySet(),
         protectionEnded: Boolean = false,
+        releaseResponse: Boolean = false,
     ) = runBlocking {
         val api = Mockito.mock(ApiService::class.java) { invocation ->
             when (invocation.method.name) {
-                "getCommandsWithCadence" -> Response.success(commands)
+                "getCommandsWithCadence" -> if (releaseResponse) {
+                    Response.error<List<DeviceCommandDto>>(
+                        428,
+                        okhttp3.ResponseBody.create(null, "{}"),
+                    )
+                } else {
+                    Response.success(commands)
+                }
                 "ackCommand" -> {
                     val id = invocation.getArgument<String>(1)
                     val ack = invocation.getArgument<CommandAckDto>(2)
@@ -378,10 +487,14 @@ class CommandCompletionStoreTest {
         Mockito.`when`(settings.deviceId()).thenReturn("device-1")
         Mockito.`when`(settings.pushToken()).thenReturn("push-token")
         Mockito.`when`(settings.uploadedPushToken()).thenReturn("push-token")
-        Mockito.`when`(consent.isPaused()).thenReturn(protectionEnded)
+        Mockito.`when`(consent.isPaused()).thenReturn(protectionEnded || releaseResponse)
         Mockito.`when`(consent.protectionEnd()).thenReturn(
-            if (protectionEnded) ProtectionEnd.Kind.FINAL else null,
+            if (protectionEnded || releaseResponse) ProtectionEnd.Kind.FINAL else null,
         )
+        if (releaseResponse) {
+            Mockito.`when`(consent.onReadRefused(Mockito.eq(428), Mockito.any()))
+                .thenReturn(ProtectionEnd.Answer(ProtectionEnd.Kind.FINAL, commands))
+        }
         Mockito.`when`(rules.refresh()).thenReturn(null)
         Mockito.`when`(deviceAdmin.lockNow()).thenReturn(true)
         val dispatcher = CommandDispatcher(
@@ -397,7 +510,12 @@ class CommandCompletionStoreTest {
         )
         val poller = CommandPoller(context, api, settings, dispatcher, unlinkPolicy, unlinker, consent, rules)
 
-        poller.pollOnce()
+        val result = runCatching { poller.pollOnce() }
+        if (releaseResponse) {
+            assertEquals(428, (result.exceptionOrNull() as? retrofit2.HttpException)?.code())
+        } else {
+            result.getOrThrow()
+        }
     }
 
     @Test

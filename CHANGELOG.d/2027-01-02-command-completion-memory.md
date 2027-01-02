@@ -1,2 +1,2 @@
 ### Android remembers completed parent commands (osra-security#301)
-- Repeated Lock or Unlock commands are confirmed without applying their effect again, including after a later local relock. Validation on this PC is pending.
+- Repeated Lock, Unlock or Resume commands are confirmed without applying their effect again, including after a restart or a later local relock. Local validation: Play 3,450 and Full 3,544 JVM tests, with focused receipt, storage-failure and 428-release cases.
