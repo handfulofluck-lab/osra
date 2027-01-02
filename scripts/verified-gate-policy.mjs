@@ -115,30 +115,36 @@ const R3_PATHS = [
   // (".entitlements" files are covered by "entitlement".)
   /(auth|pair|mfa|totp|session|token|revocation|deletion|invite|billing|refund|payment|purchase|subscription|entitlement|consent|location|geo|keystore|signing|secret|vault|redact|ratelimit|crypto)/i,
 ];
-// R1: text, docs and tests only.
-const R1_PATHS = [
-  /\.(md|txt)$/i,
+// R1 non-test paths: prose docs, plain text outside shipping code trees, and changelogs. Tests are classified
+// by `isTestFile` below so R1 tiering and UI/UX test filtering share one definition and cannot drift.
+const R1_DOC_PATHS = [
+  /\.md$/i,
+  /^(?!apps\/|services\/|packages\/).*\.txt$/i,
   /^docs\//,
   /^CHANGELOG/,
-  /(^|\/)(test|tests|__tests__|androidTest|testFixtures)\//,
+];
+// Test files: never need the UI/UX line on their own, and count as R1 only when outside SHIPPING_ROOTS.
+// One helper (`isTestFile`) drives both `pathTier` and UI/UX filtering so the two lists cannot drift.
+const TEST_PATHS = [
+  /(^|\/)(test|tests|Tests|__tests__|androidTest|testFixtures)\//,
+  /\/src\/(test|androidTest|testFixtures)[A-Z][^/]*\//,
   /\.(test|spec)\.[cm]?[jt]sx?$/,
   /_test\.(dart|go|py)$/,
   /Tests?\.(kt|swift)$/,
 ];
-// Test files, which never need the UI/UX line on their own (this does not change their risk tier). Only a test
-// directory or a JS/TS `.test.`/`.spec.` file counts, and never under a shipping root: "any screen" means a screen
-// does not leave the Bureau's view because of its name (Fable's review of #730, B2).
-const TEST_PATHS = [
-  /(^|\/)(test|tests|Tests|__tests__|androidTest|testFixtures)\//,
-  /\.(test|spec)\.[cm]?[jt]sx?$/,
-];
-// Code that ships to a family's device or browser, whatever a file there is called.
+// Code that ships to a family's device, browser or server, whatever a file there is called.
+// `services/*/src/` and `packages/*/src/` compile whole into `dist/` (no tsconfig exclude), so every file
+// under those trees is shipping code; real tests live outside `src/` (e.g. `services/api/test/`, `packages/*/test/`).
 const SHIPPING_ROOTS = [
   /^apps\/[^/]+\/lib\//, // Flutter apps
-  /^apps\/.*\/src\/(main|full|play|debug|release)\//, // Android source sets
+  /^apps\/.*\/src\/(?!test(?:[A-Z]|\/)|androidTest(?:[A-Z]|\/)|testFixtures(?:[A-Z]|\/))/, // Android & desktop shipping source sets (main, full, play, debug, release, playRelease, fullRelease, profile, etc.)
   /^apps\/parent-app\/ios\/Runner\//,
   /^apps\/child-ios\/(Sources|App|Extensions)\//,
+  /^apps\/child-ios\/MacAgent\/(Sources|Host|FilterExtension|SystemExtension)\//,
   /^apps\/agent-(desktop|macos)\/(?!tests\/|Tests\/)/,
+  /^services\/[^/]+\/src\//,
+  /^services\/ai-engine\/(?!tests\/)/,
+  /^packages\/[^/]+\/src\//,
   /^site\//,
   /^scripts\/site\//,
   /^docs\/(store|design)\//,
@@ -204,7 +210,7 @@ const any = (files, res) => files.some((f) => res.some((re) => re.test(f)));
 
 export function pathTier(files) {
   if (any(files, R3_PATHS)) return 3;
-  if (files.length && files.every((f) => R1_PATHS.some((re) => re.test(f)))) return 1;
+  if (files.length && files.every((f) => R1_DOC_PATHS.some((re) => re.test(f)) || isTestFile(f))) return 1;
   return 2;
 }
 
@@ -462,19 +468,21 @@ function selftest() {
     ['email templates with the Arabic line', { headRef: 'kimi/x', files: ['services/api/src/lib/email/templates.ts'], signatures: [...v('Claude'), { kind: 'arabic' }, { kind: 'uiux' }] }, true],
     // Fable's review of #730. B3: the UI/UX waiver never answers the Arabic Bureau.
     ['Arabic path with a waiver only', { headRef: 'kimi/x', files: ['apps/child-android/app/src/main/res/values-ar/strings.xml'], signatures: [...v('Claude'), { kind: 'uiux-waiver' }] }, false],
-    // B2: a test file under a UI path needs no line (each TEST_PATHS entry pinned by a sample only it excuses)...
-    ['email template test with the Arabic line needs no UI/UX line', { headRef: 'kimi/x', files: ['services/api/src/lib/email/templates.test.ts'], signatures: [...v('Claude'), { kind: 'arabic' }] }, true],
+    // B2: a real test file matching a UI suffix outside a shipping root needs no UI/UX line...
     ['iOS test fixture strings need no UI/UX line', { headRef: 'kimi/x', files: ['apps/child-ios/Tests/Fixtures/Localizable.strings'], signatures: v('Claude') }, true],
+    ['API test outside src needs no UI/UX line', { headRef: 'kimi/x', files: ['services/api/test/email-templates.test.ts'], signatures: v('Claude') }, true],
   ];
-  // ...and a real screen with a test-like name or folder under a shipping root still needs it.
+  // ...and a real screen or compiled shipping file with a test-like name or folder under a shipping root still needs it.
   const testNamedScreens = [
     'apps/parent-app/lib/features/settings/connection_test.dart',
     'apps/parent-app/lib/features/test/home_screen.dart',
     'apps/child-android/app/src/main/java/com/familyshield/agent/ui/SelfTest.kt',
+    'apps/child-android/app/src/playRelease/java/com/familyshield/agent/ui/SelfTest.kt',
     'apps/child-android/app/src/main/res/test/strings.xml',
     'apps/child-ios/Sources/OSRAKids/Tests/PairingView.swift',
     'apps/agent-desktop/Services/test/LockOverlay.cs',
     'apps/parent-app/ios/Runner/test/Info.plist',
+    'services/api/src/lib/email/templates.test.ts',
     'site/tests/index.html',
     'site/app.test.js',
     'scripts/site/test/build.mjs',
@@ -483,6 +491,77 @@ function selftest() {
   for (const f of testNamedScreens) {
     cases.push([`test-like name under a shipping root ${f}: no UI/UX line`, { headRef: 'kimi/x', files: [f], signatures: [...v('Claude', 'Fable'), { kind: 'arabic' }] }, false]);
     cases.push([`test-like name under a shipping root ${f}: with the UI/UX line`, { headRef: 'kimi/x', files: [f], signatures: [...v('Claude', 'Fable'), { kind: 'arabic' }, { kind: 'uiux' }] }, true]);
+  }
+  // Shipping code with a test-like name or folder must stay R2 (never R1): a same-family signer (Fable on
+  // a claude/ PR) fails even when both Bureau lines are present, while a cross-family signer (K31) passes.
+  // Mutant that breaks these rows: matching test patterns in pathTier without excluding SHIPPING_ROOTS, or
+  // removing any SHIPPING_ROOTS entry below.
+  const shippingTestNamedCode = [
+    'apps/parent-app/lib/features/settings/connection_test.dart',
+    'apps/parent-app/lib/features/test/home_screen.dart',
+    'apps/child-android/app/src/main/java/com/familyshield/agent/ui/SelfTest.kt',
+    'apps/child-android/app/src/full/java/com/familyshield/agent/SelfTest.kt',
+    'apps/child-android/app/src/play/java/com/familyshield/agent/SelfTest.kt',
+    'apps/child-android/app/src/playRelease/java/com/familyshield/agent/SelfTest.kt',
+    'apps/child-android/app/src/fullRelease/java/com/familyshield/agent/SelfTest.kt',
+    'apps/child-android/app/src/playDebug/java/com/familyshield/agent/SelfTest.kt',
+    'apps/child-android/app/src/testing/java/com/familyshield/agent/SelfTest.kt',
+    'apps/child-ios/Sources/FamilyShieldAgent/ShieldTests.swift',
+    'apps/child-ios/App/SelfTests.swift',
+    'apps/child-ios/Extensions/ShieldAction/ActionTests.swift',
+    'apps/child-ios/MacAgent/Sources/OSRAMacAgentCore/SelfTests.swift',
+    'apps/child-ios/MacAgent/SystemExtension/SelfTests.swift',
+    'apps/child-ios/MacAgent/SystemExtension/test/Helper.swift',
+    'apps/parent-app/ios/Runner/RunnerTests.swift',
+    'apps/agent-desktop/Services/test/Helper.cs',
+    'apps/agent-macos/Services/test/Helper.cs',
+    'site/tests/index.html',
+    'site/app.test.js',
+    'scripts/site/test/build.mjs',
+    'services/api/src/routes/test/debug.ts',
+    'services/api/src/routes/tests/debug.ts',
+    'services/api/src/__tests__/demo.ts',
+    'services/api/src/lib/email/demo.test.ts',
+    'services/api/src/routes/debug.spec.ts',
+    'services/ai-engine/model_test.py',
+    'services/ai-engine/test/helper.py',
+    'services/ai-engine/requirements.txt',
+    'services/ai-engine/requirements-dev.txt',
+    'apps/child-android/app/src/main/res/raw/child_notice.txt',
+    'packages/shared-types/src/demo.test.ts',
+    'packages/shared-types/src/__tests__/demo.ts',
+    'packages/shared-types/src/test/demo.ts',
+  ];
+  // Plain .txt under apps/child-android/app/src/main/res/raw/ also requires UI/UX Bureau review.
+  cases.push(['raw Android notice txt needs UI/UX line', { headRef: 'claude/x', files: ['apps/child-android/app/src/main/res/raw/child_notice.txt'], signatures: [...v('K31'), { kind: 'arabic' }] }, false]);
+  for (const f of shippingTestNamedCode) {
+    cases.push([`shipping file with test-like name ${f} stays R2 (same-family signer fails)`, { headRef: 'claude/x', files: [f], signatures: [...v('Fable'), { kind: 'uiux' }, { kind: 'arabic' }] }, false]);
+    cases.push([`shipping file with test-like name ${f} passes R2 with cross-family signer`, { headRef: 'claude/x', files: [f], signatures: [...v('K31'), { kind: 'uiux' }, { kind: 'arabic' }] }, true]);
+  }
+  // Real tests outside shipping roots and plain .txt docs outside apps/services/packages remain R1
+  // so a same-family signer passes. Mutant that breaks these rows: over-broadening SHIPPING_ROOTS or .txt exclusion.
+  const realTestFilesR1 = [
+    'docs/notes.txt',
+    'apps/parent-app/test/fixtures/sample.txt',
+    'apps/parent-app/test/home_screen_test.dart',
+    'apps/parent-app/ios/RunnerTests/RunnerTests.swift',
+    'apps/child-android/app/src/test/java/com/familyshield/agent/SampleTest.kt',
+    'apps/child-android/app/src/testDebug/java/com/familyshield/agent/TestChatCaptureGateTest.kt',
+    'apps/child-android/app/src/testFull/java/com/familyshield/agent/FullUpdatePolicyTest.kt',
+    'apps/child-android/app/src/testFull/java/com/familyshield/agent/FakeHelper.kt',
+    'apps/child-ios/Tests/FamilyShieldAgentTests/SampleTests.swift',
+    'apps/child-ios/HostedTests/SampleTests.swift',
+    'apps/child-ios/MacAgent/Tests/SampleTests.swift',
+    'apps/agent-desktop/tests/FamilyShield.Agent.Tests/SampleTests.cs',
+    'apps/agent-macos/Tests/SampleTests.cs',
+    'services/api/test/sample.test.ts',
+    'services/ai-engine/tests/test_sample.py',
+    'packages/shared-types/test/sample.test.ts',
+    'packages/shared-types/test/capabilities.test.ts',
+    'scripts/hardware/scenario-family.test.mjs',
+  ];
+  for (const f of realTestFilesR1) {
+    cases.push([`real test file ${f} remains R1 (same-family signer passes)`, { headRef: 'claude/x', files: [f], signatures: [...v('Fable'), { kind: 'arabic' }] }, true]);
   }
   // R3 by path: one cross-family signer alone must NOT pass (it would at R2). One case per R3 entry Fable listed.
   const r3Paths = [
