@@ -106,6 +106,7 @@ object MiuiAutostartPolicy {
     private var lastLoggedEvaluation: String? = null
     private const val KEY_PARENT_CONFIRMED = "parent_confirmed"
     private const val KEY_AUTOSTART_ATTESTED_AT_MS = "autostart_attested_at_ms"
+    private const val KEY_AUTOSTART_OPENED = "autostart_opened"
     private const val KEY_BATTERY_SAVER_OPENED = "battery_saver_opened"
     private const val KEY_BATTERY_SAVER_OPENED_COMPONENT = "battery_saver_opened_component"
     private const val KEY_BATTERY_SAVER_CONFIRMED = "battery_saver_confirmed"
@@ -285,14 +286,21 @@ object MiuiAutostartPolicy {
     /**
      * #1636: does a row of the setup list open its step instead of the phone's own page? Only where the step has the
      * button that is left: "Keep approximate location" ([asksForPreciseLocation]), or the parent's confirmation once
-     * Xiaomi's battery page was opened. [battery] is read for an unfinished battery row only.
+     * Xiaomi's page for it was opened. That page is the battery page, or Autostart where the phone doesn't tell its
+     * state ([autostartOpened]). [battery] is read for an unfinished battery row only.
      */
     internal fun listRowOpensStep(
         row: OnboardingPolicy.Row,
         asksForPreciseLocation: Boolean,
+        autostartOpened: () -> Boolean,
         battery: () -> BatteryStepEvaluation,
-    ): Boolean = asksForPreciseLocation ||
-        (row.grant == OnboardingPolicy.Grant.BATTERY && !row.granted && shouldPromoteConfirmButton(battery()))
+    ): Boolean {
+        if (asksForPreciseLocation) return true
+        if (row.grant != OnboardingPolicy.Grant.BATTERY || row.granted) return false
+        val evaluation = battery()
+        return shouldPromoteConfirmButton(evaluation) ||
+            (evaluation.shouldOfferConfirmation && evaluation.nextStep == NextBatteryStep.OPEN_MIUI_AUTOSTART && autostartOpened())
+    }
 
     /**
      * #1541: Maps an evaluation to its MIUI UI stage while keeping the #1423 Autostart-first order
@@ -409,6 +417,13 @@ object MiuiAutostartPolicy {
     fun batterySaverAttestedAtMs(context: Context): Long =
         prefs(context).getLong(KEY_BATTERY_SAVER_ATTESTED_AT_MS, 0L)
 
+    /** #1636: the parent has seen the Autostart page. It says nothing about the setting, only where the list leads next. */
+    fun recordAutostartOpened(context: Context) {
+        prefs(context).edit().putBoolean(KEY_AUTOSTART_OPENED, true).apply()
+    }
+
+    fun hasAutostartBeenOpened(context: Context): Boolean = prefs(context).getBoolean(KEY_AUTOSTART_OPENED, false)
+
     fun recordBatterySaverOpened(context: Context, oemComponent: String? = null) {
         if (oemComponent == null || oemComponent !in ALLOWED_MIUI_OEM_BATTERY_COMPONENTS) return
         prefs(context).edit()
@@ -473,6 +488,7 @@ object MiuiAutostartPolicy {
                 edit.putString(KEY_AUTOSTART_CONFIRMED_FOR, tag)
             } else {
                 edit.remove(KEY_PARENT_CONFIRMED).remove(KEY_AUTOSTART_ATTESTED_AT_MS).remove(KEY_AUTOSTART_CONFIRMED_FOR)
+                    .remove(KEY_AUTOSTART_OPENED)
             }
         }
         if (p.getBoolean(KEY_BATTERY_SAVER_CONFIRMED, false)) {

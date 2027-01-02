@@ -2087,7 +2087,11 @@ class PairingActivity : ComponentActivity() {
                     // Only the step has "Keep approximate location" and the parent's battery confirmation on Xiaomi
                     // (#1636), so the list leads there.
                     onGrant = {
-                        val opensStep = MiuiAutostartPolicy.listRowOpensStep(row, precise) { MiuiAutostartPolicy.evaluateForDevice(this) }
+                        val opensStep = MiuiAutostartPolicy.listRowOpensStep(
+                            row,
+                            precise,
+                            autostartOpened = { MiuiAutostartPolicy.hasAutostartBeenOpened(this) },
+                        ) { MiuiAutostartPolicy.evaluateForDevice(this) }
                         if (opensStep) showPermissionStep(rows, row, firstRun) else requestGrant(g)
                     },
                 )
@@ -2422,6 +2426,9 @@ class PairingActivity : ComponentActivity() {
                 awaitingExternalSetupReturn = true
                 val plan = grants.planBatteryLaunch()
                 val primaryLaunched = runCatching { openSettingsPage(plan.primaryIntent) }.isSuccess
+                if (primaryLaunched && plan.evaluation.nextStep == NextBatteryStep.OPEN_MIUI_AUTOSTART) {
+                    MiuiAutostartPolicy.recordAutostartOpened(this)
+                }
                 if (MiuiAutostartPolicy.shouldRecordBatterySaverOpened(
                         manufacturer = Build.MANUFACTURER,
                         step = plan.evaluation.nextStep,
