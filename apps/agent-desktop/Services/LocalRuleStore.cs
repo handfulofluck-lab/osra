@@ -871,6 +871,22 @@ public sealed class LocalRuleStore : IDisposable
         }
     }
 
+    /// <summary>What <see cref="CommitEnrollmentBoundary"/> would do with this number now.</summary>
+    public EnrollmentBoundaryKind KindOfEnrollment(string configEnrollmentId)
+    {
+        EnsureOpen();
+        lock (_gate) return KindOfEnrollment(configEnrollmentId, null);
+    }
+
+    private EnrollmentBoundaryKind KindOfEnrollment(string configEnrollmentId, SqliteTransaction? tx)
+    {
+        var committed = ReadAgentState(CommittedEnrollmentIdStateKey, tx);
+        if (string.Equals(committed, configEnrollmentId, StringComparison.Ordinal)) return EnrollmentBoundaryKind.SameEnrollment;
+        return committed is null && string.Equals(ReadAgentState(EnrollmentUpgradeIntentStateKey, tx), configEnrollmentId, StringComparison.Ordinal)
+            ? EnrollmentBoundaryKind.Upgrade
+            : EnrollmentBoundaryKind.FreshClaim;
+    }
+
     public EnrollmentBoundaryResult CommitEnrollmentBoundary(string configEnrollmentId, bool hasFractionalCarry)
     {
         if (string.IsNullOrWhiteSpace(configEnrollmentId))
@@ -879,19 +895,15 @@ public sealed class LocalRuleStore : IDisposable
         lock (_gate)
         {
             using var tx = _db!.BeginTransaction();
-            var committed = ReadAgentState(CommittedEnrollmentIdStateKey, tx);
-            var intent = ReadAgentState(EnrollmentUpgradeIntentStateKey, tx);
-            if (string.Equals(committed, configEnrollmentId, StringComparison.Ordinal))
+            var kind = KindOfEnrollment(configEnrollmentId, tx);
+            if (kind == EnrollmentBoundaryKind.SameEnrollment)
             {
-                if (intent is not null) DeleteAgentState(EnrollmentUpgradeIntentStateKey, tx);
+                if (ReadAgentState(EnrollmentUpgradeIntentStateKey, tx) is not null) DeleteAgentState(EnrollmentUpgradeIntentStateKey, tx);
                 var existingOutcome = ReadAgentState(EnrollmentCutoverStateKey, tx) ?? "nothing";
                 tx.Commit();
                 return new EnrollmentBoundaryResult(EnrollmentBoundaryKind.SameEnrollment, existingOutcome);
             }
 
-            var kind = committed is null && string.Equals(intent, configEnrollmentId, StringComparison.Ordinal)
-                ? EnrollmentBoundaryKind.Upgrade
-                : EnrollmentBoundaryKind.FreshClaim;
             var hasAccruals = false;
             using (var read = _db.CreateCommand())
             {
