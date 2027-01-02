@@ -12,7 +12,6 @@ import com.familyshield.agent.network.dto.SearchEventDto
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.Dispatchers
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -60,7 +59,7 @@ class SearchCaptureColdStartTest {
             Mockito.`when`(settings.childId()).thenReturn("child-1")
             Mockito.`when`(settings.deviceId()).thenReturn("device-1")
         }
-        return SearchCapture(api, settings, rules, consent, Dispatchers.Unconfined)
+        return SearchCapture(searchesOn(api, settings, rules, consent), rules, consent)
     }
 
     private fun chromeRootWithUrl(url: String, focused: Boolean = false): AccessibilityNodeInfo {
@@ -106,6 +105,45 @@ class SearchCaptureColdStartTest {
         return Mockito.mock(AccessibilityEvent::class.java).apply {
             Mockito.`when`(packageName).thenReturn(eventPkg)
             Mockito.`when`(this.source).thenReturn(source)
+        }
+    }
+
+    @Test
+    fun `a search sent again keeps the settings period it was typed in`() {
+        // Mutant: read the period inside the send, and a search from before a withdrawal names the period after it.
+        Mockito.mockStatic(Log::class.java).use {
+            var period = "p1"
+            val sent = CopyOnWriteArrayList<String?>()
+            val latch = CountDownLatch(2)
+            val api = java.lang.reflect.Proxy.newProxyInstance(
+                ApiService::class.java.classLoader,
+                arrayOf(ApiService::class.java),
+            ) { _, _, args ->
+                sent += (args[0] as SearchEventDto).consentPeriod
+                period = "p2"
+                latch.countDown()
+                if (sent.size == 1) retrofit2.Response.error<Any>(503, "".toResponseBody()) else retrofit2.Response.success(201, "{}".toResponseBody())
+            } as ApiService
+            val settings = Mockito.mock(AgentSettings::class.java) { call ->
+                when (call.method.name) {
+                    "isSignAndUploadAllowed" -> true
+                    "childId", "deviceId" -> "id"
+                    else -> Mockito.RETURNS_DEFAULTS.answer(call)
+                }
+            }
+            val rules = Mockito.mock(RuleRepository::class.java)
+            Mockito.`when`(rules.socialMonitoringEnabled("web_search")).thenReturn(true)
+            val consent = Mockito.mock(ConsentState::class.java)
+            val searches = searchesOn(api, settings, rules, consent, period = { period })
+            SearchCapture(searches, rules, consent).onAccessibilityEvent(
+                event = eventWithWindowRoot("com.android.chrome", null),
+                root = { chromeRootWithUrl("https://www.google.com/search?q=one+search") },
+                nowMs = 10_000L,
+                foregroundPackage = "com.android.chrome",
+            )
+            kotlinx.coroutines.runBlocking { searches.flush() }
+            assertTrue(latch.await(5, TimeUnit.SECONDS))
+            assertEquals(listOf("p1", "p1"), sent)
         }
     }
 

@@ -70,8 +70,10 @@ class FilterVpnService : VpnService() {
     private val lastSiteAlert = java.util.concurrent.ConcurrentHashMap<String, Long>()
     /** host → the last time a visit row was written; a new visit counts only after the quiet gap. */
     private val lastSiteVisit = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private class PendingVisit(val blocked: Boolean, val consentPeriod: String?)
+
     /** #830 B2: hosts waiting for the next batched upload, capped by [SITE_VISIT_BATCH_MAX]. */
-    private val pendingVisits = java.util.LinkedHashMap<String, Boolean>()
+    private val pendingVisits = java.util.LinkedHashMap<String, PendingVisit>()
     private val pendingVisitsLock = Any()
     private val visitFlusherStarted = java.util.concurrent.atomic.AtomicBoolean(false)
 
@@ -532,6 +534,7 @@ class FilterVpnService : VpnService() {
         lastSiteAlert[alertKey] = now
         val day = java.time.LocalDate.now(java.time.ZoneOffset.UTC).toString()
         val attempts = com.familyshield.agent.enforcement.AttemptCounter.next(this, "web", alertKey, day)
+        val period = settings.consentPeriodSync()
         scope.launch {
             runCatching {
                 api.postInternalAlert(
@@ -558,6 +561,7 @@ class FilterVpnService : VpnService() {
                             "web:$day"
                         },
                         attemptCount = attempts,
+                        consentPeriod = period,
                     ),
                 )
             }
@@ -586,7 +590,7 @@ class FilterVpnService : VpnService() {
         }
         lastSiteVisit[name] = now
         val flushNow = synchronized(pendingVisitsLock) {
-            pendingVisits[name] = blocked
+            pendingVisits[name] = PendingVisit(blocked, settings.consentPeriodSync())
             pendingVisits.size >= SITE_VISIT_BATCH_MAX
         }
         startVisitFlusher()
@@ -613,7 +617,7 @@ class FilterVpnService : VpnService() {
             synchronized(pendingVisitsLock) { pendingVisits.clear() }
             return
         }
-        val batch: List<Pair<String, Boolean>>
+        val batch: List<Pair<String, PendingVisit>>
         synchronized(pendingVisitsLock) {
             if (pendingVisits.isEmpty()) return
             batch = pendingVisits.entries.map { it.key to it.value }
@@ -627,10 +631,11 @@ class FilterVpnService : VpnService() {
                     com.familyshield.agent.network.dto.ActivityEventBatchDto(
                         // The whole drained batch: the API accepts up to 200 events, and truncating to the
                         // queue cap after clearing the map dropped whatever four workers had just added.
-                        events = batch.map { (host, blocked) ->
+                        events = batch.map { (host, visit) ->
                             com.familyshield.agent.network.dto.ActivityEventDto(
                                 type = "url",
-                                payload = mapOf("url" to host, "domain" to host, "blocked" to blocked),
+                                payload = mapOf("url" to host, "domain" to host, "blocked" to visit.blocked),
+                                consentPeriod = visit.consentPeriod,
                             )
                         },
                     ),

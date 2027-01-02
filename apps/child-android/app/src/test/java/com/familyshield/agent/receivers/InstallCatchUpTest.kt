@@ -5,6 +5,7 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import com.familyshield.agent.data.InstallAlertState
 import com.familyshield.agent.network.ApiService
+import com.familyshield.agent.telemetry.CapturedAt
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -12,6 +13,7 @@ import org.junit.Test
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.verifyNoInteractions
+import org.mockito.Mockito.withSettings
 
 /**
  * #1638 review (Codex, Claude 12:30): the Android edge, not just the policy.
@@ -31,7 +33,7 @@ class InstallCatchUpTest {
     private val api: ApiService = mock(ApiService::class.java)
     private val state = FakeInstallAlertState()
 
-    private fun seededCatchUp(feed: InstallCatchUp.FeedSnapshot): InstallCatchUp {
+    private fun seededCatchUp(feed: InstallCatchUp.FeedSnapshot, api: ApiService = this.api): InstallCatchUp {
         `when`(context.packageName).thenReturn(SELF)
         `when`(context.packageManager).thenReturn(pm)
         state.pairedChildId = "child-1"
@@ -130,6 +132,28 @@ class InstallCatchUpTest {
         assertEquals(now, state.recordedScanAt ?: -1L)
     }
 
+    // Mutants: no number on the alert; the number of the present in the catch-up.
+    @Test
+    fun `an install names the plan number of the moment it was seen, also on a later try`() = runBlocking {
+        val numbers = mutableListOf<Any?>()
+        var offline = true
+        val api = mock(ApiService::class.java, withSettings().defaultAnswer {
+            if (it.method.name == "postInternalAlert") { numbers += it.arguments[1]; if (offline) throw java.io.IOException("offline") }
+            Unit
+        })
+        val catchUp = seededCatchUp(InstallCatchUp.FeedSnapshot.Changed(6L, listOf(CANDIDATE, "com.example.found")), api)
+        val info: PackageInfo = mock(PackageInfo::class.java)
+        info.firstInstallTime = now - 1_000L
+        info.lastUpdateTime = now - 1_000L
+        for (app in listOf(CANDIDATE, "com.example.found")) `when`(pm.getPackageInfo(app, 0)).thenReturn(info)
+        state.plan = 4
+        InstallAlertDelivery(context, api, state, nowMs = { now }, clock = { CapturedAt(0, null) }).deliverFromBroadcast(CANDIDATE, replacing = false)
+        state.plan = 6
+        offline = false
+        catchUp.scan()
+        assertEquals("heard while 4 ran; heard while 4 ran; only found", listOf(4, 4, null), numbers)
+    }
+
     @Test
     fun `an unpaired phone makes no POST from broadcast delivery`() = runBlocking {
         `when`(context.packageName).thenReturn(SELF)
@@ -140,7 +164,7 @@ class InstallCatchUpTest {
         info.lastUpdateTime = now - 1_000L
         `when`(pm.getPackageInfo(CANDIDATE, 0)).thenReturn(info)
 
-        val outcome = InstallAlertDelivery(context, api, state, nowMs = { now })
+        val outcome = InstallAlertDelivery(context, api, state, nowMs = { now }, clock = { CapturedAt(0, null) })
             .deliverFromBroadcast(CANDIDATE, replacing = false)
 
         // Mutant: drop the `settings.childId() ?: return Outcome.SETTLED` guard in
@@ -171,7 +195,11 @@ class InstallCatchUpTest {
         override suspend fun installScanAtMs(): Long? = scanAt
         override suspend fun installScanSequence(): Long? = sequence
         override suspend fun installScanBoot(): Int? = boot
-        override suspend fun recordInstallScan(scanAtMs: Long, sequence: Long?, bootCount: Int?) {
+        var plan: Int? = null
+        override fun consentPeriodSync(): String? = null
+        override fun planVersionSync(): Int? = plan
+        override suspend fun installScanPeriod(): String? = null
+        override suspend fun recordInstallScan(scanAtMs: Long, sequence: Long?, bootCount: Int?, period: String?) {
             recordedScanAt = scanAtMs
             recordedSequence = sequence
             boot = bootCount

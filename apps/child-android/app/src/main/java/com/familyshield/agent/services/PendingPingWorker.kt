@@ -17,7 +17,7 @@ class PendingPingWorker(
     params: WorkerParameters,
 ) : CoroutineWorker(context, params) {
 
-    /** Uploads what waits; retries on failure so nothing is dropped. A pause discards it ([PositionUploads.flush]). */
+    /** Uploads what waits; retries on failure so nothing is dropped. During a pause it waits ([PositionUploads.flush]). */
     override suspend fun doWork(): Result {
         return try {
             val deps = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)

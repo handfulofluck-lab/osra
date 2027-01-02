@@ -80,7 +80,7 @@ class AppInfoSharingTest {
         val upload = body(usage, "suspend fun aggregateAndUpload(")
         inOrder(upload, GATE, "dropUsageBefore(System.currentTimeMillis())", "< agreedAt) dropUsageBefore(agreedAt)", "val watermark =")
         val drop = body(usage, "private suspend fun dropUsageBefore(")
-        for (carry in listOf("KEY_WATERMARK, startMs", "deleteOlderThan(startMs)", "unlockCounter.set(0)", "setUsageStatsSnapshot(", "setUsageRemainderMs(emptyMap(), null)", "setPendingUsageBatchJson(null)")) {
+        for (carry in listOf("KEY_WATERMARK, startMs", "deleteOlderThan(startMs)", "unlocks.clear()", "restartUsageStats()", "forgetWaitingUsage()")) {
             assertTrue(carry, drop.contains(carry))
         }
     }
@@ -91,7 +91,7 @@ class AppInfoSharingTest {
      */
     @Test
     fun `an empty usage query at Agree cannot send minutes from before it`() {
-        val drop = body(usage, "private suspend fun dropUsageBefore(")
+        val drop = body(usage, "private suspend fun restartUsageStats(") // called there, see above
         inOrder(drop, "val totals = usageStatsTotals()", "if (totals == null) settings.clearUsageStatsSnapshot()")
         assertEquals("first upload after Agree", 0, UsageStatsDelta.deltaForUpload(40, null, rollover = false, hasSnapshot = false))
         assertEquals("with the old snapshot", 15, UsageStatsDelta.deltaForUpload(40, 25, rollover = false, hasSnapshot = true))

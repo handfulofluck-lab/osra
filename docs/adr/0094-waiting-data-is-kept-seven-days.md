@@ -50,7 +50,7 @@ others had no limit in time, and most were deleted at every pause.
      oldest message was read first gives way, and after that the lower id.
    - **Searches:** the oldest goes, and after that the lower id.
    - **Places:** 25,000, the oldest goes. A phone that moves without a break for seven days makes 20,160, less than 1 MB. This
-     is a stop for faults, proposed by Ahmed and the lead. **It is a limit, so it is built only after Karim's yes.**
+     is a stop for faults, proposed by Ahmed and the lead. Karim agreed on 26 Dec 2026.
    - The phone counts what it dropped, without content.
 5. **What ends the waiting early.** Everything that waits is deleted, and nothing of it is sent, as soon as the phone hears
    that protection has ended for good (`endKind: "final"`), when it is unpaired, and when it is paired again. If a parent

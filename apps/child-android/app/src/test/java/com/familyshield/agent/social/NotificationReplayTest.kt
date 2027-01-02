@@ -60,6 +60,7 @@ class NotificationReplayTest {
         override suspend fun apps(): List<String> = emptyList()
         override suspend fun delete(id: Long) {}
         override suspend fun bumpAttempts(id: Long) {}
+        override suspend fun setEventId(id: Long, eventId: String) {}
         override suspend fun count(): Int = rows.size
         override suspend fun purge(olderThanMs: Long, maxAttempts: Int): Int = 0
     }
@@ -67,7 +68,7 @@ class NotificationReplayTest {
     private data class Line(val text: String, val atMs: Long, val dir: Direction = Direction.UNKNOWN, val sender: String = "Alex")
 
     /** One run of the app: tracker, duplicate memory and context are new, the store is kept. */
-    private class Phone(val store: Store) {
+    private class Phone(val store: Store, var period: String? = "p1") {
         private val tracker = BurstTracker()
         val queue: SocialScanQueue
 
@@ -76,6 +77,7 @@ class NotificationReplayTest {
             Mockito.`when`(settings.baseUrlSync()).thenReturn("https://api.staging.osratech.com")
             Mockito.`when`(settings.mayCollectSync(Mockito.anyBoolean(), Mockito.anyBoolean())).thenReturn(true)
             Mockito.`when`(settings.pairingGenerationSync()).thenReturn("generation")
+            Mockito.`when`(settings.consentPeriodSync()).thenAnswer { period }
             val paired = PairingDecision(
                 state = PairingLifecycleState.PAIRED,
                 canSignAndUpload = true,
@@ -138,6 +140,28 @@ class NotificationReplayTest {
 
     private fun restarts(store: Store, times: Int = 3, vararg lines: Line) =
         repeat(times) { assertEquals("restart ${it + 1}", 0 to 0, Phone(store).show(*lines)) }
+
+    // Mutant: noticing the new settings period only at the first line drops the second one from the context.
+    @Test
+    fun `all lines of the first notification of a settings period are context`() {
+        val phone = Phone(Store())
+        assertEquals(2 to 2, phone.show(Line("one", 1_000L), Line("two", 1_001L)))
+        phone.period = "p2"
+        assertEquals("only the two new ones are left", 2 to 0, phone.show(Line("three", 2_000L), Line("four", 2_001L)))
+        assertEquals(2, phone.queue.contextBuffer.trackedOccurrenceCount)
+    }
+
+    @Test
+    fun `a line of the period before is stored, but it is no context of the present one`() = runBlocking {
+        val phone = Phone(Store())
+        assertEquals(1 to 1, phone.show(Line("one", 1_000L)))
+        val under = phone.queue.readUnder()
+        phone.period = "p2"
+        var context = 0
+        assertTrue(phone.queue.enqueueDurable("whatsapp", "Alex", "two", occurrenceId = "t", readUnder = under, onNewContextLine = { context++ }))
+        assertEquals(listOf("p1", "p1"), phone.store.rows.map { it.consentPeriod })
+        assertEquals(0, context)
+    }
 
     // Mutant: numbering lines by their position in the whole notification makes every shortened one new.
     @Test

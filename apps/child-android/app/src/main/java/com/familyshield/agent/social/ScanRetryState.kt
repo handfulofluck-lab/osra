@@ -11,7 +11,9 @@ import android.content.SharedPreferences
  *   names a longer time (`Retry-After`), that counts, up to [MAX_SERVER_WAIT_MS];
  * - **one row the server always fails on**: after [FAULTS_BEFORE_ASIDE] server faults in a row the request's rows
  *   are set aside. They go last from then on, one per request, so the good ones among them still arrive and the bad
- *   one holds nobody up until its seven days end.
+ *   one holds nobody up until its seven days end;
+ * - **one row the server can't finish** (#1603): the server says so at once, so the request's rows are set aside at once and
+ *   rest for the time it named. Everybody else goes on, and after the rest they go one per request.
  *
  * The wait is kept in [store], so an app that keeps restarting does not begin at two seconds each time. Its times are on
  * the [com.familyshield.agent.data.WaitingClock]. The rows set aside are in memory only: after a restart the queue
@@ -24,6 +26,12 @@ internal class ScanRetryState(private val store: SharedPreferences? = null) {
     private var serverFaults = 0
     private val aside = LinkedHashSet<Long>()
 
+    /** Rows the server could not finish, and until when they rest. */
+    private val restingUntil = HashMap<Long, Long>()
+
+    /** Those of them that had no request of their own yet. Only for them is a timer worth it: most were fine. */
+    private val notYetAlone = HashSet<Long>()
+
     /** How many rows are set aside; the queue reads this many more, so they never hide the rows behind them. */
     val asideCount: Int get() = aside.size
 
@@ -33,6 +41,8 @@ internal class ScanRetryState(private val store: SharedPreferences? = null) {
     fun <R> order(rows: List<R>, limit: Int, id: (R) -> Long): List<R> {
         val byId = rows.associateBy(id)
         aside.retainAll(byId.keys)
+        restingUntil.keys.retainAll(byId.keys)
+        notYetAlone.retainAll(byId.keys)
         return (rows.filterNot { id(it) in aside } + aside.mapNotNull(byId::get)).take(limit)
     }
 
@@ -49,6 +59,8 @@ internal class ScanRetryState(private val store: SharedPreferences? = null) {
     fun answered(ids: Collection<Long>) {
         if (ids.isEmpty()) return
         aside.removeAll(ids.toSet())
+        restingUntil.keys.removeAll(ids.toSet())
+        notYetAlone.removeAll(ids.toSet())
         serverFaults = 0
         endWait(alsoServers = true)
     }
@@ -81,6 +93,28 @@ internal class ScanRetryState(private val store: SharedPreferences? = null) {
         }
     }
 
+    /**
+     * The server could not finish an item among [ids]: they rest [afterMs] and then go one per request. The others may go on,
+     * unless it [gaveUp] on several requests in a row: then the server is in trouble, and everybody waits.
+     */
+    fun unfinished(ids: List<Long>, nowMs: Long, afterMs: Long?, gaveUp: Boolean) {
+        val until = nowMs + (afterMs ?: UNFINISHED_REST_MS).coerceIn(0L, MAX_SERVER_WAIT_MS)
+        for (id in ids) {
+            if (aside.remove(id)) notYetAlone.remove(id) else notYetAlone += id
+            aside += id
+            restingUntil[id] = until
+        }
+        if (!gaveUp) return
+        failures += 1
+        notBeforeMs = nowMs + waitMs(failures)
+        save()
+    }
+
+    fun isResting(id: Long, nowMs: Long): Boolean = (restingUntil[id] ?: nowMs) > nowMs
+
+    /** When the first row that had no request of its own yet may have one, or null when there is none. */
+    fun firstAloneMs(nowMs: Long): Long? = notYetAlone.mapNotNull(restingUntil::get).minOrNull()?.let { maxOf(it - nowMs, 0L) }
+
     /** The connection is back: the next line must not wait out what the outage built up. A time the server named stays. */
     fun reconnected() = endWait(alsoServers = false)
 
@@ -88,6 +122,8 @@ internal class ScanRetryState(private val store: SharedPreferences? = null) {
         endWait(alsoServers = true)
         serverFaults = 0
         aside.clear()
+        restingUntil.clear()
+        notYetAlone.clear()
     }
 
     private fun endWait(alsoServers: Boolean) {
@@ -109,6 +145,9 @@ internal class ScanRetryState(private val store: SharedPreferences? = null) {
 
         /** No longer than the sweep's rhythm, whatever the server names. */
         const val MAX_SERVER_WAIT_MS: Long = 15L * 60 * 1000
+
+        /** What the server names today, for an answer without it. */
+        const val UNFINISHED_REST_MS: Long = 30_000L
         const val STORE_NAME: String = "scan_retry"
         private const val KEY_FAILURES = "failures"
         private const val KEY_NOT_BEFORE = "not_before"

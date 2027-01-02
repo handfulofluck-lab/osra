@@ -491,18 +491,27 @@ ${i.steps.slice(1).map((s) => `<li><h2>${esc(s.title)}</h2><p>${esc(s.text)}</p>
 
 // A help video from YouTube, without any script. The frame first holds a page of our own: our still and a play link.
 // Only that link leads to YouTube, so nothing is asked of YouTube, and nothing stored for it, before the reader
-// presses play. The line under the video says so. Without an id in videos.mjs the page shows nothing here.
-function video(c, phone, name) {
+// presses play. The frame starts on our own page, so its rights name YouTube's player: without the
+// name one press would not start the film and full screen would stay off. The line under the video says so. Without an id
+// in videos.mjs the page shows nothing here.
+function video(c, phone, name, named = false) {
   const v = c.guide.videos, id = VIDEOS[phone]?.[name]?.[c.lang];
   if (id === undefined || !v[name]) throw new Error(`no video named ${phone}/${name} for ${c.lang}`);
   if (!id) return "";
   if (!/^[\w-]{11}$/.test(id)) throw new Error(`videos.mjs: ${phone}.${name}.${c.lang} is not a YouTube id`);
+  const title = named ? `${c.guide[phone]}: ${v[name]}` : v[name];
   const still = `/guide/img/video-${phone}-${name}-${c.lang}.webp`;
   if (!existsSync(join(SITE, still))) throw new Error(`site${still} is missing`);
-  const inner = `<!doctype html><html lang="${c.lang}" dir="${c.lang === "ar" ? "rtl" : "ltr"}"><meta charset="utf-8"><title>${esc(v[name])}</title><link rel="stylesheet" href="/style.css"><body class="still"><a href="https://www.youtube-nocookie.com/embed/${id}?autoplay=1&amp;playsinline=1&amp;rel=0&amp;hl=${c.lang}"><img src="${still}" alt=""><span class="button">${esc(v.play)}</span></a></body></html>`;
-  return `<figure class="video"><iframe title="${esc(v[name])}" srcdoc="${inner.replace(/&/g, "&amp;").replace(/"/g, "&quot;")}" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
-<figcaption><strong>${esc(v[name])}</strong> ${esc(v.note)} <a href="https://policies.google.com/privacy?hl=${c.lang}">${esc(v.policy)}</a></figcaption></figure>
+  const inner = `<!doctype html><html lang="${c.lang}" dir="${c.lang === "ar" ? "rtl" : "ltr"}"><meta charset="utf-8"><title>${esc(title)}</title><link rel="stylesheet" href="/style.css"><body class="still"><a href="https://www.youtube-nocookie.com/embed/${id}?autoplay=1&amp;playsinline=1&amp;rel=0&amp;hl=${c.lang}"><img src="${still}" alt=""><span class="button">${esc(v.play)}</span></a></body></html>`;
+  return `<figure class="video"><iframe title="${esc(title)}" srcdoc="${inner.replace(/&/g, "&amp;").replace(/"/g, "&quot;")}" allow="${["autoplay", "encrypted-media", "fullscreen", "picture-in-picture"].map((f) => `${f} https://www.youtube-nocookie.com`).join("; ")}" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+<figcaption><strong>${esc(title)}</strong> ${esc(v.note)} <a href="https://policies.google.com/privacy?hl=${c.lang}">${esc(v.policy)}</a></figcaption></figure>
 `;
+}
+
+// Where a part of a page speaks about both phones, its two films stand side by side, each with its phone's name.
+function films(c, name) {
+  const both = ["android", "iphone"].map((phone) => video(c, phone, name, true)).join("");
+  return both && `<div class="films">${both}</div>\n`;
 }
 
 // "Android" or "iPhone" for a whole part of a page: two radio buttons, no script. Each part may hold full-width sections.
@@ -552,7 +561,7 @@ ${plate(c, `${stage.key}-m`, g.alts[stage.key])}
 
 <section class="band" id="daily"><div class="wrap">
 <h2>${esc(g.daily.h2)}</h2>
-${video(c, "android", "tips")}<ul class="three wide3">
+${films(c, "tips")}<ul class="three wide3">
 ${items(g.daily.items)}
 </ul>
 </div></section>
@@ -561,7 +570,7 @@ ${arrived(c)}
 
 <section class="band kids" id="devices"><div class="wrap">
 <h2>${esc(g.more.h2)}</h2><p class="lede">${esc(g.more.lede)}</p>
-${video(c, "android", "family")}<ul class="four">
+${films(c, "family")}<ul class="four">
 ${items(g.more.items)}
 </ul>
 </div></section>

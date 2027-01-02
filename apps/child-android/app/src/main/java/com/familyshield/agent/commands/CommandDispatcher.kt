@@ -616,6 +616,7 @@ class CommandDispatcher @Inject constructor(
     private fun reportLockPeriod(period: com.familyshield.agent.enforcement.LockPeriodTracker.Period?) {
         if (period == null) return
         val payload = com.familyshield.agent.enforcement.LockPeriodTracker.payload(period)
+        val consentPeriod = settings.consentPeriodSync()
         scope.launch {
             val deviceId = settings.deviceId() ?: return@launch
             runCatching {
@@ -623,7 +624,11 @@ class CommandDispatcher @Inject constructor(
                     deviceId,
                     com.familyshield.agent.network.dto.ActivityEventBatchDto(
                         events = listOf(
-                            com.familyshield.agent.network.dto.ActivityEventDto(type = "lock_period", payload = payload),
+                            com.familyshield.agent.network.dto.ActivityEventDto(
+                                type = "lock_period",
+                                payload = payload,
+                                consentPeriod = consentPeriod,
+                            ),
                         ),
                     ),
                 )

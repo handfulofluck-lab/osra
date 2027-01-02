@@ -6,6 +6,7 @@ import android.provider.Settings
 import android.util.Log
 import com.familyshield.agent.data.InstallAlertState
 import com.familyshield.agent.network.ApiService
+import com.familyshield.agent.telemetry.CapturedAt
 
 /**
  * #1066 part A, the catch-up half. The broadcast receivers only hear an install while a process that
@@ -28,6 +29,7 @@ class InstallCatchUp(
     private val sdkInt: Int = Build.VERSION.SDK_INT,
     /** The platform call, injectable so a JVM test never has to name `PackageManager.ChangedPackages`. */
     private val feed: (Int) -> FeedSnapshot = { sequence -> readFeed(context, sequence) },
+    clock: () -> CapturedAt = { CapturedAt.now(context) },
 ) {
 
     /** What one call to the platform change feed produced, in types a JVM test can build. */
@@ -42,7 +44,7 @@ class InstallCatchUp(
         data class Changed(val sequence: Long, val packages: List<String>) : FeedSnapshot
     }
 
-    private val delivery = InstallAlertDelivery(context, api, settings, nowMs)
+    private val delivery = InstallAlertDelivery(context, api, settings, nowMs, clock)
 
     /**
      * One tick. Quiet unless the feed reports a package whose own `firstInstallTime` is at or after the
@@ -90,6 +92,7 @@ class InstallCatchUp(
                 scanAtMs = now,
                 sequence = InstallCatchUpPolicy.nextSequence(previousSeq, reported, resetSequence),
                 bootCount = currentBoot,
+                period = settings.consentPeriodSync(),
             )
         } else {
             Log.w(TAG, "install catch-up held the watermark (read=$read, delivered=$delivered); retrying next tick")
@@ -116,7 +119,8 @@ class InstallCatchUp(
         ) {
             return true
         }
-        return delivery.deliver(packageId, info, replacing = false, now = now) == InstallAlertDelivery.Outcome.SETTLED
+        val capture = delivery.waitingCapture(packageId) ?: InstallCapture(settings.installScanPeriod(), at = null, planVersion = null)
+        return delivery.deliver(packageId, info, capture, replacing = false, now = now) == InstallAlertDelivery.Outcome.SETTLED
     }
 
     private companion object {

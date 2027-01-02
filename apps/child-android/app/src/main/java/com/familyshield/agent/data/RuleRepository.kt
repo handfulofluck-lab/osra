@@ -321,6 +321,7 @@ class RuleRepository @Inject constructor(
      * DataStore and (re)subscribes to the FCM rules topic. Returns the cached set on failure.
      */
     suspend fun refresh(): RuleSetDto? {
+        val pairing = settings.rulesPairing()
         val childId = settings.childId() ?: return cached
         return refreshMutex.withLock {
             val fetched = try {
@@ -335,12 +336,18 @@ class RuleRepository @Inject constructor(
                 }
                 return@withLock cached
             }
+            // Before collection starts again, so nothing new is marked with the period before.
+            // An answer for an earlier pairing says nothing about this one, also when the child is the same.
+            if (settings.childId() == childId) {
+                fetched.consentPeriod?.let { period -> runCatching { settings.saveConsentPeriod(period, pairing) } }
+                runCatching { settings.hearPlan(fetched.service, fetched.serviceVersion, pairing) }
+            }
             consent.onRulesRead()
             // ADR-0094 §5: before anything uses or stores these rules, so a switch that goes off and on again still counts.
             if (!consent.isPaused()) runCatching { switchOffMarks?.rulesArrived(fetched.socialMonitoring) }
             // Rules that can't be read may carry a mark. They are not replaced before that is known, as with a failed write below.
             if (storedRulesUnreadable()) return@withLock cached
-            val marks = switchOffMarks?.toDelete()?.ifEmpty { null }
+            val marks = switchOffMarks?.allToDelete()?.ifEmpty { null }
             val updated = if (fetched.switchOffMarks == marks) fetched else fetched.copy(switchOffMarks = marks)
             // Issue #475 & #1151 review: persist before advancing the in-memory cache or applied version.
             // An unpersisted fetch is not a successful refresh and must not replace the last durable cache;

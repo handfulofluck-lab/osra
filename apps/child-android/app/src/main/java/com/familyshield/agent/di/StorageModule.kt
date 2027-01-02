@@ -48,6 +48,8 @@ object StorageModule {
                 FamilyShieldDatabase.MIGRATION_7_8,
                 FamilyShieldDatabase.MIGRATION_8_9,
                 FamilyShieldDatabase.MIGRATION_9_10,
+                FamilyShieldDatabase.MIGRATION_10_12,
+                FamilyShieldDatabase.MIGRATION_12_13,
             )
             .fallbackToDestructiveMigration()
             .build()
@@ -71,4 +73,7 @@ object StorageModule {
     /** DAO for the durable scan queue (plan 2.6). */
     @Provides
     fun providePendingScanDao(db: FamilyShieldDatabase): com.familyshield.agent.data.db.PendingScanDao = db.pendingScanDao()
+
+    @Provides
+    fun providePendingSearchDao(db: FamilyShieldDatabase): com.familyshield.agent.data.db.PendingSearchDao = db.pendingSearchDao()
 }

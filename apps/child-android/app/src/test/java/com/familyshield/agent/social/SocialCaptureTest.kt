@@ -2049,7 +2049,9 @@ class SocialCaptureTest {
         for ((appKey, packageId) in packages) {
             val queue = mockQueue()
             var moment = 777L
+            var under = SocialScanQueue.ReadUnder("p1", 4)
             Mockito.`when`(queue.readMoment(appKey)).thenAnswer { moment }
+            Mockito.`when`(queue.readUnder()).thenAnswer { under }
             val rules = Mockito.mock(RuleRepository::class.java)
             Mockito.`when`(rules.socialMonitoringEnabled(appKey)).thenReturn(true)
             val context = Mockito.mock(Context::class.java)
@@ -2074,11 +2076,13 @@ class SocialCaptureTest {
             fire(capture, packageId, root)
             assertTrue("$appKey: still waiting", enqueueInvocations(queue).isEmpty())
             moment = 999L
+            under = SocialScanQueue.ReadUnder("p2", 6)
             while (turns.isNotEmpty()) turns.removeFirst().run()
 
             val calls = enqueueInvocations(queue)
             assertEquals(appKey, listOf("enqueueDurable"), calls.map { it.method.name })
             assertEquals(appKey, listOf(777L), calls.map { it.arguments[14] })
+            assertEquals(appKey, listOf(SocialScanQueue.ReadUnder("p1", 4)), calls.map { it.arguments[15] })
         }
     }
 
@@ -2110,6 +2114,7 @@ class SocialCaptureTest {
             override suspend fun apps(): List<String> = emptyList()
             override suspend fun purge(olderThanMs: Long, maxAttempts: Int): Int = 0
             override suspend fun count(): Int = rows.size
+            override suspend fun setEventId(id: Long, eventId: String) = Unit
             override suspend fun countForScope(scope: String): Int = rows.count { it.scanScope == scope }
             override suspend fun deleteOtherScopes(scope: String): Int { val n = rows.count { it.scanScope != scope }; rows.removeIf { it.scanScope != scope }; return n }
             override suspend fun deleteForAppUpTo(app: String, upTo: Long): Int = 0

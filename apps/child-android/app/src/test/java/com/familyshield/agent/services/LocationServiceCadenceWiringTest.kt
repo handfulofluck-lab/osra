@@ -206,7 +206,7 @@ class LocationServiceCadenceWiringTest {
             val text = file.readText()
             text.contains("postLocationPings(") || text.contains("pendingPingDao()")
         }.map { it.name }.toSet()
-        assertEquals(setOf("PositionUploads.kt", "ApiService.kt", "FamilyShieldDatabase.kt", "StorageModule.kt"), others)
+        assertEquals(setOf("PositionUploads.kt", "ApiService.kt", "FamilyShieldDatabase.kt", "StorageModule.kt", "WaitingRowsCleaner.kt"), others)
     }
 
     /** #2166 review. Mutant: note the period after the wait, and a late answer passes for one of the new period. */

@@ -10,32 +10,40 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
+import com.familyshield.agent.capabilities.CapabilityReporter
+import com.familyshield.agent.capabilities.CapabilityUploadPolicy
 import com.familyshield.agent.comms.CommsConsentPolicy
 import com.familyshield.agent.comms.CommsWatermarkPolicy
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.ConsentPolicy
 import com.familyshield.agent.data.ConsentState
+import com.familyshield.agent.data.RowOwner
+import com.familyshield.agent.data.WaitingClock
+import com.familyshield.agent.data.WaitingGate
 import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.data.db.AgentStateEntity
 import com.familyshield.agent.data.db.FamilyShieldDatabase
 import com.familyshield.agent.data.db.UsageEventEntity
+import com.familyshield.agent.data.ownedBy
+import com.familyshield.agent.data.pairingMark
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.ActivityEventBatchDto
 import com.familyshield.agent.network.dto.AlertDto
-import com.familyshield.agent.capabilities.CapabilityReporter
-import com.familyshield.agent.capabilities.CapabilityUploadPolicy
 import com.familyshield.agent.network.dto.AppUsageDto
 import com.familyshield.agent.network.dto.TelemetryDto
 import com.familyshield.agent.setup.AppInfoSharing
+import com.familyshield.agent.setup.PairingClassifier
+import com.familyshield.agent.setup.ScanScopeDecision
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.LocalDate
 import java.time.ZoneId
-import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.ConcurrentLinkedQueue
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -60,13 +68,22 @@ class UsageReporter @Inject constructor(
     private val capabilities: CapabilityReporter,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Test seam, see [WaitingClock]. */
+    internal var waitingClock: () -> Long = { WaitingClock.get(context).now() }
+    private val gate = WaitingGate({ waitingClock() }, { consent.isPaused() }, { consent.removalReleased() })
+    private val waiting = WaitingUsage(db, settings, gate)
     private val uploadMutex = Mutex()
+
+    /** The newest mark of a pause or its end on its way to the database, after the ones before it. */
+    @Volatile private var marking: Job? = null
 
     @Volatile private var lastPkg: String? = null
     @Volatile private var lastTs: Long = 0L
     @Volatile private var activeForegroundPkg: String? = null
     @Volatile private var lastUploadElapsedMs: Long = 0L
-    private val unlockCounter = AtomicInteger(0)
+    /** When each opening of the phone was read, on the waiting clock: they wait no longer than the rest (ADR-0094). */
+    private val unlocks = ConcurrentLinkedQueue<Long>()
 
     init {
         // Karim 23 Nov test: a parent's rule change showed "pending on the phone" long after the phone had
@@ -77,6 +94,14 @@ class UsageReporter @Inject constructor(
         // #1554: the moment a free enforcement screen (block, lock, ...) resumes, end the open interval, so an
         // accessibility event that raced ahead of onResume can't leave the bucket running behind the block screen.
         EnforcementScreenTracker.setOnFreeScreenShown { ts -> recordOwnWindow(ts) }
+        consent.addListener { paused ->
+            val atMs = if (paused) System.currentTimeMillis() else consent.resumedAtMs()
+            val before = marking
+            marking = scope.launch {
+                before?.join()
+                runCatching { waiting.mark(paused, atMs) }
+            }
+        }
     }
 
     /** Records one foreground transition at [ts] (epoch millis); safe to call on the main thread. */
@@ -106,16 +131,17 @@ class UsageReporter @Inject constructor(
         // NOTE: the accessibility stream has no screen-on/off events, so a "new session"
         // (counted as an unlock) is a package change or the first event after a >60 s gap.
         if (prevPkg == null || prevPkg != pkg || ts - prevTs > 60_000L) {
-            unlockCounter.incrementAndGet()
+            unlocks += waitingClock()
         }
+        val owner = settings.ownerForNewRowSync() ?: return
         scope.launch {
-            db.usageEventDao().insert(UsageEventEntity(packageId = pkg, timestamp = ts))
+            db.usageEventDao().insert(UsageEventEntity(packageId = pkg, timestamp = ts).ownedBy(owner, waitingClock()))
             if (shouldFlushActiveSession(SystemClock.elapsedRealtime(), lastUploadElapsedMs)) {
                 aggregateAndUpload()
             }
             // #1066 B: after the accounting, so a slow alert POST cannot delay the upload that the
             // parent's screen-time view depends on.
-            reportFirstUseIfNeeded(pkg)
+            reportFirstUseIfNeeded(pkg, owner.consentPeriod)
         }
     }
 
@@ -127,7 +153,7 @@ class UsageReporter @Inject constructor(
      * only after the POST was accepted, so a failed alert is retried on the next foreground instead of
      * being lost — the package-keyed dedupe key keeps a retried observation to one server-side row.
      */
-    private suspend fun reportFirstUseIfNeeded(packageId: String) {
+    private suspend fun reportFirstUseIfNeeded(packageId: String, period: String?) {
         if (!settings.appInfoShared()) {
             // #442: remembered on the phone, so it is not reported as new after a later Agree.
             if (settings.firstUseSeeded() && packageId !in settings.firstUseSeen()) settings.addFirstUseSeen(packageId)
@@ -183,6 +209,7 @@ class UsageReporter @Inject constructor(
                         if (appLabel != null) put("appName", appLabel)
                     },
                     dedupeKey = AppFirstUsedPolicy.dedupeKey(packageId),
+                    consentPeriod = period,
                 ),
             )
         }.onSuccess {
@@ -216,19 +243,32 @@ class UsageReporter @Inject constructor(
         val own = context.packageName
         // The event is what closes the gap in the upload path: without a row there, the blocked app's
         // next event would still own the whole stay in `computePerAppMinutes`.
-        scope.launch { db.usageEventDao().insert(UsageEventEntity(packageId = own, timestamp = ts)) }
+        val owner = settings.ownerForNewRowSync() ?: return
+        scope.launch { db.usageEventDao().insert(UsageEventEntity(packageId = own, timestamp = ts).ownedBy(owner, waitingClock())) }
     }
 
     /** Aggregates the usage since the last successful run and uploads the delta; no-op without a device id. */
     suspend fun aggregateAndUpload(): Unit = uploadMutex.withLock {
+        marking?.join()
+        waiting.deleteTooOld() // whatever stops the upload below
+        unlocks.removeIf { gate.ended() || !gate.isYoung(it) }
         if (!settings.isSignAndUploadAllowed()) return@withLock
+        val pairing = (settings.resolveScanScopeDecision() as? ScanScopeDecision.Value)?.scope ?: return@withLock
         val deviceId = settings.deviceId() ?: return@withLock
+        if (PairingClassifier.enrollmentScope(settings.childId().orEmpty(), deviceId) != pairing) return@withLock
         val dao = db.usageEventDao()
         val stateDao = db.agentStateDao()
+        if (stateDao.get(KEY_PAIRING) != pairingMark(pairing)) {
+            // The first upload of this pairing: what was counted before belongs to an earlier one, or nobody knows to whom.
+            dao.deleteOtherScopes(pairing)
+            val now = System.currentTimeMillis()
+            dropUsageBefore(minOf(settings.pairedAtMs() ?: now, now))
+            stateDao.set(AgentStateEntity(KEY_PAIRING, pairingMark(pairing))) // last, so a stop before it repeats this
+        }
         // Issue #265: the same epoch rule the comms streams use (#257), not a copy of it. While consent
         // is withdrawn this returns null and nothing moves; at the first upload after a re-grant it
-        // returns the moment the phone learned consent came back, so the paused window is dropped here
-        // rather than uploaded as today's screen time.
+        // returns the moment the phone learned consent came back. What was counted before the pause waits on
+        // (ADR-0094) and goes out below, apart from what came after it; the pause itself is counted for nobody.
         val epoch = consent.pauseEpoch()
         val storedEpoch = CommsWatermarkPolicy.normalize(stateDao.get(KEY_CONSENT_EPOCH))
         CommsConsentPolicy.resetTo(
@@ -237,21 +277,14 @@ class UsageReporter @Inject constructor(
             paused = consent.isPaused(),
             resumedAtMs = consent.resumedAtMs(),
         )?.let { restartFrom ->
-            // Complete all idempotent clears BEFORE acknowledging KEY_CONSENT_EPOCH so an
-            // interruption mid-reset leaves the reset due on the next tick instead of allowing
-            // pre-grant state to be consumed.
-            // 1. Atomically clear carry remainders, pending sealed batch, deferred backfill, and
-            //    invalidate any stale UsageStats snapshot (in case a fresh baseline is unavailable).
-            settings.resetUsageStateForConsent()
-            // Issue #267: when UsageStats is available, establish a fresh baseline so the withdrawn
-            // window and morning before the grant are excluded rather than uploaded.
-            usageStatsTotals()?.let { (bucketBegin, totals) -> settings.setUsageStatsSnapshot(bucketBegin, totals) }
-            // 2. Advance Room watermark, discard withdrawn-window rows, and zero unlocks.
-            stateDao.set(AgentStateEntity(KEY_WATERMARK, restartFrom))
-            dao.deleteOlderThan(restartFrom)
-            unlockCounter.set(0)
-            // 3. Acknowledge the consent epoch LAST once every prior state reset has committed.
-            stateDao.set(AgentStateEntity(KEY_CONSENT_EPOCH, epoch))
+            waiting.markResumeIfMissing(restartFrom)
+            // Issue #267: a re-grant establishes a UsageStats baseline instead of adding anything, so the
+            // withdrawn window and the morning before the grant are excluded rather than uploaded — this
+            // replaces the "skip the backfill on a re-grant day" rule from #266.
+            restartUsageStats()
+            // Without a settings period nothing tells whether consent was given anew, see `deferredBackfillState`.
+            if (settings.consentPeriodSync() == null) settings.setDeferredBackfill(null, emptyMap())
+            stateDao.set(AgentStateEntity(KEY_CONSENT_EPOCH, epoch)) // last, so a stop before it repeats this
         }
         if (consent.isPaused()) return@withLock // ADR-0008 §3: no telemetry while consent is withdrawn
         if (!settings.appInfoShared()) {
@@ -262,13 +295,18 @@ class UsageReporter @Inject constructor(
         }
         val agreedAt = AppInfoSharing.agreedAtMs(context)
         if ((stateDao.get(KEY_WATERMARK) ?: 0L) < agreedAt) dropUsageBefore(agreedAt)
+        // Consent was withdrawn and given again, and the phone never saw the withdrawal: the server counts nothing from
+        // before it, so it must not share a window with what came after.
+        settings.consentPeriodSync()?.let { dao.newestOfOtherPeriod(it) }?.let { dropUsageBefore(it + 1) }
         val windowEnd = System.currentTimeMillis()
         val watermark = stateDao.get(KEY_WATERMARK) ?: dao.oldestTimestamp() ?: windowEnd.also {
             stateDao.set(AgentStateEntity(KEY_WATERMARK, it))
         }
         val zoneId = ZoneId.systemDefault()
-        val unlocks = unlockCounter.getAndSet(0)
+        val owner = RowOwner(pairing, settings.consentPeriodSync(), settings.planVersionSync())
+        val opened = generateSequence { unlocks.poll() }.toList()
         var lastEvents: List<UsageEventEntity> = emptyList()
+        var beforePause = false
         var unlocksDelivered = false
         var stagedBackfillCommit: PendingBackfillCommit? = null
 
@@ -276,12 +314,14 @@ class UsageReporter @Inject constructor(
             zoneIdProvider = { zoneId },
             ownPackage = context.packageName,
             readEvents = { fromMs, endMs ->
-                dao.since(fromMs).filter { it.timestamp < endMs }.also { lastEvents = it }
+                waiting.read(fromMs, endMs, context.packageName).also { lastEvents = it }
             },
             readPendingBatchJson = { settings.pendingUsageBatchJson() },
             writePendingBatchJson = { settings.setPendingUsageBatchJson(it) },
             buildBatchOverride = { events, fromMs, endMs, tz, carried, carriedDay ->
                 stagedBackfillCommit = null
+                // Only when it is the same for every event; else the server goes by the window's own time.
+                val period = events.map { it.consentPeriod }.distinct().singleOrNull()
                 val split = splitUsageAcrossMidnight(
                     events,
                     windowStartMs = fromMs,
@@ -291,7 +331,7 @@ class UsageReporter @Inject constructor(
                     carriedMs = carried,
                     carriedRemainderDay = carriedDay,
                 )
-                if (!split.hasMoreWindows) {
+                val batch = if (!split.hasMoreWindows && !beforePause) {
                     val todayDate = java.time.Instant.ofEpochMilli(endMs).atZone(tz).toLocalDate().toString()
                     val hasTodayEventWindow = split.windows.any { it.childLocalDate == todayDate }
                     val backfillMap = HashMap<String, Int>()
@@ -325,6 +365,13 @@ class UsageReporter @Inject constructor(
                 } else {
                     split
                 }
+                waiting.withReadTimes(
+                    batch.copy(
+                        windows = batch.windows.map { it.copy(consentPeriod = period) },
+                        planVersion = waiting.planVersionOf(events, owner.planVersion),
+                    ),
+                    events, carried.isNotEmpty(),
+                )
             },
             persistBuiltBatch = { _, encodedPendingJson ->
                 val commit = stagedBackfillCommit
@@ -338,6 +385,7 @@ class UsageReporter @Inject constructor(
                 )
             },
             postBatch = { batch, currentChildLocalDate ->
+                if (!waiting.mayGo(batch) || settings.ownerForNewRowSync()?.scope != pairing) throw NotNow()
                 val grant = currentLocationGrant()
                 // Issue #475: the applied rules version rides every telemetry upload, beside the grant report.
                 val appliedRules = settings.appliedRulesVersion()
@@ -357,7 +405,7 @@ class UsageReporter @Inject constructor(
                     TelemetryDto(
                         appUsage = legacyAppUsage,
                         totalMinutes = batch.legacyTotalMinutes,
-                        unlockCount = if (unlocksDelivered) 0 else unlocks,
+                        unlockCount = if (unlocksDelivered) 0 else opened.size,
                         batteryPct = currentBatteryPct(),
                         locationGrant = grant,
                         appliedRulesVersion = appliedRules,
@@ -368,6 +416,7 @@ class UsageReporter @Inject constructor(
                         usageWindows = batch.windows.takeIf { it.isNotEmpty() },
                         appInfoShared = true,
                     ),
+                    batch.planVersion,
                 )
                 Log.i(
                     TAG,
@@ -399,10 +448,10 @@ class UsageReporter @Inject constructor(
                 if (batch.hasMoreWindows) {
                     batch.continuationPkgAtBatchEnd?.let { pkg ->
                         if (dao.since(batch.batchEndMs).none { it.timestamp == batch.batchEndMs }) {
-                            dao.insert(UsageEventEntity(packageId = pkg, timestamp = batch.batchEndMs))
+                            dao.insert(UsageEventEntity(packageId = pkg, timestamp = batch.batchEndMs).ownedBy(owner, waitingClock()))
                         }
                     }
-                } else if (dao.since(batch.batchEndMs).isEmpty()) {
+                } else if (!beforePause && dao.since(batch.batchEndMs).isEmpty()) {
                     continuationPackage(
                         events = lastEvents,
                         ownPackage = context.packageName,
@@ -410,47 +459,73 @@ class UsageReporter @Inject constructor(
                         screenInteractive = isScreenInteractive(),
                         consentPaused = consent.isPaused(),
                     )?.let { pkg ->
-                        dao.insert(UsageEventEntity(packageId = pkg, timestamp = batch.batchEndMs))
+                        dao.insert(UsageEventEntity(packageId = pkg, timestamp = batch.batchEndMs).ownedBy(owner, waitingClock()))
                     }
                 }
                 stateDao.set(AgentStateEntity(KEY_WATERMARK, batch.batchEndMs))
                 // Issue #276 / #1442 / #1729: sub-minute remainders move with the watermark and carry their day
                 // so a local midnight boundary resets carried sub-minute remainders cleanly.
+                waiting.rememberRemainder(batch)
                 settings.setUsageRemainderMs(batch.finalRemainderMap, batch.finalRemainderDay)
             },
         )
 
         try {
+            while (true) {
+                val pause = waiting.firstPause() ?: break
+                beforePause = true
+                if (pause.hasUsage) {
+                    coordinator.flush(
+                        windowStartMs = pause.startMs,
+                        nowMs = windowEnd,
+                        carriedMs = settings.usageRemainderMs(),
+                        carriedRemainderDay = settings.usageRemainderDay(),
+                        endMs = pause.endMs,
+                    )
+                    // More days than one flush sends: the rest goes with the next upload.
+                    if ((stateDao.get(KEY_WATERMARK) ?: 0L) < pause.endMs) return@withLock
+                }
+                waiting.goOnAfter(pause)
+            }
+            beforePause = false
             coordinator.flush(
-                windowStartMs = watermark,
+                windowStartMs = stateDao.get(KEY_WATERMARK) ?: watermark,
                 nowMs = windowEnd,
                 carriedMs = settings.usageRemainderMs(),
                 carriedRemainderDay = settings.usageRemainderDay(),
             )
         } catch (e: CancellationException) {
             if (!unlocksDelivered) {
-                unlockCounter.addAndGet(unlocks) // ...and the unlock counter is restored on failure
+                unlocks += opened // ...and the unlock counter is restored on failure
             }
             throw e // NOTE: never swallow coroutine cancellation
         } catch (e: Exception) {
             if (!unlocksDelivered) {
-                unlockCounter.addAndGet(unlocks) // re-count on the next cycle
+                unlocks += opened // re-count on the next cycle
             }
         }
     }
 
     /** #442: forgets usage from before [startMs], with every carry that could bring it back into a later upload. */
     private suspend fun dropUsageBefore(startMs: Long) {
-        db.agentStateDao().set(AgentStateEntity(KEY_WATERMARK, startMs))
+        settings.forgetWaitingUsage()
+        restartUsageStats()
+        unlocks.clear()
+        // Last, because they are what the callers ask: a stop before them repeats this.
         db.usageEventDao().deleteOlderThan(startMs)
-        unlockCounter.set(0)
+        db.agentStateDao().set(AgentStateEntity(KEY_WATERMARK, startMs))
+    }
+
+    /** What Android has counted until now is never added to an upload. */
+    private suspend fun restartUsageStats() {
         // Android gave no answer: without a snapshot the next upload only records one and adds nothing. The old one
-        // would credit the minutes since the last check-in, which are from before [startMs].
+        // would credit the minutes since the last check-in.
         val totals = usageStatsTotals()
         if (totals == null) settings.clearUsageStatsSnapshot() else settings.setUsageStatsSnapshot(totals.first, totals.second)
-        settings.setUsageRemainderMs(emptyMap(), null)
-        settings.setPendingUsageBatchJson(null)
     }
+
+    /** A pause, an end or a new pairing came up during the upload, or a window ran out of time: it stays off the wire. */
+    private class NotNow : Exception()
 
     /** #442: the regular check-in (battery, permissions, rules version) while app information is switched off. */
     private suspend fun postCheckInWithoutUsage(deviceId: String) {
@@ -500,12 +575,13 @@ class UsageReporter @Inject constructor(
         // once a minute. ADR-0008 decision 3 pauses collection, not just enforcement.
         if (consent.isPaused()) return
         if (!settings.appInfoShared()) return // #442: it names the open app and today's minutes
+        val period = settings.consentPeriodSync()
         val event = liveActivityPayload(
             rules.minutesSnapshot(),
             if (screenOn) currentForeground() else null,
             totalMinutesOverride = AppInfoSharing.liveMinutes(context, rules.totalMinutesUsedToday()),
         )
-        val liveEvent = event.copy(payload = event.payload + ("live" to true))
+        val liveEvent = event.copy(payload = event.payload + ("live" to true), consentPeriod = period)
         try {
             api.postActivityEvents(deviceId, ActivityEventBatchDto(listOf(liveEvent)))
         } catch (e: CancellationException) {
@@ -529,8 +605,9 @@ class UsageReporter @Inject constructor(
         if (consent.isPaused() || !isScreenInteractive() || isKeyguardLocked()) return
         val pkg = activeForegroundPkg?.takeIf { it.isNotEmpty() && it != context.packageName } ?: return
         rules.onForegroundEvent(pkg, ts)
+        val owner = settings.ownerForNewRowSync() ?: return
         scope.launch {
-            db.usageEventDao().insert(UsageEventEntity(packageId = pkg, timestamp = ts))
+            db.usageEventDao().insert(UsageEventEntity(packageId = pkg, timestamp = ts).ownedBy(owner, waitingClock()))
             if (shouldFlushActiveSession(SystemClock.elapsedRealtime(), lastUploadElapsedMs)) {
                 aggregateAndUpload()
             }
@@ -557,8 +634,9 @@ class UsageReporter @Inject constructor(
         activeForegroundPkg = bucket
         if (consent.isPaused()) return
         rules.onForegroundEvent(bucket, ts)
+        val owner = settings.ownerForNewRowSync() ?: return
         scope.launch {
-            db.usageEventDao().insert(UsageEventEntity(packageId = bucket, timestamp = ts))
+            db.usageEventDao().insert(UsageEventEntity(packageId = bucket, timestamp = ts).ownedBy(owner, waitingClock()))
             if (shouldFlushActiveSession(SystemClock.elapsedRealtime(), lastUploadElapsedMs)) {
                 aggregateAndUpload()
             }
@@ -902,10 +980,11 @@ class UsageReporter @Inject constructor(
         /** Unique work name for the 15-min aggregation job. */
         const val WORK_NAME: String = "telemetry_upload"
 
-        private const val KEY_WATERMARK = "telemetry_watermark"
+        internal const val KEY_WATERMARK = "telemetry_watermark"
 
         /** Issue #265: the consent epoch last applied to this stream, separate from the comms ones. */
         private const val KEY_CONSENT_EPOCH = "telemetry_consent_epoch"
+        private const val KEY_PAIRING = "telemetry_pairing"
 
         private const val TAG = "UsageReporter"
 
