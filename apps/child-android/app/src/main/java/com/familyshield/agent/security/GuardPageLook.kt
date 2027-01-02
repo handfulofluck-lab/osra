@@ -164,6 +164,10 @@ internal class GuardPageLook(private val density: Float, dark: Boolean) {
         fun isDark(configuration: Configuration): Boolean =
             configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
 
+        /** How far the page scrolls so that Continue stands above the keyboard. The PIN box never leaves the top for it. */
+        fun scrollAboveKeyboard(now: Int, fieldTop: Int, buttonBottom: Int, visibleHeight: Int): Int =
+            maxOf(now, minOf(buttonBottom - visibleHeight, fieldTop))
+
         /**
          * Android lays every password field out left to right, its hint too, so an Arabic or Urdu hint came out with
          * its words in the wrong order. This keeps the hint in its own direction; the digits stay left to right.

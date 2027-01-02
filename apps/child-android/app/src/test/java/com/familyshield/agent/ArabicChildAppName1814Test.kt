@@ -103,13 +103,14 @@ class ArabicChildAppName1814Test {
     /**
      * #442 (Arabic Bureau, 23 and 24 Dec 2026): five disclosure texts name the servers of the OSRA service, «خوادم
      * تطبيق أسرة». They are left out of the check above, so this one is exact: the bare name stands there once, right
-     * after the whole word «خوادم».
+     * after the whole word «خوادم». The two connecting errors follow the same rule (Arabic Bureau, 31 Dec 2026); one of
+     * them writes the preposition «بـ» joined to the word, «بخوادم».
      *
      * Mutant: in one of them, write «خوادم تطبيق أسرة للأطفال», delete the phrase, take «خوادم» away or add a second
      * bare name -> this fails.
      */
     @Test
-    fun `the disclosure texts use the bare name once, for the servers of the service (#442)`() {
+    fun `the texts about our servers use the bare name once, for the servers of the service (#442)`() {
         val ar = parseStrings(resFile(MAIN_AR))
         for (key in serverKeys) {
             val value = ar[key]
@@ -117,7 +118,7 @@ class ArabicChildAppName1814Test {
             val bare = barePhrase.findAll(value!!).toList()
             assertEquals("$key: one bare name in: $value", 1, bare.size)
             val before = value.substring(0, bare.single().range.first)
-            assertTrue("$key: the bare name follows «خوادم» in: $value", Regex("(^|\\s)خوادم $").containsMatchIn(before))
+            assertTrue("$key: the bare name follows «خوادم» in: $value", Regex("(^|\\s)ب?خوادم $").containsMatchIn(before))
         }
     }
 
@@ -132,6 +133,8 @@ class ArabicChildAppName1814Test {
             "disclosure_location_intro",
             "disclosure_web_filter_intro",
             "disclosure_app_info_intro",
+            "setup_error_http",
+            "pair_network_error",
             "disclosure_preview_why",
         )
     }
