@@ -1629,6 +1629,15 @@ class AppLocalizationsUr extends AppLocalizations {
   String get editRoutine => 'روٹین میں ترمیم کریں';
 
   @override
+  String get routineNameRequired => 'روٹین کے لیے ایک نام درج کریں۔';
+
+  @override
+  String get routineDaysRequired => 'کم از کم ایک دن منتخب کریں۔';
+
+  @override
+  String get routineNoDays => 'کوئی دن منتخب نہیں، اس لیے یہ نہیں چلتی';
+
+  @override
   String get nameLabel => 'نام';
 
   @override

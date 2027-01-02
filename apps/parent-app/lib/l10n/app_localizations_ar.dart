@@ -1676,6 +1676,15 @@ class AppLocalizationsAr extends AppLocalizations {
   String get editRoutine => 'تعديل الروتين';
 
   @override
+  String get routineNameRequired => 'أدخل اسمًا للروتين.';
+
+  @override
+  String get routineDaysRequired => 'اختر يومًا واحدًا على الأقل.';
+
+  @override
+  String get routineNoDays => 'لم تُحدَّد أيام، لذلك لا يعمل';
+
+  @override
   String get nameLabel => 'الاسم';
 
   @override

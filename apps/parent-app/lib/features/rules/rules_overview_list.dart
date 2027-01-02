@@ -91,7 +91,11 @@ class RulesOverviewList extends StatelessWidget {
     if (routines.isEmpty) return [l10n.rulesRoutinesNone];
     return [
       for (final r in routines.take(_routinesNamed))
-        l10n.rulesNameAndTime(firstStrongIsolate(r.name), _range(l10n, r.startTime, r.endTime)),
+        l10n.rulesNameAndTime(
+          firstStrongIsolate(r.name),
+          // Saved without a day it never runs (#2731), so the times would promise too much.
+          r.days.isEmpty ? l10n.routineNoDays : _range(l10n, r.startTime, r.endTime),
+        ),
       if (routines.length > _routinesNamed) l10n.rulesRoutinesMore(routines.length - _routinesNamed),
     ];
   }

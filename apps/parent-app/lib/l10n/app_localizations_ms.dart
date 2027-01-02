@@ -1628,6 +1628,15 @@ class AppLocalizationsMs extends AppLocalizations {
   String get editRoutine => 'Edit rutin';
 
   @override
+  String get routineNameRequired => 'Masukkan nama untuk rutin ini.';
+
+  @override
+  String get routineDaysRequired => 'Pilih sekurang-kurangnya satu hari.';
+
+  @override
+  String get routineNoDays => 'Tiada hari dipilih, jadi ia tidak berjalan';
+
+  @override
   String get nameLabel => 'Nama';
 
   @override

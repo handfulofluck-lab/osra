@@ -1143,7 +1143,8 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
               leading: isTightForWords(context) ? null : const Icon(Icons.schedule),
               title: Text(r.name),
               subtitle: Text('${l10n.rulesTimeRange(_onPhoneClock(r.startTime), _onPhoneClock(r.endTime))}'
-                  ' · ${ruleDaysText(context, r.days)}'),
+                  // A routine saved without a day never runs (#2731): say so here, tapping it repairs it.
+                  ' · ${r.days.isEmpty ? l10n.routineNoDays : ruleDaysText(context, r.days)}'),
               trailing: IconButton(
                 icon: const Icon(Icons.delete_outline),
                 tooltip: l10n.removeNamedItem(r.name),
@@ -1423,6 +1424,34 @@ class _RoutineDialogState extends ConsumerState<_RoutineDialog> {
   late TimeOfDay _end = parseTime(widget.existing?.endTime ?? '19:00', const TimeOfDay(hour: 19, minute: 0));
   late Set<int> _days = {...?widget.existing?.days};
 
+  /// Save was pressed: from then on a missing name or day is named in the window (#2731).
+  bool _tried = false;
+  final _nameKey = GlobalKey();
+  final _daysKey = GlobalKey();
+
+  bool get _nameMissing => _name.text.trim().isEmpty;
+
+  void _save() {
+    if (_nameMissing || _days.isEmpty) {
+      setState(() => _tried = true);
+      final field = _nameMissing ? _nameKey : _daysKey;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final target = field.currentContext;
+        if (target != null) Scrollable.ensureVisible(target);
+      });
+      return;
+    }
+    Navigator.of(context).pop(Routine(
+      id: widget.existing?.id ?? DateTime.now().microsecondsSinceEpoch.toString(),
+      name: _name.text.trim(),
+      startTime: formatTime(_start),
+      endTime: formatTime(_end),
+      days: _days.toList()..sort(),
+      blockedApps: _blocked.toList()..sort(),
+      allowedApps: _allowed.toList()..sort(),
+    ));
+  }
+
   @override
   void dispose() {
     _name.dispose();
@@ -1467,7 +1496,19 @@ class _RoutineDialogState extends ConsumerState<_RoutineDialog> {
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          TextField(controller: _name, decoration: InputDecoration(labelText: l10n.nameLabel, border: const OutlineInputBorder())),
+          TextField(
+            key: _nameKey,
+            controller: _name,
+            onChanged: (_) {
+              if (_tried) setState(() {});
+            },
+            decoration: InputDecoration(
+              labelText: l10n.nameLabel,
+              border: const OutlineInputBorder(),
+              errorText: _tried && _nameMissing ? l10n.routineNameRequired : null,
+              errorMaxLines: 3,
+            ),
+          ),
           const SizedBox(height: AppSpace.md),
           Wrap(
             spacing: AppSpace.sm,
@@ -1478,15 +1519,36 @@ class _RoutineDialogState extends ConsumerState<_RoutineDialog> {
             ],
           ),
           const SizedBox(height: AppSpace.md),
-          Wrap(
-            spacing: AppSpace.sm,
-            runSpacing: AppSpace.sm,
+          Column(
+            key: _daysKey,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              for (var i = 1; i <= 7; i++)
-                FilterChip(
-                  label: Text(l10n.weekdayShort(i)),
-                  selected: _days.contains(i),
-                  onSelected: (sel) => setState(() => sel ? _days.add(i) : _days.remove(i)),
+              Wrap(
+                spacing: AppSpace.sm,
+                runSpacing: AppSpace.sm,
+                children: [
+                  for (var i = 1; i <= 7; i++)
+                    FilterChip(
+                      label: Text(l10n.weekdayShort(i)),
+                      selected: _days.contains(i),
+                      onSelected: (sel) => setState(() => sel ? _days.add(i) : _days.remove(i)),
+                    ),
+                ],
+              ),
+              if (_tried && _days.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpace.xs),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      l10n.routineDaysRequired,
+                      key: const ValueKey('routineDaysRequired'),
+                      style: Theme.of(context)
+                          .textTheme
+                          .bodySmall
+                          ?.copyWith(color: Theme.of(context).colorScheme.error),
+                    ),
+                  ),
                 ),
             ],
           ),
@@ -1515,18 +1577,7 @@ class _RoutineDialogState extends ConsumerState<_RoutineDialog> {
       actions: [
         TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(l10n.cancel)),
         FilledButton(
-          onPressed: () {
-            if (_name.text.trim().isEmpty) return;
-            Navigator.of(context).pop(Routine(
-              id: widget.existing?.id ?? DateTime.now().microsecondsSinceEpoch.toString(),
-              name: _name.text.trim(),
-              startTime: formatTime(_start),
-              endTime: formatTime(_end),
-              days: _days.toList()..sort(),
-              blockedApps: _blocked.toList()..sort(),
-              allowedApps: _allowed.toList()..sort(),
-            ));
-          },
+          onPressed: _save,
           child: Text(l10n.save),
         ),
       ],

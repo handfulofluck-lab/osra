@@ -1622,6 +1622,15 @@ class AppLocalizationsTr extends AppLocalizations {
   String get editRoutine => 'Rutini düzenle';
 
   @override
+  String get routineNameRequired => 'Rutin için bir ad girin.';
+
+  @override
+  String get routineDaysRequired => 'En az bir gün seçin.';
+
+  @override
+  String get routineNoDays => 'Gün seçilmedi, bu yüzden çalışmıyor';
+
+  @override
   String get nameLabel => 'Ad';
 
   @override

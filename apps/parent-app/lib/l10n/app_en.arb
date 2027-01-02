@@ -930,6 +930,12 @@
   "limitPerDayLabel": "Limit (minutes/day)",
   "addRoutine": "Add routine",
   "editRoutine": "Edit routine",
+  "routineNameRequired": "Enter a name for the routine.",
+  "@routineNameRequired": {"description": "Shown under the name field of a routine when Save is pressed without a name (#2731)."},
+  "routineDaysRequired": "Choose at least one day.",
+  "@routineDaysRequired": {"description": "Shown under the weekdays of a routine when Save is pressed and no day is chosen (#2731)."},
+  "routineNoDays": "No days chosen, so it doesn't run",
+  "@routineNoDays": {"description": "In the lists of routines, in place of the days or the time, for a routine saved without a day (#2731). 'It' is the routine."},
   "nameLabel": "Name",
   "startTimeButton": "Start {time}",
   "@startTimeButton": {

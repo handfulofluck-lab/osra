@@ -836,6 +836,9 @@
   "limitPerDayLabel": "Limite (minutes/jour)",
   "addRoutine": "Ajouter une routine",
   "editRoutine": "Modifier la routine",
+  "routineNameRequired": "Saisissez un nom pour la routine.",
+  "routineDaysRequired": "Choisissez au moins un jour.",
+  "routineNoDays": "Aucun jour choisi, elle ne s’applique donc pas",
   "nameLabel": "Nom",
   "startTimeButton": "Début {time}",
   "@startTimeButton": {
