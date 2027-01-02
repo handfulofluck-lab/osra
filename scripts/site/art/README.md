@@ -29,3 +29,8 @@ with the page copy in both directions.
   the corresponding language in tex/. Check all screen text at full resolution.
 - These recipes write single transparent PNGs. The old layered animation
   packer cannot build their home page metadata.
+- The Guide and How it works openers use `scenes.py setup` and `scenes.py two`.
+  Render both layouts and both languages as for the day scenes. Use the
+  matching parent-code texture for setup. Check that the code is visible,
+  that the two handsets touch the arch in two, and that desktop text has
+  clear space on the left in English and the right in Arabic.

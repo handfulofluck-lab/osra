@@ -15,6 +15,7 @@ from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
 DAY = 'wake school link chat ai sos ask sleep close'.split()
+OPENERS = ['setup', 'two']
 PLATES = 'duo rules plan1 plan2 first switches pair'.split()
 
 
@@ -53,7 +54,7 @@ def check(scene, layout, lang, draft):
     calls = {}
     parts = stub(('kit.py', 'kid.py'), calls)
     plate = scene in PLATES
-    script = HERE / ('scenes.py' if plate else 'day.py')
+    script = HERE / ('scenes.py' if plate or scene in OPENERS else 'day.py')
     scale, samples = (.5, 16) if draft else (.8 if layout == 'd' else 1, 48)
     args = [str(script), scene, layout, lang, str(scale), str(samples)]
     with patch.dict(sys.modules, kit=parts, kid=parts), \
@@ -71,7 +72,7 @@ def check(scene, layout, lang, draft):
     elif layout == 'd':
         dims = (2400, 1200)
     else:
-        dims = (1000, 1100 if scene == 'wake' else 1000)
+        dims = (1000, 1150 if scene in OPENERS else 1100 if scene == 'wake' else 1000)
     assert (render['w'], render['h']) == dims
     if scene in ('wake', 'ai', 'sleep', 'close'):
         assert len(calls['ring']) == len(calls['keep_at']) == 1
@@ -91,9 +92,33 @@ def check(scene, layout, lang, draft):
         assert len(bubbles) > 10 and red['z'] > max(b['z'] for b in bubbles if b != red)
     else:
         people = calls['kid']
-        assert len(people) == {'plan1': 3, 'plan2': 10, 'ask': 2, 'close': 2}.get(scene, 1)
+        assert len(people) == {'plan1': 3, 'plan2': 10, 'ask': 2, 'close': 2, 'setup': 2, 'two': 2}.get(scene, 1)
         assert any(child['hair'] == 'buns' and child['top'] == ('lav' if scene in
                    ('wake', 'sleep') else 'amber') for child in people)
+    if scene in OPENERS:
+        child, parent = people
+        assert not child['adult'] and parent['adult']
+        assert child['loc'][0] < parent['loc'][0]
+        assert all(p['phone'] and p['arms'] for p in people)
+        if scene == 'setup':
+            code, = calls['phone']
+            assert code['img'].endswith(f'parent-code-{lang}.png')
+            assert code['mir'] == (lang == 'ar')
+            assert all(p['hips'][2] < .5 and p['feet'] for p in people)
+            assert len(calls['prism']) == 2  # two switch bodies
+        else:
+            assert child['bag'] and len(calls['house']) == 1
+            bridge, = calls['path']
+            points = bridge['pts']
+            assert points[0][0] < 0 < points[-1][0]
+            assert max(pt[2] for pt in points) > 4
+            for person, pt in zip(people, (points[0], points[-1])):
+                x, y, z = person['phone'][0]
+                yaw, size = person['rz'], person['s']
+                centre = (x*math.cos(yaw) - y*math.sin(yaw),
+                          x*math.sin(yaw) + y*math.cos(yaw), z)
+                actual = [c + size*v for c, v in zip(person['loc'], centre)]
+                assert math.dist(actual, pt) < .30
     if plate:
         phones = calls.get('phone', [])
         assert len(phones) == (0 if scene.startswith('plan') else 1 if scene in
@@ -107,7 +132,7 @@ if __name__ == '__main__':
     if not __debug__:
         raise SystemExit('Assertions must be enabled')
     total = 0
-    for scene in DAY + PLATES:
+    for scene in DAY + PLATES + OPENERS:
         for layout in ('m',) if scene in PLATES else ('d', 'm'):
             for lang in ('en', 'ar'):
                 for draft in (True, False):

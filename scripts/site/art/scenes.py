@@ -212,3 +212,74 @@ if name=='route':
         stations((-2.2,2.2),(2.0,-.8),(-1.9,-4.6)); tree(3.2,3.2,0,1.0,'sea',0); tree(-4.0,-1.0,0,.9,'sea',1); tree(1.2,-5.0,0,.8,'sea',2)
         P=track([(7,1.3,1.9),(3,1.4,1.75),(-.6,.6,1.6),(-3.1,-.3,1.45),(-2.6,-1.9,1.3),(.4,-2.5,1.15),(3.4,-3.3,1.0),(3.2,-5.6,.85),(.6,-7.3,.75),(-3,-7.8,.7),(-8,-7.9,.65)],step=1.7); marble(P,.5,.4,f0=.3)
         shoot(0,-24,13,0,.4,74,w=1000,h=1150)
+
+
+def opening(aim, lens):
+    # The desktop copy occupies the first half of the frame. shoot()
+    # reflects both the stage and the lens for right-to-left reading.
+    if D:
+        shoot(-4.47, -21, 6.6, -4.47, aim, 41)
+    else:
+        shoot(0, -22, 7.1, 0, aim, lens, w=1000, h=1150)
+
+
+if name == 'setup':
+    day(2.7, .66, '#FFE6C4')
+    # A bound rug and a raised stand keep the pairing code in view
+    # above the two heads, with no digits baked into the sculpture.
+    cyl(0, 0, 0, 3.85, .27, 'sea', bev=.12, v=160)
+    cyl(0, -.28, .27, 3.32, .11, 'sand', bev=.048, v=160)
+    cyl(0, -.28, .38, 3.10, .055, 'mint', bev=.022, v=160)
+    cyl(-.38, 1.31, .435, 1.40, .59, 'teal', bev=.09)
+    phone(-.38, 1.31, 1.025, T % 'parent-code', 4.42, ratio=2.1667, mir=AR)
+    cyl(1.84, 1.32, .435, .10, 3.62, 'white', bev=.03)
+    for i, shade in enumerate(('deep', 'teal')):
+        toggle(1.84, 1.01, 3.07 + 1.10*i, 1.69, .84, m=shade)
+    for adult, x, size, height in ((0, -1.16, .97, .83), (1, 1.06, 1.07, 1.03)):
+        side = -1 if adult else 1
+        kid((x, -.97, .435), s=size, rz=side*.32, adult=adult,
+            top='sea' if adult else 'amber', legs='ink' if adult else 'deep',
+            hair='short' if adult else 'buns', hips=(0, 0, .40),
+            head=(.15, 0, side*.14), look=(side*.46, -.69),
+            feet=(((-.66, -.50, .51), (-.38, -1.09, .17)),
+                  ((.66, -.50, .51), (.38, -1.09, .17))),
+            arms=(((-.58, -.20, height), (-.24, -.69, height)),
+                  ((.58, -.20, height), (.24, -.69, height))),
+            phone=((0, -.83, height+.09), (-.33, 0, 0)))
+    opening(2.56, 86)
+
+
+if name == 'two':
+    day(2.55, .59, '#FFE1B0', '#C6E8EC')
+    for x, shade in ((-2.22, 'teal'), (2.22, 'sea')):
+        cyl(x, 0, 0, 1.94, .33, shade, bev=.14, v=160)
+        cyl(x, 0, .33, 1.70, .20, 'mint', bev=.085, v=160)
+    tree(-3.14, .48, .53, 1.03, 'teal', 0)
+    tree(-2.34, 1, .53, .79, 'sage', 1)
+    house(2.68, .53, .53, 1.18, roof='deep', lit=.72)
+    tree(3.43, -.38, .53, .71, 'sage', 1)
+    # End the ribbon at the top of each handset, even when the body
+    # turns. The two inside hands hold the screens clear of the faces.
+    ends = []
+    for adult, x, size, height in ((0, -2.13, 1.05, 1.35), (1, 1.88, .92, 2.22)):
+        side = -1 if adult else 1
+        yaw = side*.75
+        grip = (.51*side, -.72, height)
+        arms = (((-.57, .02, height-.21), (-.55, -.14, height-.56)),
+                ((.64, -.24, height-.27), (.51, -.58, height-.14)))
+        if adult:
+            arms = tuple(tuple((-a, b, c) for a, b, c in arm) for arm in reversed(arms))
+        kid((x, -.66, .53), s=size, rz=yaw, adult=adult, arms=arms,
+            bag=None if adult else 'red', hair='short' if adult else 'buns',
+            top='sea' if adult else 'amber', legs='ink' if adult else 'deep',
+            head=(.08, 0, -side*.16), look=(side*.68, -.43),
+            phone=(grip, (-.31, 0, 0)))
+        a, b, c = grip
+        b += .24*math.sin(.31)
+        ends.append((x + size*(a*math.cos(yaw) - b*math.sin(yaw)),
+                     -.66 + size*(a*math.sin(yaw) + b*math.cos(yaw)),
+                     .53 + size*(c + .24*math.cos(.31))))
+    path([ends[0], (-.97, -.72, 3.24), (-.68, -.55, 4.32),
+          (0, -.45, 4.73), (.71, -.58, 4.32), ends[1]],
+         mat('#FFB34C', emit=.91), r=.068)
+    opening(2.27, 83)
