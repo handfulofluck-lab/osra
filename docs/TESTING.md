@@ -143,6 +143,9 @@ pnpm exec vitest run test/db-safe-log.test.ts test/social-safe-log.test.ts test/
 OSRA_REQUIRE_DATABASE_TESTS=1 pnpm exec vitest run test/db-pool-failover-db.test.ts
 ```
 
+The pool test reads `infra/terraform/env/load_test_alarms.tf`. Keep this path in both trigger lists in
+`.github/workflows/api.yml`. Run `node scripts/check-ci-paths.mjs` at the repository root to check coverage.
+
 The first command uses test doubles. For the second, set `OSRA_TEST_DATABASE_URL` to the dedicated,
 passwordless loopback `osra_test_*` database described above. Require all four database cases to run.
 Check that a pool wait outside a request emits exactly one fixed alarm line and that a successful alert
