@@ -390,6 +390,7 @@ html { scroll-behavior: smooth; }
 .doc .tip { background: var(--tint); border-radius: var(--radius-control); padding: 12px 16px; margin: 0 0 12px; }
 /* A help video: our still first, YouTube only after the reader presses play. */
 .video { margin: 0 0 20px; }
+.films { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 0 24px; }
 .video iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: var(--radius-card); background: var(--tint); }
 .video figcaption { margin-top: 8px; color: var(--muted); font-size: 0.875rem; line-height: 1.25rem; }
 .video figcaption strong { color: var(--ink); }
