@@ -1,6 +1,8 @@
 package com.familyshield.agent.setup
 
 import com.familyshield.agent.R
+import com.familyshield.agent.social.MonitoredApps
+import com.familyshield.agent.social.PreviewApps
 import com.familyshield.agent.ui.disclosure.disclosureFooterScrolls
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -15,12 +17,13 @@ import org.junit.Test
  *
  * Mutants:
  * - `DisclosureTopic.agreed` ignores `resultOk` -> [only an OK result that names its topic is an agreement] fails.
- * - Map ACCESSIBILITY, LOCATION or WEB_FILTER to null in `forGrant` -> [the three sensitive grants...] fails.
+ * - Map ACCESSIBILITY, USAGE_ACCESS, LOCATION or WEB_FILTER to null in `forGrant` -> [the four sensitive grants...] fails.
  * - Put `launchVpnConsent(prepare)`, `launchAccessibilitySettings(...)` or `requestLocationPermission()` back on a
  *   button in `PairingActivity` -> [the setup screen opens Android's screens only after an agreement] fails.
  * - Call `openAfterAgreement` from anywhere but the disclosure result -> the same row fails.
  * - Make the block screen's Reconnect call `reconnectFilter` directly -> [the block screen's Reconnect...] fails.
  * - Open an Accessibility, VPN or background-location prompt from a new file -> [no other file...] fails.
+ * - Drop the app names, a paragraph or their order from MESSAGE_PREVIEWS -> [the message preview text...] fails.
  * - Set RESULT_OK in Not now, or remember an agreement -> [the screen answers yes only from Agree...] fails.
  */
 class DisclosureTest {
@@ -40,12 +43,13 @@ class DisclosureTest {
     }
 
     @Test
-    fun `the three sensitive grants have a disclosure and the others do not`() {
+    fun `the four sensitive grants have a disclosure and the others do not`() {
         val withDisclosure = OnboardingPolicy.Grant.values()
             .mapNotNull { grant -> DisclosureTopic.forGrant(grant)?.let { grant to it } }.toMap()
         assertEquals(
             mapOf(
                 OnboardingPolicy.Grant.ACCESSIBILITY to DisclosureTopic.ACCESSIBILITY,
+                OnboardingPolicy.Grant.USAGE_ACCESS to DisclosureTopic.APP_INFO,
                 OnboardingPolicy.Grant.LOCATION to DisclosureTopic.LOCATION,
                 OnboardingPolicy.Grant.WEB_FILTER to DisclosureTopic.WEB_FILTER,
             ),
@@ -86,7 +90,7 @@ class DisclosureTest {
     fun `every button asks through the disclosure`() {
         val trigger = body(pairing, "private fun triggerGrant(")
         assertTrue(trigger.indexOf("DisclosureTopic.forGrant(g)") in 0 until trigger.indexOf("when (g)"))
-        val filter = body(pairing, "private fun addWebFilterRow(")
+        val filter = body(pairing, "private fun webFilterLine(")
         assertEquals("set up and reconnect", 2, Regex("requestDisclosure\\(DisclosureTopic.WEB_FILTER\\)").findAll(filter).count())
         assertFalse(filter.contains("FilterVpnService.start("))
         assertTrue(body(pairing, "private fun onLocationStatusAction(").contains("requestDisclosure(DisclosureTopic.LOCATION)"))
@@ -144,7 +148,7 @@ class DisclosureTest {
                 R.string.disclosure_accessibility_point_web,
                 R.string.disclosure_accessibility_point_text,
                 R.string.disclosure_accessibility_point_search,
-            ),
+            ) + EditionDisclosurePoints.accessibility,
             DisclosureTopic.ACCESSIBILITY.pointRes,
         )
         val strings = locate("src/main/res/values/strings.xml").readText()
@@ -160,6 +164,48 @@ class DisclosureTest {
         // MonitoredApps lists no AI app, and these switches start on, so neither claim may come back.
         val all = facts.keys.joinToString(" ") { english(it) }
         for (claim in listOf("AI apps", "your parent chose")) assertFalse(claim, all.contains(claim))
+    }
+
+    @Test
+    fun `the message preview text has every settled line, names every app and leaves the held lines out (#1981)`() {
+        val topic = DisclosureTopic.MESSAGE_PREVIEWS
+        assertEquals(R.string.disclosure_preview_what, topic.introRes)
+        assertEquals(R.array.preview_app_names, topic.namesRes)
+        assertEquals(
+            listOf(R.string.disclosure_preview_why, R.string.disclosure_preview_exclusions, R.string.disclosure_preview_control),
+            topic.paragraphRes,
+        )
+        val strings = locate("src/main/res/values/strings.xml").readText()
+        fun english(key: String) = strings.substringAfter("name=\"$key\">").substringBefore("</string>")
+        assertTrue(english("disclosure_preview_why").contains("name or number when shown, and this is not masked"))
+        // The words match the legal text. There is no switch of its own, so no line may say that a parent turns it on.
+        assertTrue(english("disclosure_preview_what").contains("from supported apps that are switched on"))
+        assertTrue(english("disclosure_preview_why").endsWith("Other previews are not kept after the check."))
+        val agree = english("disclosure_agree")
+        for (words in listOf("This is optional.", "only after someone taps \\\"$agree\\\" on this phone and allows notification access", "switched on when your parent gives consent")) {
+            assertTrue(words, english("disclosure_preview_control").contains(words))
+        }
+        for (claim in listOf("turns this on", "starts off")) assertFalse(claim, strings.lines().any { "disclosure_preview" in it && claim in it })
+        for (folder in listOf("values", "values-ar", "values-fr", "values-in", "values-ms", "values-tr", "values-ur")) {
+            val words = locate("src/main/res/$folder/strings.xml").readText()
+            fun line(key: String) = words.substringAfter("name=\"$key\">").substringBefore("</string>")
+            assertTrue("$folder: the button is named as it is written on it", line("disclosure_preview_control").contains(line("disclosure_agree")))
+        }
+        // Held until their owners decide: how long messages are kept, and the way to Android's own switch.
+        assertFalse(strings.contains("disclosure_preview_retention"))
+        assertFalse(english("disclosure_preview_control").contains("Android"))
+
+        val apps = locate("src/main/res/values/preview_apps.xml").readText()
+        fun items(name: String) = Regex("<item>(.*?)</item>")
+            .findAll(apps.substringAfter("name=\"$name\"").substringBefore("</string-array>")).map { it.groupValues[1] }.toList()
+        // Mutants: a package without a name, a name without a package, YouTube Kids back in.
+        assertEquals("the notice names exactly the apps the reader accepts", PreviewApps.NAME_BY_PACKAGE.values.distinct(), items("preview_app_names"))
+        assertEquals("a name for every switch", MonitoredApps.APP_KEYS, PreviewApps.NAME_BY_PACKAGE.keys.map { PreviewApps.appKeyFor(it) }.toSet())
+        val monitored = Regex("\"([a-z0-9]+(?:\\.[a-z0-9_]+)+)\"").findAll(
+            locate("src/main/java/com/familyshield/agent/social/MonitoredApps.kt").readText(),
+        ).map { it.groupValues[1] }.toSet()
+        assertEquals("only this monitored app is left out", setOf("com.google.android.apps.youtube.kids"), monitored - PreviewApps.NAME_BY_PACKAGE.keys)
+        assertEquals(null, PreviewApps.appKeyFor("com.google.android.apps.youtube.kids"))
     }
 
     @Test

@@ -55,7 +55,7 @@ class ArabicChildAppName1814Test {
 
     @Test
     fun `main strings values-ar matches Arabic Bureau verbatim copy (#1814)`() {
-        val ar = parseStrings(resFile("src/main/res/values-ar/strings.xml"))
+        val ar = parseStrings(resFile(MAIN_AR)) + parseStrings(resFile(FULL_SETUP_AR))
         val expected = mapOf(
             "c05_checks_title" to "ما الذي يتابعه تطبيق أسرة للأطفال",
             "c05_grant_accessibility_why" to "تتيح لتطبيق أسرة للأطفال حظر التطبيقات وتطبيق الحدود وفحص عمليات البحث والنصوص الظاهرة على الشاشة في تطبيقات المحادثة والتواصل والفيديو، ما لم يوقف أهلك هذا الفحص. لا يعمل التطبيق بدونها.",
@@ -77,15 +77,19 @@ class ArabicChildAppName1814Test {
         // The 6 keys explicitly ruled correct by Arabic Bureau (#1814) because they
         // refer to the parent app or the OSRA service, not the child Android app.
         val parentOrServiceKeys = setOf(
+            "disclosure_app_info_closing",
             "reset_code_intro",
             "reset_code_intro_unnamed",
             "reset_code_safety",
             "pair_consent",
             "pair_qr_invalid",
             "call_parent_no_number_body",
+            // #2030: OSRA itself received the SOS, not the app on this phone (Arabic Bureau's text).
+            "sos_sent_body",
+            "pin_gate_reason_already_set",
         )
         val offenders = mutableListOf<String>()
-        for (path in listOf("src/full/res/values-ar/full_update_strings.xml", MAIN_AR)) {
+        for (path in listOf("src/full/res/values-ar/full_update_strings.xml", FULL_SETUP_AR, MAIN_AR)) {
             for ((key, value) in parseStrings(resFile(path))) {
                 if (path == MAIN_AR && key in serverKeys) continue
                 if (key !in parentOrServiceKeys && barePhrase.containsMatchIn(value)) {
@@ -99,13 +103,14 @@ class ArabicChildAppName1814Test {
     /**
      * #442 (Arabic Bureau, 23 and 24 Dec 2026): five disclosure texts name the servers of the OSRA service, «خوادم
      * تطبيق أسرة». They are left out of the check above, so this one is exact: the bare name stands there once, right
-     * after the whole word «خوادم».
+     * after the whole word «خوادم». The two connecting errors follow the same rule (Arabic Bureau, 31 Dec 2026); one of
+     * them writes the preposition «بـ» joined to the word, «بخوادم».
      *
      * Mutant: in one of them, write «خوادم تطبيق أسرة للأطفال», delete the phrase, take «خوادم» away or add a second
      * bare name -> this fails.
      */
     @Test
-    fun `the disclosure texts use the bare name once, for the servers of the service (#442)`() {
+    fun `the texts about our servers use the bare name once, for the servers of the service (#442)`() {
         val ar = parseStrings(resFile(MAIN_AR))
         for (key in serverKeys) {
             val value = ar[key]
@@ -113,12 +118,13 @@ class ArabicChildAppName1814Test {
             val bare = barePhrase.findAll(value!!).toList()
             assertEquals("$key: one bare name in: $value", 1, bare.size)
             val before = value.substring(0, bare.single().range.first)
-            assertTrue("$key: the bare name follows «خوادم» in: $value", Regex("(^|\\s)خوادم $").containsMatchIn(before))
+            assertTrue("$key: the bare name follows «خوادم» in: $value", Regex("(^|\\s)ب?خوادم $").containsMatchIn(before))
         }
     }
 
     private companion object {
         const val MAIN_AR = "src/main/res/values-ar/strings.xml"
+        const val FULL_SETUP_AR = "src/full/res/values-ar/full_setup_strings.xml"
         val barePhrase = Regex("تطبيق أسرة(?! للأطفال)")
         val serverKeys = setOf(
             "disclosure_accessibility_point_apps",
@@ -126,6 +132,10 @@ class ArabicChildAppName1814Test {
             "disclosure_accessibility_point_search",
             "disclosure_location_intro",
             "disclosure_web_filter_intro",
+            "disclosure_app_info_intro",
+            "setup_error_http",
+            "pair_network_error",
+            "disclosure_preview_why",
         )
     }
 }

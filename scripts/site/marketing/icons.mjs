@@ -18,6 +18,7 @@ export const icons = {
   noad: svg('<rect x="3" y="6" width="18" height="12" rx="2"/><path d="m4 4 16 16"/>'),
   lang: svg('<path d="M4 5h9M8.5 3v2M6 5c.5 3.5 2.5 6 6 7.5M11 5c-.6 3.6-2.8 6.6-7 8.5"/><path d="m13 21 4-9 4 9M14.4 18h5.2"/>'),
   eye: svg('<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>'),
+  moon: svg('<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>'),
   check: svg('<circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.7 2.7L16.5 9.5"/>'),
   android: svg('<path d="M6 10h12v7.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 17.5z"/><path d="M6 9a6 6 0 0 1 12 0zM8 4.5 9.2 6.5M16 4.5l-1.2 2M9.5 21v-2M14.5 21v-2"/>'),
   phone: svg('<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>'),
@@ -37,7 +38,3 @@ export const icons = {
   linkedin: svg('<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M8 10.5V16M8 7.8v.01M11.5 16v-5.5M11.5 13c0-1.6 1-2.6 2.3-2.6s2.2.9 2.2 2.6V16"/>'),
   facebook: svg('<path d="M14.5 8H17V4.5h-2.5A3.5 3.5 0 0 0 11 8v2.5H8.5V14H11v6.5h3.5V14H17l.5-3.5h-3V8z"/>'),
 };
-
-// The Embrace mark, drawn large and in the tint behind the hero phone: ring = parent, dot = child. The geometry is
-// MARK from scripts/brand/render.mjs, unchanged (BRAND.md: never redrawn); only the colours come from the sheet.
-export const embrace = `<svg class="embrace" viewBox="0 0 100 100" aria-hidden="true"><path d="M76 50 A26 26 0 1 1 50 24" fill="none" stroke="currentColor" stroke-width="12" stroke-linecap="round"/><circle class="child" cx="68.4" cy="31.6" r="7.5" fill="currentColor"/></svg>`;

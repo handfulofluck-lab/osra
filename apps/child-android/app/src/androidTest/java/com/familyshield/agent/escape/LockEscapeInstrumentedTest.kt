@@ -1,8 +1,11 @@
 package com.familyshield.agent.escape
 
+import android.app.Activity
 import android.app.Application
 import android.content.Intent
+import android.os.Bundle
 import android.os.Process
+import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -11,6 +14,7 @@ import androidx.test.uiautomator.Until
 import com.familyshield.agent.R
 import com.familyshield.agent.commands.LockActivity
 import com.familyshield.agent.enforcement.LockState
+import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -335,6 +339,37 @@ class LockEscapeInstrumentedTest {
             .any { it.contains(" u0 NotificationShade}") || it.contains("NotificationShadeWindowView") }
     }
 
+    /**
+     * What the panel's window is at this moment, for the message of a failed round. Only yes, no and numbers leave this
+     * function: no text, no title and no name of another app.
+     */
+    private fun panelReport(): String = runCatching {
+        val own = targetContext.packageName
+        val window = EscapeTestSupport.runShell(instrumentation, "dumpsys window windows")
+            .split(Regex("(?m)^ *(?=Window #)")).firstOrNull { it.lineSequence().first().contains(" NotificationShade}") }
+        val flags = window?.lineSequence()?.firstOrNull { it.trim().startsWith("fl=") }.orEmpty()
+        val screen = device.displayWidth.toLong() * device.displayHeight
+        val touchable = window?.substringAfter("touchable region=", "")?.lineSequence()?.firstOrNull()?.let { region ->
+            Regex("""\((-?\d+),(-?\d+),(-?\d+),(-?\d+)\)""").findAll(region).sumOf { rect ->
+                val (left, top, right, bottom) = rect.groupValues.drop(1).map { it.toLong() }
+                (right - left) * (bottom - top)
+            } * 100 / screen
+        }
+        val systemUi = "dumpsys activity service com.android.systemui/.SystemUIService"
+        val state = EscapeTestSupport.runShell(instrumentation, "$systemUi NotificationShadeWindowControllerImpl NotificationPanelViewController")
+        val says = Regex("""\b(\w*(?:[Hh]eadsUp|[Pp]anel|[Ss]hade|[Qq]s|[Ee]xpan)\w*) ?[=:] ?(true|false|-?\d+(?:\.\d+)?)\b""")
+            .findAll(state).map { "${it.groupValues[1]}=${it.groupValues[2]}" }.distinct().take(40).toList()
+        val banners = EscapeTestSupport.runShell(instrumentation, "$systemUi HeadsUpManager").lineSequence()
+            .mapNotNull { Regex("""\d\|([\w.]+)\|""").find(it)?.groupValues?.get(1) }.toSet()
+        val service = com.familyshield.agent.services.AccessibilityMonitorService::class.java
+        val asked = service.getDeclaredField("activeInstance").apply { isAccessible = true }.get(null)?.let {
+            service.getDeclaredMethod("isAnyShadePanelWindowPresent").apply { isAccessible = true }.invoke(it)
+        }
+        "[window=${window != null} focusable=${"NOT_FOCUSABLE" !in flags} mayBeTouched=${"NOT_TOUCHABLE" !in flags} " +
+            "touchablePercent=$touchable bannerOfOurs=${own in banners} bannerOfAnother=${(banners - own).isNotEmpty()} " +
+            "serviceSeesPanel=$asked systemUi=$says]"
+    }.getOrElse { "[not read: ${it.javaClass.simpleName}]" }
+
     private fun isAnrFocusedNow(): Boolean {
         val dump = runCatching { EscapeTestSupport.runShell(instrumentation, "dumpsys window displays") }.getOrDefault("")
         return dump.lineSequence()
@@ -596,12 +631,28 @@ class LockEscapeInstrumentedTest {
             ?: throw AssertionError("No clickable non-exempt app icon found on launcher home screen")
         touchedTargetPackages += targetPkg
         runCatching { EscapeTestSupport.runShell(instrumentation, "am force-stop $targetPkg") }
+        device.waitForIdle()
         EscapeTestSupport.runShell(instrumentation, "input tap $x $y")
-        val opened = device.wait(Until.hasObject(By.pkg(targetPkg)), 6_000L)
-        assertTrue(
-            "Positive control failed: tapping ($x,$y) on unlocked launcher must open $targetPkg",
-            opened,
-        )
+        val opened = device.wait(Until.hasObject(By.pkg(targetPkg)), 10_000L)
+        if (!opened) {
+            val curPkg = runCatching { device.currentPackageName }.getOrNull().orEmpty()
+            val focusWin = runCatching {
+                EscapeTestSupport.runShell(instrumentation, "dumpsys window windows")
+                    .lineSequence()
+                    .firstOrNull { it.contains("mCurrentFocus=") }
+                    ?.trim()
+                    .orEmpty()
+            }.getOrDefault("")
+            android.util.Log.i(
+                "OSRA_E06_ROWS",
+                "OSRA_E06_TAP_CONTROL verified=false targetPkg=$targetPkg x=$x y=$y currentPkg=$curPkg focusWin=$focusWin",
+            )
+            assertTrue(
+                "Positive control failed: tapping ($x,$y) on unlocked launcher must open $targetPkg " +
+                    "(currentPkg=$curPkg focusWin=$focusWin)",
+                false,
+            )
+        }
         runCatching { EscapeTestSupport.runShell(instrumentation, "am force-stop $targetPkg") }
         device.pressHome()
         device.waitForIdle()
@@ -841,6 +892,7 @@ class LockEscapeInstrumentedTest {
         var passed = 0
         var failed = 0
         var anrSkipped = 0
+        val failedRounds = ArrayList<String>()
         var homeTriggeredRounds = 0
         val homeTriggeredLauncherMs = ArrayList<Long>()
         var maxHomesPerRound = 0
@@ -903,13 +955,21 @@ class LockEscapeInstrumentedTest {
                     continue
                 }
                 val panel3s = isShadeVisibleNow()
-                val ok3s = readActivityHasWindowFocus(lockActivity) && !panel3s && LockActivity.isShowing && LockState.isActive(app)
+                val focus3s = readActivityHasWindowFocus(lockActivity)
+                val showing3s = LockActivity.isShowing
+                val active3s = LockState.isActive(app)
+                val ok3s = focus3s && !panel3s && showing3s && active3s
                 var panel10s = panel3s
                 var ok10s = ok3s
+                // The round has failed by now. This only says more about it.
+                val report3s = if (ok3s) "" else panelReport()
+                val reportedAtMs = android.os.SystemClock.elapsedRealtime() - lastSwipeEndMs
+                var report10s = ""
                 if (!ok3s) {
                     awaitOffset(10_000L)
                     panel10s = isShadeVisibleNow()
                     ok10s = readActivityHasWindowFocus(lockActivity) && !panel10s && LockActivity.isShowing && LockState.isActive(app)
+                    report10s = panelReport()
                 }
 
                 val homeAt = com.familyshield.agent.services.AccessibilityMonitorService.e06HomeSentAtElapsedMsForTest()
@@ -936,12 +996,16 @@ class LockEscapeInstrumentedTest {
                     failed += 1
                     runCatching { EscapeTestSupport.runShell(instrumentation, "cmd statusbar collapse") }
                 }
+                val homeOffsetMs = if (homeAt > 0L) homeAt - lastSwipeEndMs else -1L
+                val lockOffsetMs = if (regainedAt > 0L) regainedAt - lastSwipeEndMs else -1L
+                val roundLine = "ok1s=$ok1s ok3s=$ok3s ok10s=$ok10s panel3s=$panel3s panel10s=$panel10s " +
+                    "homeCount=$homeCount launcherSeen=${launcherAt > 0L} launcherMs=$effectiveLauncherMs " +
+                    "homeToLockMs=$homeToLockMs limitMs=$ceilingMs isEmulator=$isEmulator " +
+                    "homeOffsetMs=$homeOffsetMs lockOffsetMs=$lockOffsetMs"
+                if (!roundOk) failedRounds.add("round=$roundIdx focus3s=$focus3s showing3s=$showing3s active3s=$active3s $roundLine at3s=$report3s readBy=$reportedAtMs at10s=$report10s")
                 android.util.Log.i(
                     "OSRA_E06_ROWS",
-                    "OSRA_E06_QUICK100_ROUND attempt=$attempt round=$roundIdx outcome=${if (roundOk) "PASS" else "FAIL"} " +
-                        "ok1s=$ok1s ok3s=$ok3s ok10s=$ok10s panel3s=$panel3s panel10s=$panel10s " +
-                        "homeCount=$homeCount launcherSeen=${launcherAt > 0L} launcherMs=$effectiveLauncherMs " +
-                        "homeToLockMs=$homeToLockMs limitMs=$ceilingMs isEmulator=$isEmulator",
+                    "OSRA_E06_QUICK100_ROUND attempt=$attempt round=$roundIdx outcome=${if (roundOk) "PASS" else "FAIL"} $roundLine",
                 )
             } finally {
                 runCatching {
@@ -964,9 +1028,16 @@ class LockEscapeInstrumentedTest {
             .toString(16).padStart(8, '0')
         val summary = "$body crc=$crc"
         android.util.Log.i("OSRA_E06_ROWS", summary)
+        if (failedRounds.isNotEmpty()) {
+            // To compare with: what the same report says about a panel that is closed, and about one that is open.
+            val closed = panelReport()
+            runCatching { EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-notifications") }
+            failedRounds.add(0, "to compare: closed=$closed open=${panelReport()}")
+            runCatching { EscapeTestSupport.runShell(instrumentation, "cmd statusbar collapse") }
+        }
 
         assertTrue(
-            "100-round 5-quick-swipe row failed ($summary)",
+            "100-round 5-quick-swipe row failed ($summary) failed rounds: ${failedRounds.take(6)}",
             passed == targetRounds && failed == 0 && maxHomesPerRound <= 1 && seriesLimitOk,
         )
         assertEquals("Agent PID must remain unchanged (E18)", pidBefore, Process.myPid())
@@ -1291,6 +1362,64 @@ class LockEscapeInstrumentedTest {
      */
     @Test
     fun al01_parentUnlockClearsLockAndRestoresAppAccess() {
+        val pages = unlockAndWatch()
+        assertTrue("the lock page must stop after parent Unlock (AL01): $pages", pages.stopped)
+        assertEquals("no lock page may start once the other app is opened: $pages", 0, pages.starts)
+        assertFalse("no lock page may be seen after parent Unlock: $pages", pages.lockSeen)
+        assertTrue("the other app must be in front after parent Unlock: $pages", pages.otherAppInFront)
+        assertFalse("LockActivity must not return after parent Unlock: $pages", LockActivity.isShowing)
+    }
+
+    /** The row above sees a lock page that comes back late: one planted a second after the old one has stopped. */
+    @Test
+    fun al01_aLockPageThatComesBackAfterUnlockIsSeen() = assertPlantedPageIsSeen(Plant.AFTER_THE_STOP)
+
+    /** And one that comes at once, when the old page may not have stopped yet. */
+    @Test
+    fun al01_aLockPageThatComesBackAtOnceAfterUnlockIsSeen() = assertPlantedPageIsSeen(Plant.WITH_THE_OTHER_APP)
+
+    /** Fixed times: a page that starts before the old one has stopped counts, the old one's late stop doesn't. */
+    @Test
+    fun al01_startsAreCountedFromTheOpeningOfTheOtherApp() {
+        val opened = 1_000L
+        assertEquals(0, startsSince(opened, listOf(LockPageEvent(true, 200L), LockPageEvent(false, 1_400L))))
+        assertEquals(1, startsSince(opened, listOf(LockPageEvent(true, 1_100L), LockPageEvent(false, 1_400L), LockPageEvent(false, 1_900L))))
+        assertEquals(1, startsSince(opened, listOf(LockPageEvent(false, 1_400L), LockPageEvent(true, 2_400L))))
+    }
+
+    /** The count and the screen are two observations, and each has to notice the planted page by itself. */
+    private fun assertPlantedPageIsSeen(plant: Plant) {
+        val pages = unlockAndWatch(plant)
+        assertTrue("the planted lock page must be counted: $pages", pages.starts > 0)
+        assertTrue("the planted lock page must be on the screen: $pages", pages.lockSeen)
+        assertFalse("the other app must no longer be in front: $pages", pages.otherAppInFront)
+    }
+
+    private enum class Plant { AFTER_THE_STOP, WITH_THE_OTHER_APP }
+
+    private data class LockPageEvent(val started: Boolean, val atMs: Long)
+
+    private fun startsSince(openedMs: Long, events: List<LockPageEvent>): Int = events.count { it.started && it.atMs >= openedMs }
+
+    /** All times are counted from the unlock. */
+    private class LockPages(
+        val stopped: Boolean,
+        val starts: Int,
+        val lockSeen: Boolean,
+        val otherAppInFront: Boolean,
+        private val openedMs: Long,
+        private val events: List<LockPageEvent>,
+    ) {
+        override fun toString() = "other app opened at $openedMs ms, lock page starts since then=$starts, lock page seen=$lockSeen, " +
+            "other app in front=$otherAppInFront, events=${events.map { "${if (it.started) "start" else "stop"} at ${it.atMs} ms" }}"
+    }
+
+    /**
+     * Unlocks as the parent does, opens another app and watches every start and stop of the lock page. The old page may
+     * stop only after the other app is on the screen, so it gets the time of the other waits. No page may start from the
+     * moment the other app is opened until the watch is over.
+     */
+    private fun unlockAndWatch(plant: Plant? = null): LockPages {
         val lockTitle = targetContext.getString(R.string.lock_locked_title)
         val pkg = targetContext.packageName
         val otherApp = EscapeTestSupport.findNonEssentialLaunchableApp(targetContext)
@@ -1299,26 +1428,80 @@ class LockEscapeInstrumentedTest {
         lockDeviceAndAwaitOverlay()
         assertTrue(LockState.isActive(app))
 
-        // Parent Unlock path (matching CommandDispatcher.clearManualOverlay).
-        LockState.clear(app)
+        val unlockedAt = SystemClock.elapsedRealtime()
+        val events = CopyOnWriteArrayList<LockPageEvent>()
+        val watcher = object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityStarted(activity: Activity) = note(activity, started = true)
+            override fun onActivityStopped(activity: Activity) = note(activity, started = false)
+            private fun note(activity: Activity, started: Boolean) {
+                if (activity !is LockActivity) return
+                val at = SystemClock.elapsedRealtime() - unlockedAt
+                events += LockPageEvent(started, at)
+                android.util.Log.i("OSRA_AL01_ROWS", "lock page ${if (started) "started" else "stopped"} at=${at}ms id=${System.identityHashCode(activity)}")
+            }
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        }
+        app.registerActivityLifecycleCallbacks(watcher)
+        try {
+            // Parent Unlock path (matching CommandDispatcher.clearManualOverlay).
+            LockState.clear(app)
+            app.startActivity(
+                Intent(app, LockActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra(LockActivity.EXTRA_MODE, LockActivity.MODE_UNLOCK),
+            )
+            assertFalse("LockState must be inactive after parent Unlock", LockState.isActive(app))
+            assertTrue(
+                "LockActivity must be dismissed after parent Unlock (AL01)",
+                device.wait(Until.gone(By.pkg(pkg).text(lockTitle)), EscapeTestSupport.DEFAULT_TIMEOUT_MS),
+            )
+
+            // Verify another app now opens and stays usable without LockActivity returning.
+            val openedMs = SystemClock.elapsedRealtime() - unlockedAt
+            app.startActivity(otherApp.intent)
+            if (plant == Plant.WITH_THE_OTHER_APP) {
+                startLockPage()
+            } else {
+                assertTrue(
+                    "App ${otherApp.packageName} must open after parent Unlock (AL01)",
+                    device.wait(Until.hasObject(By.pkg(otherApp.packageName)), EscapeTestSupport.DEFAULT_TIMEOUT_MS),
+                )
+            }
+            // With a page planted at once there may be no moment without one, so there is nothing to wait for.
+            val stopped = plant != Plant.WITH_THE_OTHER_APP &&
+                device.wait({ !LockActivity.isShowing }, EscapeTestSupport.DEFAULT_TIMEOUT_MS) == true
+
+            val watchFrom = SystemClock.elapsedRealtime()
+            var toPlant = plant == Plant.AFTER_THE_STOP
+            var lockSeen = false
+            // Runs its full time: the condition only looks, and never ends the wait.
+            device.wait({
+                if (toPlant && SystemClock.elapsedRealtime() - watchFrom >= PLANT_AFTER_MS) {
+                    toPlant = false
+                    startLockPage()
+                }
+                lockSeen = lockSeen || device.hasObject(By.pkg(pkg).text(lockTitle))
+                false
+            }, NO_LOCK_PAGE_WATCH_MS)
+            val otherAppInFront = device.hasObject(By.pkg(otherApp.packageName))
+            val seen = events.toList()
+            return LockPages(stopped, startsSince(openedMs, seen), lockSeen, otherAppInFront, openedMs, seen)
+        } finally {
+            app.unregisterActivityLifecycleCallbacks(watcher)
+        }
+    }
+
+    private fun startLockPage() {
+        LockState.set(app, LockActivity.MODE_LOCKED)
         app.startActivity(
             Intent(app, LockActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                .putExtra(LockActivity.EXTRA_MODE, LockActivity.MODE_UNLOCK),
+                .putExtra(LockActivity.EXTRA_MODE, LockActivity.MODE_LOCKED),
         )
-        assertFalse("LockState must be inactive after parent Unlock", LockState.isActive(app))
-        assertTrue(
-            "LockActivity must be dismissed after parent Unlock (AL01)",
-            device.wait(Until.gone(By.pkg(pkg).text(lockTitle)), EscapeTestSupport.DEFAULT_TIMEOUT_MS),
-        )
-
-        // Verify another app now opens and stays usable without LockActivity returning.
-        app.startActivity(otherApp.intent)
-        assertTrue(
-            "App ${otherApp.packageName} must open after parent Unlock (AL01)",
-            device.wait(Until.hasObject(By.pkg(otherApp.packageName)), EscapeTestSupport.DEFAULT_TIMEOUT_MS),
-        )
-        assertFalse("LockActivity must not return after parent Unlock", LockActivity.isShowing)
     }
 
     /**
@@ -1508,6 +1691,10 @@ class LockEscapeInstrumentedTest {
     }
 
     companion object {
+        /** How long no lock page may start after an unlock. */
+        const val NO_LOCK_PAGE_WATCH_MS = 3_000L
+        const val PLANT_AFTER_MS = 1_000L
+
         internal const val REAL_PHONE_LAUNCHER_CEILING_MS = 1_000L
         internal const val EMULATOR_LAUNCHER_CEILING_MS = 2_000L
 

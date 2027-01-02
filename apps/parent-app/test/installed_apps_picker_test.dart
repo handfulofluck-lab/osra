@@ -1,3 +1,4 @@
+import 'package:familyshield_parent/features/rules/rules_overview_list.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -6,12 +7,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/features/rules/app_picker.dart';
 import 'package:familyshield_parent/features/rules/rules_editor_screen.dart';
+import 'package:familyshield_parent/features/social/social_app_catalog.dart' show kSocialApps;
 import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/l10n/app_localizations_ar.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 
 import 'fake_api_client.dart';
 import 'test_app.dart';
+import 'rules_sections.dart';
+import 'spoken_controls.dart';
 
 /// U33 (#868): the Rules-editor app picker — one full-screen multi-select list of the child's own
 /// reported apps. Every test runs against the network-free fake, including the empty state, the
@@ -67,11 +71,7 @@ void main() {
   }
 
   Future<void> openAppsTab(WidgetTester tester) async {
-    // Switch by controller: at 320 px in RTL the third tab sits off-screen, and
-    // the test is about the picker, not the tab bar's scroll physics.
-    final controller = DefaultTabController.of(tester.element(find.byType(TabBar)));
-    controller.animateTo(2);
-    await tester.pumpAndSettle();
+    await openRule(tester, RulesSection.apps);
   }
 
   Future<void> openPicker(WidgetTester tester) async {
@@ -113,6 +113,24 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('appPickerSystemFilter')));
     await tester.pumpAndSettle();
     expect(tile('com.android.settings'), findsOneWidget);
+    expect(drainExceptions(tester), isEmpty);
+  });
+
+  testWidgets('at 320 px and 200 % text the child, the search and the system apps switch all stay', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    await pumpRules(tester, FakeApiClient(standardRoutes()), surface: const Size(320, 1600));
+    await openPicker(tester);
+
+    expect(find.descendant(of: picker(), matching: find.text('Alex')), findsOneWidget);
+    expect(tile('com.android.settings'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('appPickerSystemFilter')));
+    await tester.pumpAndSettle();
+    expect(tile('com.android.settings'), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('appPickerSearch')), 'reader');
+    await tester.pumpAndSettle();
+    expect(tile('org.example.reader'), findsOneWidget);
+    expect(tile('com.android.settings'), findsNothing);
     expect(drainExceptions(tester), isEmpty);
   });
 
@@ -354,6 +372,22 @@ void main() {
     expect(find.text('com.example.browser'), findsNothing);
   });
 
+  testWidgets('each app is one check box with its name for a screen reader', (tester) async {
+    final handle = tester.ensureSemantics();
+    final api = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/devices/dev-1/apps': (_) => installedAppsPayload(apps: [installedAppJson('com.example.browser', 'Browser')]),
+    });
+    await pumpRules(tester, api);
+    await openPicker(tester);
+    expect(unusableControls(tester, minSize: 48), isEmpty);
+    expect(
+      tester.getSemantics(tile('com.example.browser')),
+      isSemantics(label: 'Browser', hasCheckedState: true, isChecked: false, isButton: false, hasTapAction: true),
+    );
+    handle.dispose();
+  });
+
   /// U33: the icon arrives from the server as a URL. Until it does the row draws a letter avatar in the
   /// brand tint; an empty string is not a URL and must not be requested.
   testWidgets('a missing icon draws a letter avatar and an icon URL draws an image', (tester) async {
@@ -473,7 +507,7 @@ void main() {
       expect(find.text('WhatsApp'), findsOneWidget);
       expect(find.text('?'), findsNothing, reason: 'a saved name is a name');
       final remove = tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.delete_outline));
-      expect(remove.tooltip, isNull);
+      expect(remove.tooltip, 'Remove WhatsApp', reason: 'the name, not the state');
     });
 
     testWidgets("one device answering 404 does not hide the other device's names", (tester) async {
@@ -638,9 +672,7 @@ void main() {
   /// shared helper. These two tests pin the chip's own branch: same routine, same missing id, opposite
   /// sentences depending on whether the child's phone has reported its app list at all.
   Future<void> openRoutinesTab(WidgetTester tester) async {
-    final controller = DefaultTabController.of(tester.element(find.byType(TabBar)));
-    controller.animateTo(3);
-    await tester.pumpAndSettle();
+    await openRule(tester, RulesSection.routines);
   }
 
   Future<void> openHomeworkRoutine(WidgetTester tester) async {
@@ -726,5 +758,134 @@ void main() {
     final entry = chosen!.singleWhere((a) => a.packageId == 'com.example.gone');
     expect(entry.label, isEmpty, reason: 'the package id must never travel as a label');
     expect(entry.label, isNot('com.example.gone'));
+  });
+
+  group('large text on a small phone', () {
+    Future<void> pumpLarge(WidgetTester tester, Locale locale) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(ProviderScope(
+        overrides: [apiClientProvider.overrideWithValue(FakeApiClient(standardRoutes()))],
+        child: localizedTestApp(const AppPicker(childId: 'child-1', childName: 'Maya'), locale: locale),
+      ));
+      await flushFakeHttp(tester);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('typing goes on when nothing matches, also above a keyboard', (tester) async {
+      await pumpLarge(tester, const Locale('fr'));
+      final search = find.byKey(const ValueKey('appPickerSearch'));
+      await tester.tap(search);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+      await tester.pumpAndSettle();
+      final before = tester.state<EditableTextState>(find.byType(EditableText));
+      await tester.enterText(search, 'zzzz');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('appPickerNoMatch'), skipOffstage: false), findsOneWidget);
+      // Breaks when the search field is built anew with each list: the parent loses the keyboard after one letter.
+      expect(tester.state<EditableTextState>(find.byType(EditableText)), same(before));
+      expect(before.widget.focusNode.hasFocus, isTrue);
+      // Breaks when the search field stays fixed above the list: no room is left above the keyboard.
+      expect(drainExceptions(tester), isEmpty);
+    });
+
+    testWidgets('a long name for the system apps filter is a row that works', (tester) async {
+      await pumpLarge(tester, const Locale('fr'));
+      final filter = find.byKey(const ValueKey('appPickerSystemFilter'));
+      // Breaks when the chip, which cuts its name after one line, is used for a name that does not fit.
+      expect(tester.widget(filter), isA<SwitchListTile>());
+      await tester.ensureVisible(filter);
+      await tester.pumpAndSettle();
+      await tester.tap(filter);
+      await tester.pumpAndSettle();
+      // Breaks when the row does not switch the filter.
+      expect(tester.widget<SwitchListTile>(filter).value, isTrue);
+    });
+  });
+
+  group('#2515 preinstalled common child apps visible without Show system apps', () {
+    test('every social monitoring package and major browsers qualify; Settings/Phone/Contacts do not', () {
+      for (final app in kSocialApps) {
+        for (final pkg in app.packageIds) {
+          expect(isCommonlyUsedChildSystemApp(pkg), isTrue, reason: '$pkg from kSocialApps must qualify');
+        }
+      }
+      for (final pkg in const [
+        'com.android.chrome',
+        'com.sec.android.app.sbrowser',
+        'org.mozilla.firefox',
+        'com.microsoft.emmx',
+        'com.opera.browser',
+        'com.brave.browser',
+        'com.google.android.apps.youtube.music',
+      ]) {
+        expect(isCommonlyUsedChildSystemApp(pkg), isTrue, reason: '$pkg should qualify');
+      }
+      for (final pkg in const [
+        'com.android.settings',
+        'com.android.dialer',
+        'com.android.contacts',
+        'com.android.systemui',
+      ]) {
+        expect(isCommonlyUsedChildSystemApp(pkg), isFalse, reason: '$pkg must stay behind Show system apps');
+      }
+    });
+
+    // Mutant: remove `isCommonlyUsedChildSystemApp(app.packageId)` from `AppPicker._visible` ->
+    // preinstalled YouTube, Chrome, Samsung Internet, and Facebook disappear until Show system apps is toggled.
+    for (final locale in const [Locale('en'), Locale('ar')]) {
+      testWidgets('preinstalled YouTube & browsers show without the switch, Settings/Phone/Contacts stay hidden (${locale.languageCode})',
+          (tester) async {
+        final routes = {
+          ...standardRoutes(),
+          'GET /v1/devices/dev-1/apps': (_) => installedAppsPayload(
+                apps: [
+                  installedAppJson('com.google.android.youtube', 'YouTube', isSystem: true),
+                  installedAppJson('com.android.chrome', 'Chrome', isSystem: true),
+                  installedAppJson('com.sec.android.app.sbrowser', 'Samsung Internet', isSystem: true),
+                  installedAppJson('com.facebook.katana', 'Facebook', isSystem: true),
+                  installedAppJson('org.khanacademy.android', 'Khan Academy'),
+                  installedAppJson('com.android.settings', 'Settings', isSystem: true),
+                  installedAppJson('com.android.dialer', 'Phone', isSystem: true),
+                  installedAppJson('com.android.contacts', 'Contacts', isSystem: true),
+                ],
+                reportedAt: '2026-12-29T10:00:00.000Z',
+              ),
+        };
+        await tester.pumpWidget(ProviderScope(
+          overrides: [apiClientProvider.overrideWithValue(FakeApiClient(routes))],
+          child: localizedTestApp(
+            const AppPicker(childId: 'child-1', childName: 'Maya'),
+            locale: locale,
+            textDirection: locale.languageCode == 'ar' ? TextDirection.rtl : TextDirection.ltr,
+          ),
+        ));
+        await flushFakeHttp(tester);
+        await tester.pumpAndSettle();
+
+        // Commonly used preinstalled apps appear immediately without touching Show system apps.
+        expect(tile('com.google.android.youtube'), findsOneWidget);
+        expect(tile('com.android.chrome'), findsOneWidget);
+        expect(tile('com.sec.android.app.sbrowser'), findsOneWidget);
+        expect(tile('com.facebook.katana'), findsOneWidget);
+        expect(tile('org.khanacademy.android'), findsOneWidget);
+
+        // System utilities stay hidden until Show system apps is turned on.
+        expect(tile('com.android.settings'), findsNothing);
+        expect(tile('com.android.dialer'), findsNothing);
+        expect(tile('com.android.contacts'), findsNothing);
+
+        await tester.tap(find.byKey(const ValueKey('appPickerSystemFilter')));
+        await tester.pumpAndSettle();
+
+        expect(tile('com.android.settings'), findsOneWidget);
+        expect(tile('com.android.dialer'), findsOneWidget);
+        expect(tile('com.android.contacts'), findsOneWidget);
+        expect(drainExceptions(tester), isEmpty);
+      });
+    }
   });
 }

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -46,6 +48,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.TextUnit
@@ -59,10 +62,14 @@ data class DisclosureCopy(
     val intro: String,
     val points: List<String>,
     val closing: String?,
+    /** The label of the link to the privacy policy. Null where the page has none. */
+    val privacyPolicy: String?,
     /** Speaks to whoever holds the phone: often the parent, not the child (Karim, 23 Dec). Null where nothing is asked. */
     val whoAgrees: String?,
     val agree: String,
     val notNow: String,
+    val names: String? = null,
+    val paragraphs: List<String> = emptyList(),
     /** Direction of the intro, points and closing, for words that may not be in the phone's language. */
     val wordsDirection: TextDirection = TextDirection.Unspecified,
     /** A line under the title about the words themselves, such as that a translation is a draft. */
@@ -109,6 +116,7 @@ fun DisclosureScreen(
     copy: DisclosureCopy,
     onAgree: () -> Unit,
     onNotNow: () -> Unit,
+    onPrivacyPolicy: () -> Unit = {},
     modifier: Modifier = Modifier,
     onOtherLanguage: () -> Unit = {},
 ) {
@@ -149,6 +157,7 @@ fun DisclosureScreen(
                 }
             }
             Paragraph(copy.intro, MaterialTheme.typography.bodyLarge, palette.ink, direction = copy.wordsDirection)
+            copy.names?.let { Paragraph(it, MaterialTheme.typography.bodyLarge, palette.ink) }
             copy.points.forEach { point ->
                 Row(horizontalArrangement = Arrangement.spacedBy(OsraTokens.spaces.sm)) {
                     Box(
@@ -161,8 +170,27 @@ fun DisclosureScreen(
                     Paragraph(point, MaterialTheme.typography.bodyLarge, palette.ink, Modifier.weight(1f), copy.wordsDirection)
                 }
             }
+            copy.paragraphs.forEach { Paragraph(it, MaterialTheme.typography.bodyLarge, palette.ink) }
             copy.closing?.let {
                 Paragraph(it, MaterialTheme.typography.bodyLarge, palette.ink, direction = copy.wordsDirection)
+            }
+            copy.privacyPolicy?.let { policy ->
+                TextButton(
+                    onClick = onPrivacyPolicy,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    // The button's own round corners cut letters off a label of two or more lines.
+                    shape = RectangleShape,
+                    contentPadding = PaddingValues(0.dp),
+                    colors = ButtonDefaults.textButtonColors(contentColor = palette.primary),
+                ) {
+                    Text(
+                        text = policy,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            textDirection = TextDirection.Unspecified,
+                            textDecoration = TextDecoration.Underline,
+                        ),
+                    )
+                }
             }
             if (footerScrolls) Footer(copy, onAgree, onNotNow)
         }

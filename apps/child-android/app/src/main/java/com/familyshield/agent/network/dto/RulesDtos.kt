@@ -47,6 +47,8 @@ data class RuleSetDto(
     /** #1295: explicit recent parent replies (kept_blocked / grant / decline) for live C-02/C-03 updates. */
     val recentRequestDecisions: List<RequestDecisionDto> = emptyList(),
     val updatedAt: String = "",
+    /** ADR-0094 §5, only on the phone and never from the server: see [com.familyshield.agent.social.SwitchOffMarks]. */
+    val switchOffMarks: Map<String, Long>? = null,
 )
 
 data class RequestDecisionDto(

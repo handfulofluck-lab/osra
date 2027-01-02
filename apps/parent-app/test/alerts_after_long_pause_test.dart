@@ -736,9 +736,9 @@ void main() {
 
     test('says when the alert was recorded, across midnight on this phone', () {
       expect(line(DateTime(2026, 12, 23, 15, 52)),
-          'Recorded by OSRA yesterday at \u206615:52\u2069');
+          'Recorded by OSRA yesterday at \u206815:52\u2069');
       expect(line(DateTime(2026, 12, 24, 0, 1)),
-          'Recorded by OSRA at \u206600:01\u2069');
+          'Recorded by OSRA at \u206800:01\u2069');
       expect(line(DateTime(2026, 12, 23, 23, 59)), contains('yesterday'));
       expect(line(DateTime(2026, 12, 19, 10, 42)), contains('Dec'));
     });
@@ -759,7 +759,7 @@ void main() {
                 l10n: l10n,
                 now: now),
             formatAlertLocalTime(at,
-                l10n: l10n, localeName: l10n.localeName, now: now),
+                l10n: l10n, localeName: l10n.localeName, use24Hour: true, now: now),
           );
         }
       }

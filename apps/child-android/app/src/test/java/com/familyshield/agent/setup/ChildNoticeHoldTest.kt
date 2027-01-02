@@ -27,6 +27,7 @@ import org.mockito.Mockito
  * Mutants:
  * - Drop the wait from `socialMonitoringEnabled` -> [Chat Check waits for the notice] fails.
  * - Ask `childNoticeWaiting` in `verdict` -> [blocking and time limits do not wait] fails.
+ * - Drop it from `requestUpdates` or `askForFreshFixIfStale` -> [only location and Chat Check ask] fails.
  * - Ask it in any lock, SOS or blocking file, or in `locateNowOnce` -> [only location and Chat Check ask] fails.
  */
 class ChildNoticeHoldTest {
@@ -35,7 +36,7 @@ class ChildNoticeHoldTest {
     private fun repository(waiting: Boolean, rulesJson: String): RuleRepository {
         val settings = Mockito.mock(AgentSettings::class.java)
         runBlocking { Mockito.`when`(settings.rulesJson()).thenReturn(rulesJson) }
-        Mockito.`when`(settings.isPairedSync()).thenReturn(true)
+        Mockito.`when`(settings.isManagedWhenAlreadyActiveSync()).thenReturn(true)
         Mockito.`when`(settings.childNoticeWaiting()).thenReturn(waiting)
         return RuleRepository(
             api = Mockito.mock(ApiService::class.java),
@@ -101,7 +102,9 @@ class ChildNoticeHoldTest {
         assertEquals("only locate_now", 1, asks.findAll(source("commands/CommandDispatcher.kt")).count())
         assertTrue(asks.containsMatchIn(body("commands/CommandDispatcher.kt", "private fun locateNow(")))
         assertEquals("only the per-app chat switch", 1, asks.findAll(source("data/RuleRepository.kt")).count())
-        assertTrue(asks.containsMatchIn(body("services/LocationService.kt", "private fun startUpdates(")))
+        for (asked in listOf("private fun requestUpdates(", "private fun askForFreshFixIfStale(")) {
+            assertTrue(asked, asks.containsMatchIn(body("services/LocationService.kt", asked)))
+        }
     }
 
     @Test

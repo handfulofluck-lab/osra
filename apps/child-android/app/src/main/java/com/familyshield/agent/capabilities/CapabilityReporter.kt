@@ -49,6 +49,7 @@ class CapabilityReporter @Inject constructor(
     deviceAdmin: DeviceAdminManager,
     private val blocklist: BlocklistStore,
     private val rules: RuleRepository,
+    private val secureStore: com.familyshield.agent.security.SecureStore,
 ) {
 
     private val grants = GrantChecks(context, deviceAdmin)
@@ -79,8 +80,7 @@ class CapabilityReporter @Inject constructor(
             versionName = ClientHeader.wireVersionName(BuildConfig.VERSION_NAME),
             versionCode = BuildConfig.VERSION_CODE,
             fullBuild = full,
-            applicableGrants = CapabilitiesPolicy.GRANT_WIRE
-                .filterTo(LinkedHashSet()) { it != "notification_listener" || full },
+            applicableGrants = CapabilitiesPolicy.applicableGrants(full, grants.batterySwitchAvailable()),
             grantedGrants = OnboardingPolicy.Grant.entries
                 .filter { grants.isGranted(it) }
                 .map { GrantWire.name(it) }
@@ -97,6 +97,7 @@ class CapabilityReporter @Inject constructor(
             updateStale = updater?.stale == true,
             pendingUpdateBuild = updater?.pendingVersionCode,
             pendingUpdateDetectedAtMs = updater?.pendingDetectedAtMs,
+            update = updater?.update,
             // #1079: the honest state of the filter, from the same facts the sinkhole builds its table from.
             // Before this, the key kept its default and a phone with no pack reported `web_filter: ready`.
             webFilter = DnsFilterPolicy.enforcement(
@@ -110,6 +111,7 @@ class CapabilityReporter @Inject constructor(
             } else {
                 null
             },
+            pinStoreWritable = !secureStore.unreadable,
         )
     }
 

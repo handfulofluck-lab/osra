@@ -252,6 +252,14 @@ Neither script ever runs `apply` or `destroy` against `base/` except `up.sh`'s b
 the one time base is meant to change. `down.sh` destroys `env/` and nothing else, and refuses to run
 when `env/` has never been applied.
 
+### Restoring the database: raise the plan numbers before the server answers (#2024)
+
+From #2065 on, every real restore of the database has one more step, **before** the server answers again:
+`service-pause-cli.js --after-restore`, first as a dry run with its count, then with `--apply <families>`. Without it, a
+device can miss the next pause of its family's plan. The steps are in
+[`docs/ops/runbook-service-pause.md`](../../docs/ops/runbook-service-pause.md). The restore drill does not need it,
+because no server answers from its copy.
+
 ### Restoring the cache from a snapshot: delete the session-version keys first
 
 `env/elasticache.tf` keeps one daily snapshot (ADR-0032). A snapshot is older than the database, and the
@@ -302,6 +310,63 @@ replace a task, so a rebuild pushed to the same tag changes nothing that the app
 is a new task-definition revision, which is what the re-run path (*Everyday use* above) registers.
 
 On later sessions only `up.sh` is needed: base already has the repository, secrets and certificate.
+
+## Turning store payments on (#620, #621, #685)
+
+Nothing here is a secret and no key file is created at any point. If a page offers to create a service account
+key, stop: this setup does not use one. Do staging first, then production with its own pool.
+**In production** the API cannot reach Google. The exit service makes these calls with its own role (#637), so a
+production plan with `play_billing` and without `closed_exit` fails. Do production's step 1 only once `closed_exit` is on.
+
+**1. Google Cloud** (project owner; replace the CAPITALS). `ROLE_NAME` is the last part of the stack's
+`play_billing_role_arn` output. In production it is always `osra-production-exit`, the exit service's role, which has
+no AWS permission (*The closed exit* below). **Never trust `osra-production-api-task` there:** the API could then sign in
+to Google by itself. In staging it is the API's SMS and WhatsApp role, or `<name prefix>-api-billing` without that one.
+
+```bash
+gcloud services enable iam.googleapis.com androidpublisher.googleapis.com iamcredentials.googleapis.com sts.googleapis.com pubsub.googleapis.com
+gcloud iam service-accounts create play-billing --display-name="OSRA Play billing"
+gcloud iam service-accounts create play-push --display-name="OSRA Play notices"
+gcloud iam workload-identity-pools create osra-STAGE --location=global
+gcloud iam workload-identity-pools providers create-aws aws-STAGE --location=global \
+  --workload-identity-pool=osra-STAGE --account-id=AWS_ACCOUNT_ID \
+  --attribute-mapping="google.subject=assertion.arn,attribute.aws_role=assertion.arn.extract('assumed-role/{role}/')" \
+  --attribute-condition="assertion.arn.startsWith('arn:aws:sts::AWS_ACCOUNT_ID:assumed-role/ROLE_NAME/')"
+gcloud iam service-accounts add-iam-policy-binding play-billing@PROJECT_ID.iam.gserviceaccount.com \
+  --role=roles/iam.workloadIdentityUser \
+  --member="principalSet://iam.googleapis.com/projects/PROJECT_NUMBER/locations/global/workloadIdentityPools/osra-STAGE/attribute.aws_role/ROLE_NAME"
+```
+
+Google wants 4 to 32 characters in the pool and provider names, so `aws` alone is refused.
+
+`play-billing` gets no role on the project. Its only power comes from step 2.
+
+**2. Play Console** (account owner). Users and permissions, invite `play-billing@PROJECT_ID.iam.gserviceaccount.com`,
+for the Parent app only, with two rights: **View financial data** and **Manage orders and subscriptions**. Google adds
+two read-only ones by itself, **View app information** and **View app quality information**, and locks the second on.
+So four rights on one app is correct. Anything more is not: no account rights, no other app, no release rights. The
+orders right includes refunds and cancelling, and Play does not tell staging orders from live ones.
+
+**3. Play notices.** Create a Pub/Sub topic, let `google-play-developer-notifications@system.gserviceaccount.com`
+publish to it, name the topic in Play Console under Monetisation setup, and add a push subscription to
+`https://API_HOST/v1/billing/google/rtdn` that authenticates as `play-push` with that same address as audience.
+Play Console takes **one topic per app**. While staging's topic is entered there, notices about real purchases go to
+staging. **Before the first real sale**, enter the production topic instead and send Play's test notification to
+prove it arrives; staging then gets no notices.
+
+**4. App Store Connect** (account holder). Copy the Parent app's numeric Apple ID. Set the production and sandbox
+server URLs to `https://API_HOST/v1/billing/apple/notifications`, version 2. Switch on Billing Grace Period.
+
+Asking Apple again about a purchase (#815) also needs an **In-App Purchase key** (Users and Access, Integrations,
+In-App Purchase; Account Holder or Admin). Apple names no way to limit it to the sandbox, to one app or to reading, so
+treat it as opening live purchases:
+- **Production:** only the closed exit holds it. `check-production-taskdef.mjs` refuses it on the API.
+- **Staging:** its own key, only until the first real sale. **Revoke that key before then.**
+- **To revoke:** the same page, Revoke Key. Account Holder or Admin. It cannot be undone; make a new key instead.
+- The key file downloads once. Never send it through chat, the repo or a log.
+
+**5. The stack.** Put `play_billing` and `apple_iap` in its tfvars (see `store_billing.tf`), never in the repo, and apply.
+With one missing, that store's routes answer 503 and everything else works.
 
 ## Publishing the image
 
@@ -567,7 +632,7 @@ assuming a role from the management-account deployer (no key inside the producti
 | Cache | 1 node, plaintext | primary + replica, automatic failover, **TLS** (`rediss://`, which ioredis handles on its own — `services/api/test/redis-url-tls.test.ts`) |
 | HTTPS | `api.staging.osratech.com` | `api.osratech.com`, TLS 1.2/1.3 policy, HTTP → HTTPS 301 |
 | WAF | none | AWS managed IP-reputation, known-bad-inputs and common rules; per-IP rate rule (2,000 / 5 min) in **count** mode for the first two weeks |
-| Alarms | Redis memory, no action | SNS topic `osra-production-alarms` (e-mail to **two different addresses**, `alarm_email` and `alarm_email_secondary`) for ALB 5xx, unhealthy targets, ECS CPU/memory, RDS CPU/storage/connections, Redis memory per node |
+| Alarms | Redis memory and low CPU credits, no action | SNS topic `osra-production-alarms` (e-mail to **two different addresses**, `alarm_email` and `alarm_email_secondary`) for ALB 5xx, unhealthy targets, ECS CPU/memory, RDS CPU/storage/connections, Redis memory and low CPU credits per node |
 | Budget | hand-made `osra-monthly` | `osra-production-monthly`, US$400: forecast 100%, actual 80% and 100%, to both alarm addresses |
 | Logs / secrets | 14 days / 0-day recovery | **exactly 90 days** (the privacy policy promises at most 90) / 7-day recovery |
 | Database TLS | `rds.force_ssl = 1` in `osra-staging-postgres16` | the same, pinned in `osra-production-postgres16` |
@@ -575,7 +640,7 @@ assuming a role from the management-account deployer (no key inside the producti
 | Image repository | immutable tags, scan on push | the same, enforced by the guard, never force-deleted |
 | Seed | demo family | **migrations only** (`prisma migrate deploy`); no demo data and no demo-password secret |
 | GitHub OIDC | publish + Bedrock evaluation roles | publish role only |
-| Audit | none | organisation CloudTrail (all accounts and regions, log file validation, bucket and KMS key in the **management** account, `org-audit/`); GuardDuty with RDS login and S3 data monitoring, severity 7+ mailed; VPC flow logs (S3), WAF logs (query string, authorization, cookie and `x-familyshield-signature` redacted) and the PostgreSQL log (CloudWatch), each kept exactly 90 days; no ALB access logs (they would store the WebSocket ticket from the query string); trail bucket under S3 Object Lock (GOVERNANCE by default, `trail_lock_mode = "COMPLIANCE"` makes it unremovable); GuardDuty also in the management account (home region and us-east-1) |
+| Audit | none | organisation CloudTrail (all accounts and regions, log file validation, bucket and KMS key in the **management** account, `org-audit/`); GuardDuty with RDS login and S3 data monitoring, severity 7+ mailed; VPC flow logs (S3), WAF logs (query string, authorization, cookie and `x-familyshield-signature` redacted; allowed pairing requests left out, because the code is in the address) and the PostgreSQL log (CloudWatch), each kept exactly 90 days; no ALB access logs (they would store the WebSocket ticket from the query string); trail bucket under S3 Object Lock (GOVERNANCE by default, `trail_lock_mode = "COMPLIANCE"` makes it unremovable); GuardDuty also in the management account (home region and us-east-1) |
 | Alarm topic key | — | a customer KMS key that CloudWatch and EventBridge may use (the AWS-managed `aws/sns` key silently blocks alarm delivery) |
 | Secret values in state | JWT, vault key, DB password generated by Terraform | **none** (`secrets_out_of_band`): RDS-managed master password, `production-secrets.sh` for the rest; state bucket encrypted with a customer KMS key, readable only by the deploy role |
 | Database / cache access | master user, plain Redis | API as `osra_api` (rows only), TLS verified against the RDS CA (`sslaccept=strict`), Redis AUTH token |
@@ -588,7 +653,8 @@ Run from a **separate worktree** that has only `production.tfvars` files: `up.sh
 
 0. **Organisation trail (once, from the management account).** `aws organizations enable-aws-service-access
    --service-principal cloudtrail.amazonaws.com`, then `org-audit/` with `backend/org-audit.hcl` and
-   `org-audit/org-audit.tfvars` (copied from the examples): plan to a file, read it, apply it.
+   `org-audit/org-audit.tfvars` (copied from the examples): plan to a file, read it, apply it. This was done in
+   November 2026. From then on, see "The organisation stack is applied in named steps" below.
 1. **State bucket.** `cp bootstrap-state/production.tfvars.example bootstrap-state/production.tfvars`, fill it, then
    `terraform -chdir=bootstrap-state init` and `plan -var-file=production.tfvars`. Apply creates the versioned,
    encrypted, TLS-only bucket `osra-terraform-state-<prod-account-id>-eu-central-1`.
@@ -630,15 +696,31 @@ without backups.
    Rotating later (`--rotate-all`) signs every user out and orphans data sealed with the old vault key, so on a
    stack with users it is a planned operation.
 7. **Schema phase:** plan again (env, `OSRA_PROD_PHASE=schema`, the default): the first time it creates everything but
-   the service; on an upgrade it registers only the new task definition. Apply it with `OSRA_PROD_APPLY=yes`: after
-   the apply, `up.sh` assumes the production role for its CLI calls, checks the account, takes a manual RDS snapshot
+   the service (the very first time, with no state yet, with `OSRA_PROD_FIRST=yes`); on an upgrade it registers only the
+   two new task definitions, the API's and db-admin's. A state that can't be read stops it. Apply it with `OSRA_PROD_APPLY=yes`: after
+   the apply, `up.sh` assumes the production role for its CLI calls, checks the account, makes a backup
    and runs the **db-admin** task (`env/db_admin.tf`): `prisma migrate deploy` as the master user (password from the
    RDS-managed secret), then it creates `osra_api`, sets its password as a SCRAM-SHA-256 verifier computed in the
    task (the password itself never appears in SQL or a database log) and grants it rows only — no DDL, no
    ownership. The task has its own execution role; the API's role cannot read the master or the osra_api password. The API itself
    connects as `osra_api` with `DATABASE_TLS_VERIFY=required` and Prisma's verifying TLS form.
+   Before the backup, `up.sh` refuses when the two tasks have different images. A migration gives up after 5 seconds on
+   a table that somebody holds: look at `_prisma_migrations` first, mark the entry with `prisma migrate resolve
+   --rolled-back <name>`, and only then run it again.
 8. **Service phase:** `OSRA_PROD_PHASE=service`, plan, read, apply: creates the service or rolls it onto the new task
    definition.
+   Plan and apply first compare the **dates** of the stored values with `lib/secret-dates.sh` and refuse when a value is
+   older than the rule it must follow. No value is read. A change that alters the form of a stored value updates the
+   date there in the same pull request, and the value is written again before the next start.
+   **Before the first start, and after any stored value was written again,** prove it with two one-off tasks of the
+   service's own task definition (private subnets, API security group, not behind the load balancer):
+   - `node scripts/check-db-tls.mjs`: every row as expected, exit code 0;
+   - the server itself (`node dist/server.js`), asked from inside the same task for `/health`, `/health/deep` and
+     `/health/ready`: all 200, then the task is ended.
+
+   On 26 December 2026 the first start was refused because `database-url` was three days older than its rule: the task
+   exited at `assertDatabaseTls`, and the circuit breaker stopped after three tries. A failed first creation leaves the
+   service marked `tainted` in the state, so the next plan shows it **replaced** (1 destroy, 1 add).
 
 ### E-mail (production, `base/email.tf`)
 
@@ -656,7 +738,10 @@ The API sends as `osratech.com` through SES in eu-central-1. Once, in this order
    use tester addresses at `osratech.com`. One verified on its own is probably refused by the role (proof 3 below).
 
 The task role `osra-production-api-task` may call `ses:SendEmail` as that domain and nothing else. Two alarms ring
-before AWS would review the account: bounces above 3% and complaints above 0.05%.
+before AWS would review the account: bounces above 3% and complaints above 0.05%. Two more ring when unusually many
+e-mails leave: over 50 in an hour or over 150 in a day. Nothing is held back, because a cap could silence an SOS. Raise
+the numbers in `env/email_alarms.tf` before many families join. Three ring on the first SOS e-mail that was refused, or
+that never left.
 
 **Proof before the first real family** (Ahmed's review of #1982). Post each result on #637 without any address:
 
@@ -667,6 +752,11 @@ before AWS would review the account: bounces above 3% and complaints above 0.05%
    verified on its own, because in the sandbox SES also asks for permission on the recipient's identity (staging
    needed a second policy for this). Use tester addresses at `osratech.com`: the role already covers that identity.
    **Never widen the role to `identity/*`.** Another address needs a security review first.
+
+**The way back.** `aws sesv2 put-account-sending-attributes --region eu-central-1 --no-sending-enabled` stops every e-mail
+of the live server at once, `--sending-enabled` starts it again. While it is off, sign-up, reset and SOS e-mails fail, so
+use it only when the e-mails themselves do harm, and only with Karim's yes. Leave the domain, its DNS records and
+`email_provider` as they are: the guard refuses production without e-mail. Removing them for good is a plan of its own.
 
 **A parent gets no e-mail.** An address that bounced or complained goes on the account's suppression list. SES then
 accepts a send and drops it, so the API sees no error. Only Claude or Codex may do this, with the production
@@ -703,6 +793,142 @@ Production's network resolves only the names listed there. Every other lookup fa
 apply, prove it from a one-off task in the API's subnets and security group: each listed name resolves, and
 `bedrock-runtime.eu-central-1.amazonaws.com` and `example.com` do not.
 
+### The closed exit (`env/closed_exit.tf`)
+
+With `closed_exit = true` the subnets of the API and the database task have no route to the internet, and both NAT
+gateways go. AWS is reached through private endpoints that accept only our own account's identities. Push messages and
+questions about Google Play purchases go through a small service of our own, `osra-production-exit`: two tasks from the API image, running
+`dist/egress/sender.js`. The API asks it to send one push. It accepts only messages that OSRA builds
+(`services/api/src/lib/push/messages.ts`), and sends them to our own Firebase project and Apple apps. It holds the two
+push keys, and the API then holds none.
+
+With `play_billing` set it also answers three questions, and nothing else about payments:
+
+| Request | What the exit does |
+|---|---|
+| `POST /play/verify` with a purchase token | Reads that purchase of our own app from Google |
+| `POST /play/acknowledge` with a token and a product | Tells Google that the plan was delivered |
+| `POST /google/keys` | Fetches Google's public keys, with which the API checks a Play notice |
+
+The exit signs in to Google with its own AWS role and keeps the access token to itself. The API gets the purchase, or a
+short reason. App Store payments need no outside call.
+
+A log line holds the time, `google`, `apple` or `unknown`, the decision and a fixed reason. Nothing the caller sent is
+logged. A request that is not valid HTTP counts as refused too. The resolver's own query log
+(`env/dns_allow_list.tf`) does hold looked-up names. It is a separate log and needs its own review.
+
+**What catches an attempt to get out:**
+
+| Attempt by an API task | What stops it | Log | Alarm |
+|---|---|---|---|
+| Direct connection to a listed name, such as `fcm.googleapis.com` | The name resolves, then the security group refuses | `/vpc/osra-production-blocked` | `osra-production-direct-attempt` |
+| Direct connection to a raw address, any port | The security group refuses | `/vpc/osra-production-blocked` | `osra-production-direct-attempt` |
+| A name that is not listed | The DNS filter answers that it does not exist | `/aws/vendedlogs/route53/osra-production` | `osra-production-dns-blocked` |
+| Anything but one of OSRA's messages or the questions above, sent to the exit | The sender answers 400, 404 or 405 | `/ecs/osra-production-exit` | `osra-production-exit-refused` |
+| Another account's S3 bucket | The endpoint policy refuses | None: a gateway endpoint keeps no log | None |
+| Very many valid pushes | Nothing. They are sent | `/ecs/osra-production-exit` | `osra-production-exit-volume-burst` over 100 in 5 minutes, `-hour` over 400 in an hour |
+
+**What remains open, for acceptance on #637:**
+
+- A taken-over API can still choose the device token and, for some messages, a delivery id in the shape of a UUID.
+  That is a narrow way out: to our own Firebase project, to Apple, or to a phone the attacker controls whose token
+  is valid for our apps. A few hundred pushes an hour stay under the alarm. The token field holds up to 4,096
+  characters, so small pieces of data could leave in it.
+- With Play payments on, it can also pass a made-up purchase token of up to 4,096 characters to Google, and learn about
+  a purchase of our app whose token it already has. Google is the only one who sees the token.
+- **E-mail is a wide way out.** The API may mail any address through the private SES endpoint. The role limits the
+  sender, not the receiver or the text, so a taken-over API could send any content to anybody. We are told when it is
+  unusually many (`env/email_alarms.tf`), not when it is one large message. Later, e-mail could go through the exit like
+  the pushes, which would send only OSRA's own templates.
+- **The API's own answers.** The API talks to the internet through the load balancer. A taken-over API can hand out
+  data in an answer to whoever asks it. No closed exit stops that. "Closed" does not mean that nothing can leave.
+- **Texts and WhatsApp have no way out.** There is no private endpoint for them and their names are not on the DNS
+  list. Sign-in codes and SOS by text need that step first, with its own security review.
+- The exit itself can reach any address on port 443. The API and the exit run the same image, so a bad image is not
+  contained there: it would run in the exit as well, next to the push keys. What limits this is how images are built,
+  reviewed and pinned, not the network. The exit has no database access, no other secret and no child data except
+  the tokens that pass through.
+- An attempt on another account's S3 bucket is refused but not seen.
+
+**The one exception to "our own account only".** ECR hands out image layers from a bucket that AWS owns. The S3
+endpoint therefore allows `s3:GetObject` on `prod-eu-central-1-starport-layer-bucket`, next to our own release bucket,
+and nothing else: no write and no list. Without it no task starts. With `restore_record_enabled` it also allows list, read
+and write on the restore record's bucket, which is our own.
+
+**Adding a call to another provider** means adding a named operation to the sender, with its own
+fixed address and fields. There is no general tunnel.
+
+It needs `ai_engine` (its endpoints and private zone) and `push_enabled`. Switching it on or off interrupts pushes for a
+few minutes, so do it while the API runs no tasks. Without it, the guard refuses to run the API after 2 January 2027.
+
+**Proof on the live network, before the first real family.** Use a one-off task with the API's task definition, subnets
+and security group, and a `node` command. Post the results on #637:
+
+1. Direct connections to `1.1.1.1:443`, to `1.1.1.1:53` and to `fcm.googleapis.com:443` time out, over IPv4 and IPv6,
+   and a lookup of `example.com` fails. The table's two logs show them, and the two alarms ring.
+2. The API's running task definition holds no push key (`node scripts/check-production-taskdef.mjs`).
+3. The sender answers 400 to a push with a title of the caller's own and to one with an extra data field, and 404 to
+   any other path. `CONNECT example.com:443` gets 405, and bytes that are not HTTP get 400.
+4. The alarm `osra-production-exit-refused` rang for step 3.
+5. A real alert reaches an Android and an iPhone parent, a wake and a ring reach a child iPhone, the API starts from its
+   secrets, and one e-mail goes out.
+6. Cold start in each zone: with the service limited to one private subnet, then to the other, a fresh task pulls its
+   image, reads its secrets and becomes healthy.
+7. Stop one of the two sender tasks while pushes run. Google and Apple pushes both go on through the other. Check each
+   on its own. The task that replaces the stopped one opens its own HTTP/2 connection to Apple.
+8. Google's sign-in token is fetched, used, and fetched again after it expires (one hour), with a delivery after it.
+9. Stop both. The app still signs in, reads and saves. Pushes fail and are not sent any other way, and the alarm
+   `osra-production-exit-down` rings within about 5 minutes. Then start both again and send one push.
+10. With Play payments on, after steps 1 and 2 of *Turning store payments on*: a test purchase switches the plan on and
+    Play Console shows it as confirmed. A Play notice is accepted. A one-off task with the API's role is refused by Google
+    when it asks for a sign-in, and `/play/verify` with words in place of a token gets 400.
+11. `aws ec2 describe-route-tables` shows no `0.0.0.0/0` route for the private subnets, and
+    `aws ec2 describe-security-group-rules` shows no address range in the API group's outbound rules.
+
+### The restore record (production, `base/restore_record.tf` and `env/restore_record.tf`)
+
+A restored database holds again what families had deleted or withdrawn since the backup. With `restore_record_enabled`
+in base and then in env, the API copies each such act into numbered files in its own bucket, and does not start on a
+database that is older than these files (`services/api/src/lib/restoreRecord.ts`). Only the API's role may read and
+write files, and nobody may overwrite or delete, administrators included. Files go after 21 days. It works with and
+without the closed exit. If the roles have an upper limit (`permissions_boundary_arn`), it must allow this bucket first.
+
+**After a restore.** Each step has its own check, and its result is written down before the next one:
+
+1. Automatic scaling off (both limits 0), then the API at 0 running tasks. Nothing may still talk to the old database.
+2. Choose the new word for `restore_id`, 1 to 64 letters, digits, dots, colons, dashes or underscores. Set it in env and
+   read it back from the task definition **before** `DATABASE_URL` points anywhere else.
+3. Restore the database under a **new** address and never give it the old name: the address is one of the signs by which
+   the API knows a restored database. Write down how long the restore took. It must be more than 10 minutes.
+   Give the restore the old database's subnet group, security group, parameter group, two zones and
+   `--deletion-protection`, and call it `osra-production-postgres-<end>`. Then
+   `aws rds modify-db-instance --manage-master-user-password --apply-immediately`: a restore does not take that over.
+4. Hand the new database to Terraform. The old one stays as it is, and Terraform no longer knows it:
+   1. Keep a copy of the state: `terraform -chdir=infra/terraform/env state pull > <private file>`.
+   2. Set `db_restored_as = "<end>"` in `env/production.tfvars`, then `state rm aws_db_instance.main` and
+      `import -var-file=production.tfvars -var environment=production aws_db_instance.main osra-production-postgres-<end>`.
+   3. Plan with `-target` for `aws_db_instance.main`, `aws_ecs_task_definition.api`, `aws_ecs_task_definition.db_admin`,
+      `aws_iam_role_policy.db_admin_secrets` and `aws_route53_resolver_firewall_domain_list.allowed`. Without the last
+      one no task can look up the new address. No full plan yet: it would start the API. `up.sh` refuses to apply a plan
+      that renames, replaces or deletes the database.
+   4. Write `schema` to `env/production.tfplan.phase` and apply with `up.sh`. It takes a backup of the new database and
+      runs the migrations there.
+   5. `production-secrets.sh --database-url` writes the new address and reads it back. It must name the new database.
+      **Never `--rotate-all` here.**
+   6. Take a fresh copy of this database.
+5. Run `node dist/scripts/restore-replay.js check --lost-at <time>` as a one-off task from the **API's** task definition,
+   in its subnets and security group. The db-admin task has neither Redis nor the role.
+6. A person compares the numbers of each kind and says go.
+7. Right before it, look twice more: the API has 0 running tasks, and the database it was read back for in step 4 is still
+   the new one. Then the same task with `replay --lost-at <time> --acts <number from check> --by <who>`. The script's own text explains
+   when it asks for `--everybody`.
+8. A full plan and apply: scaling is back, alarms and daily backups follow the new database. Set the API to 2 tasks if
+   scaling has not done it. A deleted test family stays deleted, one phone checks in, and an SOS from a made-up
+   phone arrives.
+
+**A rehearsal** uses its own bucket, its own Redis and its own role. The live bucket refuses every other role. If a copy of
+the live database did write there, the API says so in the log, and `restore-replay.js ignore` opens it again.
+
 ### AI service (production, `base/ai_engine.tf` and `env/ai_engine.tf`)
 
 OSRA's own models run in a private service that only the API can call (ADR-0077). Its subnets have no route to
@@ -727,6 +953,16 @@ until every old API task is gone. Then change the engine. Going back is the reve
 The locked gate step that ADR-0077 D2 asks for does not exist yet, so do not change a release before it does.
 
 The endpoints for ECR and logs use private DNS, so the API's own image pulls and logs go through them as well.
+
+### Computers that wait for a command (`env/command_wait.tf`, #2354)
+
+Off unless `api_command_wait_max_open` is set (places per API task; a limit, so Karim agrees the number first).
+Set, it adds one target group and one rule per load balancer for `GET /v1/devices/*/commands?wait=1`, so that a
+wait of 50 s neither rings the answer-time alarm nor counts as ordinary work. A deployment then takes about 30 s
+longer. To stop the waiting at once, without a deployment, run the API image as a one-off task with
+`node dist/scripts/command-wait-switch.js off`; to stop it for good, set the number to 0. The production check
+(`scripts/check-production-taskdef.mjs`) allows only 0 until the agreed range is written there. An alarm rings when more than 10 computers a minute find
+no place for 10 minutes.
 
 ### Load balancer to task: plain HTTP inside the VPC (#766 item 4, proposed acceptance)
 
@@ -753,10 +989,11 @@ group on `HTTPS`, and the security group rule on the new port.
 ### Backups outside the account (#766 item 5)
 
 Production's database uses its own KMS key (`db_customer_kms_key`), because a backup encrypted with the
-AWS-managed `aws/rds` key cannot be copied to another account. AWS Backup takes a daily backup at 05:00 UAE,
-keeps it 30 days in production's vault, and copies it to `osra-production-copy` in the **management account**
-in **eu-west-1** (`org-audit/backup_vault.tf`). The copy is deleted after 90 days, and the vault policy
-forbids deleting it early. Once, in the management account:
+AWS-managed `aws/rds` key cannot be copied to another account. AWS Backup takes a daily backup at 05:00 UAE
+and keeps it 14 days in production's vault, as the privacy notice promises. **The copy to another account is off today**
+(`backup_offsite_copy_enabled = false`). Once it is on, each backup is also copied to `osra-production-copy` in the
+**management account** in **eu-west-1** (`org-audit/backup_vault.tf`), deleted there after 14 days too, and the vault
+policy forbids deleting it early. Before switching it on, once, in the management account:
 `aws organizations enable-aws-service-access --service-principal backup.amazonaws.com` and
 `aws backup update-global-settings --global-settings isCrossAccountBackupEnabled=true`.
 
@@ -776,7 +1013,8 @@ A scheduled deletion or a disable of this key reaches both alarm addresses (Even
 **Restore drill:** `AWS_PROFILE=<profile> ./infra/terraform/restore-drill.sh` restores the newest recovery point
 into a temporary private instance, waits until it is available, prints what it restored, and deletes it. Its
 log is the gate evidence. Run it once before go-live and after any change to the backup plan. A trap deletes
-the temporary instance on any exit once the restore job has started, and every wait has a ceiling.
+the temporary instance on any exit once the restore job has started, and every wait has a ceiling. The sign-in lasts
+one hour and is renewed on the way. The log ends with `deleted`: if it ends with `WARNING`, delete the instance by hand.
 `--from-copy` (run with the **management** account's profile) restores the newest off-site copy in
 `osra-production-copy` inside the management account, into the isolated drill network `org-audit` creates
 there: it is the path that matters if the production account is lost, and the proof that the KMS and vault
@@ -807,7 +1045,8 @@ Owner decision, rationale and runbook: osra-security#27 (private).
 - **Ahmed's six conditions for the access exception** (#637 comment 6881460052; Karim's OK 14 Nov 23:54 UAE):
   1. *No erasing evidence or backups:* the user's three managed deny policies here, and in osra-production the
      service control policy `osra-agent-cannot-erase-evidence` (`org-audit/agent_guardrails.tf`), which binds
-     every principal there except Karim's Identity Center roles, so a role the agents create there is bound too.
+     every principal there except the one role behind Karim's `OsraAdministrator` permission set, so a role the
+     agents create there is bound too. Renaming that permission set needs a change of the policy first.
      AWS Backup's own role may still expire recovery points, and no one but Karim may change it or create a role
      under `aws-reserved/`. The policy type must be enabled on the organisation root (checked 15 Nov: enabled).
      RDS deletion protection has no IAM condition key, so deleting the instance, snapshots, automated backups
@@ -830,6 +1069,15 @@ Owner decision, rationale and runbook: osra-security#27 (private).
   **Apply order:** org-audit is applied once, at the head that carries all of this (not batch E first: its deny
   would stop this apply adding the boundary to the roles E created). The RDS replacement in batch D is applied
   before, because the policy forbids deleting the old instance afterwards.
+  **The organisation stack is applied in named steps.** Nobody applies it whole: a plan of everything stops at
+  `whole_stack_reviewed`, which is false. For a change, plan the approved resources with `-target`, check that the
+  plan holds only them, get the yes to that file's hash, and apply that file in the owner's session. For a read-only
+  trial plan of everything, add `-var whole_stack_reviewed=true` and don't apply it. A whole apply needs its
+  full change list approved first.
+  The switch stops an ordinary plan or apply of the whole stack, and that is all its test covers. It doesn't
+  promise to stop a plan that removes everything (`-destroy`), only refreshes (`-refresh-only`) or names targets.
+  Role names that the deployer user manages under other rules (`agent_role_exceptions`) stand only in the private
+  tfvars, each with its reason. The default is none.
 - `rotate-agent-key.sh` replaces the key without a gap: new key, written to the credentials file, proved,
   then the old one deleted; on any failure before that, the new key is deleted and the file restored.
 
@@ -872,8 +1120,12 @@ and [date-condition variable restrictions](https://docs.aws.amazon.com/IAM/lates
 The approved operating procedure and private evidence must address the applicable timing and session
 requirements; these source files and unit tests do not establish live readiness.
 
-Supply the reviewed `mac_phase1_regions` and `mac_phase1_entry_role_names` alias mapping explicitly;
-neither has a default. The mapping resolves only into the existing configured production account.
+**Off by default.** `mac_agent_enabled` is false, and with it off the stack creates nothing for the Mac agent:
+no user, role, function, alarm or policy, and the guards leave out the statements that came with it, as they are
+live today. Turning it on is a change of its own, with the owner's written approval.
+
+When it is on, supply the reviewed `mac_phase1_regions` and `mac_phase1_entry_role_names` alias mapping
+explicitly; an empty value is refused. The mapping resolves only into the existing configured production account.
 The policy grants literal metadata actions for ECS/ECR, RDS infrastructure, ELB/VPC, CloudWatch,
 Backup and selected Config/CloudTrail status APIs. Content-returning APIs and broad managed read-only
 policies are excluded. No download-bucket grant or general data-read grant is included.
@@ -909,18 +1161,19 @@ lock-file changes reviewable with the code. No production plan/apply is part of 
 | ElastiCache | 2 × `cache.t4g.micro` | ~28 |
 | Load balancer | hourly + light LCU | ~26 |
 | Public IPv4 | 2 ALB + 2 NAT addresses | ~15 |
-| WAF | web ACL + 4 rules + requests | ~10 |
+| WAF | web ACL + 5 rules + requests | ~11 |
 | CloudWatch | 12 alarms + ~5 GB logs | ~5 |
 | Secrets, Route 53, ECR, S3 state | | ~4 |
 | GuardDuty | production (trail, flow, DNS, RDS login, S3 data) + management account in 2 regions, light volume | ~10–15 |
 | VPC flow logs + WAF logs | ~5 GB/month delivered to S3 and CloudWatch | ~4 |
 | KMS keys | ~6 customer keys × US$1 + requests | ~6–7 |
 | CloudTrail copy in CloudWatch | organisation trail management events to the access-alarm log group (batch E) | ~2–4 |
-| Backups | daily RDS backups + copy to the management account's vault (batch D) | ~5–8 |
+| Backups | daily RDS backups; the copy to the management account's vault is off today (batch D) | ~5–8 |
 | AWS Config | management account, IAM users only, one rule | <1 |
 | **Total** | at minimum scale (2 tasks) | **~US$330–340** |
 
-Each extra API task adds ~US$33/month. Data out to the internet beyond 100 GB/month, taxes and AWS Support are
+With `closed_exit`: NAT gateways −83, public addresses +7, exit tasks +21, endpoints for secrets and mail +35, so about
+US$20 a month less. Each extra API task adds ~US$33/month. Data out to the internet beyond 100 GB/month, taxes and AWS Support are
 excluded. The audit and security lines (GuardDuty to backups) were added with the #766 hardening and raise the
 ~US$300 first estimate by ~US$30–40. **This is an estimate, not a quote**; the budget alarm at US$400 is the real check.
 

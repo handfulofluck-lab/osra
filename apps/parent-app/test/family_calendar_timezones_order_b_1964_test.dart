@@ -60,7 +60,7 @@ void main() {
         gapMinutes: 5,
         timeZone: entry.key,
       ).format(en,
-          localeName: 'en', now: entry.value.midnight.add(const Duration(minutes: 5)));
+          localeName: 'en', use24Hour: true, now: entry.value.midnight.add(const Duration(minutes: 5)));
       expect(text, contains('23:59'), reason: '${entry.key} restart local clock');
       expect(text, contains('yesterday'), reason: '${entry.key} restart local day');
     }

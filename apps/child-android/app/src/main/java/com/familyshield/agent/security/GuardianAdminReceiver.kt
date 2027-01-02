@@ -8,6 +8,7 @@ import android.util.Log
 import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.recovery.ServiceRecovery
 import com.familyshield.agent.services.AccessibilityMonitorService
+import com.familyshield.agent.setup.BatteryWayOut
 import com.familyshield.agent.setup.SetupCompletionStore
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.CoroutineScope
@@ -41,9 +42,8 @@ class GuardianAdminReceiver : DeviceAdminReceiver() {
 
     override fun onEnabled(context: Context, intent: Intent) {
         Log.i(TAG, "device admin enabled")
-        TamperState.setAdminDisabledPending(context, false)
         // A re-activation starts a new event; the next disable records its own timestamp.
-        TamperState.setAdminDisabledAt(context, 0L)
+        TamperState.forgetAdminRemoved(context)
         // Activation succeeded, so whatever an earlier parent-PIN removal recorded is no longer true.
         TamperState.setAdminRemovedByParent(context, false)
         // #1419: if an offline PIN-removal upload was still queued, drop it now that admin is back on.
@@ -51,6 +51,7 @@ class GuardianAdminReceiver : DeviceAdminReceiver() {
         TamperState.clearSanctionedRemovalPinVerified(context)
         runCatching { ProtectionRemovedWorker.cancel(context) }
             .onFailure { Log.w(TAG, "could not cancel pending protection-removed work", it) }
+        BatteryWayOut.onAdminChanged(context, active = true)
     }
 
     override fun onDisableRequested(context: Context, intent: Intent): CharSequence {
@@ -58,10 +59,14 @@ class GuardianAdminReceiver : DeviceAdminReceiver() {
         runCatching {
             val entry = EntryPointAccessors.fromApplication(appContext, WorkerEntryPoint::class.java)
             val settings = entry.agentSettings()
-            val paired = settings.isPairedSync()
+            val paired = settings.isManagedWhenAlreadyActiveSync()
             val unlinkPending = settings.unlinkPendingSync()
             val setupCompleted = SetupCompletionStore.isCompletedForDevice(appContext, settings.deviceIdSync())
-            val pinConfigured = entry.parentPinStore().isConfigured()
+            val pinStatus = entry.parentPinStore().resolveStatus(
+                deviceId = settings.deviceIdSync(),
+                setupCompletedOnce = setupCompleted,
+            )
+            val pinConfigured = pinStatus.guardsArmed
             val removalReleased = entry.consentState().removalReleased()
             val nowMs = System.currentTimeMillis()
             val suppressed = GuardDebouncePolicy.suppress(
@@ -123,7 +128,7 @@ class GuardianAdminReceiver : DeviceAdminReceiver() {
             }
         }.onFailure { Log.w(TAG, "onDisableRequested guard handling failed", it) }
 
-        return context.getString(com.familyshield.agent.R.string.device_admin_disable_warning)
+        return context.inAppLanguage().getString(com.familyshield.agent.R.string.device_admin_disable_warning)
     }
 
     override fun onDisabled(context: Context, intent: Intent) {
@@ -139,56 +144,87 @@ class GuardianAdminReceiver : DeviceAdminReceiver() {
                 // The removal is asynchronous: onDisabled is the only place it is confirmed, and the
                 // open sanctioned window is what proves the parent asked for it.
                 TamperState.setAdminRemovedByParent(context, true)
-                // #1419 + Ahmed R3 security condition (#1422 7351921666) + osra-security#112:
-                // notify the server only when a parent PIN is configured AND was verified for this
-                // removal window, binding the queued event to the current durable enrolment identity.
-                val pinVerified = TamperState.isSanctionedRemovalPinVerified(context)
-                TamperState.clearSanctionedRemovalPinVerified(context)
+                // #1419 + Ahmed R3 security condition (#1422 7351921666) + osra-security#112 +
+                // consume the one-shot verified-removal window flag once and resolve a single 3-way
+                // ParentPinStatus snapshot. On SET: enqueue + send now; on UNVERIFIABLE: enqueue bound
+                // pending notice for WorkManager retry with 0 immediate HTTP send; on CONFIRMED_ABSENT
+                // or blank enrolment identity: do nothing.
                 val entry = runCatching {
                     EntryPointAccessors.fromApplication(context.applicationContext, WorkerEntryPoint::class.java)
                 }.getOrNull()
-                val pinConfigured = entry?.let { runCatching { it.parentPinStore().isConfigured() }.getOrDefault(false) } ?: false
-                if (ProtectionRemovedPolicy.shouldNotifyServer(outcome, pinConfigured, pinVerified)) {
-                    val settings = entry?.agentSettings()
-                    val deviceId = settings?.let { runCatching { it.deviceIdSync() }.getOrNull() }?.trim()
-                    val enrollmentKey = settings?.let { runCatching { it.enrollmentKeySync() }.getOrNull() }?.trim()
-                    if (!deviceId.isNullOrEmpty() && !enrollmentKey.isNullOrEmpty()) {
-                        runCatching {
-                            ProtectionRemovedWorker.enqueue(
-                                context,
-                                PendingProtectionRemoved(
-                                    atMs = removedAtMs,
-                                    enrollmentKey = enrollmentKey,
+                val settings = entry?.agentSettings()
+                GuardianAdminOnDisabledCoordinator.handleSanctionedRemoval(
+                    outcome = outcome,
+                    removedAtMs = removedAtMs,
+                    consumePinVerified = {
+                        val verified = TamperState.isSanctionedRemovalPinVerified(context)
+                        TamperState.clearSanctionedRemovalPinVerified(context)
+                        verified
+                    },
+                    readDeviceId = { settings?.let { runCatching { it.deviceIdSync() }.getOrNull() } },
+                    // the durable key, or the device id when there is none or it
+                    // cannot be read. The device id marks the notice legacy-bound: held, never sent.
+                    readEnrollmentKey = {
+                        settings?.let {
+                            runCatching { it.enrollmentKeySync() }
+                                .getOrElse { _ -> runCatching { settings.deviceIdSync() }.getOrNull() }
+                        }
+                    },
+                    resolvePinStatus = { deviceId ->
+                        val setupCompleted = SetupCompletionStore.isCompletedForDevice(context.applicationContext, deviceId)
+                        entry?.let {
+                            runCatching {
+                                it.parentPinStore().resolveStatus(
                                     deviceId = deviceId,
-                                ),
-                            )
-                        }.onFailure { Log.w(TAG, "could not enqueue protection-removed notice", it) }
+                                    setupCompletedOnce = setupCompleted,
+                                )
+                            }.getOrDefault(ParentPinStatus.UNVERIFIABLE)
+                        } ?: ParentPinStatus.UNVERIFIABLE
+                    },
+                    enqueue = { pending ->
+                        runCatching { ProtectionRemovedWorker.enqueue(context, pending) }
+                            .onFailure { Log.w(TAG, "could not enqueue protection-removed notice", it) }
+                    },
+                    sendNow = {
                         // Ahmed's 1499 fail 5: send now, while onDisabled holds the process alive. The
                         // uninstall that follows drops the queued job above, which stays the retry path.
                         sendNowBeforeUninstall(context, "protection-removed notice") {
                             ProtectionRemovedWorker.dispatchNow(context, fromOnDisabled = true)
                         }
-                    }
-                }
+                    },
+                )
+                BatteryWayOut.onAdminChanged(context, active = false)
             }
 
             AdminDisabledOutcome.TAMPER_ALERT -> {
                 // Issue #225: the timestamp is the event identity. Both this enqueue and the 60-s
                 // drain derive the same dedupe key from it, so one deactivation posts one alert.
-                val disabledAtMs = System.currentTimeMillis()
-                Log.w(TAG, "device admin disabled — flagging tamper alert ($disabledAtMs)")
-                TamperState.setAdminDisabledAt(context, disabledAtMs)
+                // The pairing is read here too, and both ways below are given this one event.
+                val event = TamperAlertWorker.adminRemovedNow(context)
+                Log.w(TAG, "device admin disabled — flagging tamper alert (${event.atMs})")
+                // Reconcile any pending parent-removal notice on tamper:
+                // confirmed same enrolment + observedInactive -> supersede (clear);
+                // confirmed same enrolment + ambiguous OR no durable key on either side -> suspend;
+                // known different enrolment -> untouched (dispatcher drops on mismatch).
+                // Tamper alert stays completely independent and intact.
+                val currentEnrollmentKey = runCatching {
+                    EntryPointAccessors.fromApplication(context.applicationContext, WorkerEntryPoint::class.java)
+                        .agentSettings()
+                        .durableEnrollmentKeySync()
+                }.getOrNull()
+                runCatching { TamperState.handleUnauthorizedAdminDisabled(context, currentEnrollmentKey) }
+                    .onFailure { Log.w(TAG, "could not reconcile pending parent-removal notice on tamper", it) }
                 // No parent-removal record here: an out-of-band removal stays a tamper alert.
-                TamperState.setAdminDisabledPending(context, true)
+                TamperState.noteAdminRemoved(context, event)
                 // Tell the parent now, not at the next poll: expedited work survives the process
                 // death that usually follows an admin removal, and LocationService's 60-s loop is
                 // the fallback.
-                runCatching { TamperAlertWorker.enqueue(context, TamperAlertWorker.TYPE_ADMIN_REMOVED, eventAtMs = disabledAtMs) }
+                runCatching { TamperAlertWorker.enqueue(context, event) }
                     .onFailure { Log.w(TAG, "could not enqueue tamper alert", it) }
                 // Ahmed's 1499 fail 5: an uninstall follows within seconds and drops the queued job (and a
                 // stuck WorkManager network constraint can hold it forever), so post it now as well.
                 sendNowBeforeUninstall(context, "admin-removed tamper alert") {
-                    TamperAlertWorker.postAdminRemovedNow(context, disabledAtMs)
+                    TamperAlertWorker.postAdminRemovedNow(context, event)
                 }
             }
         }

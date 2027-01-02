@@ -1,5 +1,6 @@
 package com.familyshield.agent.recovery
 
+import androidx.work.Data
 import com.familyshield.agent.security.TamperAlertWorker
 import java.io.File
 import java.io.IOException
@@ -146,7 +147,8 @@ class WorkerStallPartB1658Test {
         assertTrue(workerSrc.contains("reenqueueWithSlowTlsBackoff(type)"))
         assertTrue(workerSrc.contains("setInitialDelay(TLS_SLOW_RETRY_DELAY_SECONDS, TimeUnit.SECONDS)"))
         assertTrue(workerSrc.contains("ExistingWorkPolicy.APPEND_OR_REPLACE"))
-        assertTrue(workerSrc.contains("KEY_TLS_SLOW_MODE to true"))
+        assertTrue(workerSrc.contains("setInputData(copyOfInput(inputData))"))
+        assertTrue(TamperAlertWorker.copyOfInput(Data.EMPTY).getBoolean("tls_slow_mode", false))
     }
 
     @Test
@@ -340,10 +342,15 @@ class WorkerStallPartB1658Test {
     @Test
     fun `LocationService runs the 30-min watchdog and all child workers record WorkerHeartbeat`() {
         val locationSrc = readSource("app/src/main/java/com/familyshield/agent/services/LocationService.kt")
-        assertTrue("LocationService invokes checkWorkerStallWatchdog()", locationSrc.contains("checkWorkerStallWatchdog()"))
-        val watchdogBody = locationSrc.substringAfter("private suspend fun checkWorkerStallWatchdog()")
+        val a11ySrc = readSource("app/src/main/java/com/familyshield/agent/services/AccessibilityMonitorService.kt")
+        val hostSrc = readSource("app/src/main/java/com/familyshield/agent/services/ForegroundCommandHost.kt")
+        assertTrue("LocationService registers with ForegroundCommandHost", locationSrc.contains("foregroundHost.registerLocationHost("))
+        assertTrue("AccessibilityMonitorService registers with ForegroundCommandHost", a11ySrc.contains("foregroundHost.registerAccessibilityHost()"))
+        assertTrue("ForegroundCommandHost invokes checkWorkerStallWatchdog", hostSrc.contains("checkWorkerStallWatchdog = ::checkWorkerStallWatchdog"))
+        assertTrue("ForegroundCommandHost wires pollCommandsOnce into engine", hostSrc.contains("pollOnce = ::pollCommandsOnce"))
+        val watchdogBody = hostSrc.substringAfter("private suspend fun checkWorkerStallWatchdog(")
         assertTrue("watchdog logs via formatStallLogLine", watchdogBody.contains("WorkerStallWatchdogPolicy.formatStallLogLine("))
-        assertTrue("watchdog polls commands in-process", watchdogBody.contains("pollCommandsOnce()"))
+        assertTrue("watchdog polls commands in-process", watchdogBody.contains("engine.runSinglePollStep(host)"))
         assertTrue("watchdog flushes social scan queue in-process", watchdogBody.contains("socialScanQueue().flush()"))
         assertTrue("watchdog drains pending tamper alerts in-process", watchdogBody.contains("drainPendingTamperAlertsInProcess()"))
 

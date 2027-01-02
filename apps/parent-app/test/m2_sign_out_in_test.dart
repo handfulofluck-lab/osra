@@ -10,8 +10,10 @@ import 'package:familyshield_parent/features/dashboard/home_p07_screen.dart';
 import 'package:familyshield_parent/features/settings/settings_screen.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
 import 'package:familyshield_parent/providers/server_provider.dart';
+import 'package:familyshield_parent/push/push_registration.dart';
 
 import 'fake_api_client.dart';
+import 'frame_capture.dart';
 import 'test_app.dart';
 
 /// M2 (Claude's Wednesday table, moved to K31 at 18:23 UAE): sign out and sign back in, smoothly, on the
@@ -24,6 +26,8 @@ import 'test_app.dart';
 void main() {
   installNoopLocalNotifications();
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUpAll(loadFrameFonts);
 
   const storage = FlutterSecureStorage();
 
@@ -58,6 +62,7 @@ void main() {
     await tester.pumpWidget(ProviderScope(
       overrides: [
         apiClientProvider.overrideWithValue(api),
+        pushTokenSourceProvider.overrideWithValue(const UnavailablePushTokenSource()),
         // The Wednesday build is UX-final: drive the P-07 dashboard and the P-22 Settings body,
         // which is where the Parent app's Sign out row lives.
         p07HomeEnabledProvider.overrideWithValue(true),
@@ -120,4 +125,75 @@ void main() {
     expect(await storage.read(key: 'jwt'), 'jwt-token');
     expect(find.byKey(const ValueKey('p07Tab-settings')), findsOneWidget);
   });
+
+  // Row 28 of the phone list: no connection, then a connection. Pictures: OSRA_FRAME_DIR=build/frames.
+  // Mutants: sign out on the phone although the server can't be reached; leave this phone on the push list.
+  testWidgets('without a connection the parent stays signed in and reads why, with one the sign-out finishes',
+      (tester) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    var offline = false;
+    Object? answer(Object? online) => offline ? const FakeNetworkError() : online;
+    final api = FakeApiClient({
+      for (final MapEntry(:key, :value) in standardRoutes().entries)
+        key: (request) => offline ? const FakeNetworkError() : value(request),
+      'POST /v1/me/push-token': (_) => answer({'id': 'push-1'}),
+      'DELETE /v1/me/push-token': (_) => answer({'removed': 1}),
+      'POST /v1/auth/logout': (_) => answer({'ok': true}),
+    });
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        pushTokenSourceProvider.overrideWithValue(_Phone()),
+        p07HomeEnabledProvider.overrideWithValue(true),
+        p22SettingsEnabledProvider.overrideWithValue(true),
+      ],
+      child: const RepaintBoundary(key: ValueKey('frameRoot'), child: FamilyShieldApp()),
+    ));
+    await flush(tester);
+    await tester.tap(find.byKey(const ValueKey('p07Tab-settings')));
+    await flush(tester);
+    final signOut = find.byKey(const ValueKey('settingsRow-signOut'));
+    await tester.scrollUntilVisible(signOut, 200, scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(signOut);
+    await flush(tester);
+
+    offline = true;
+    await tester.tap(signOut);
+    await flush(tester, frames: 15);
+    expect(find.text("Couldn't sign out. Check your connection and try again."), findsOneWidget);
+    expect(signOut, findsOneWidget, reason: 'still in Settings');
+    expect(await storage.read(key: 'jwt'), 'jwt-token');
+    expect(await storage.read(key: 'refresh'), 'refresh-1');
+    await maybeCaptureFrame(tester, 'row28-1-offline.png');
+
+    offline = false;
+    await flush(tester, frames: 120);
+    api.requests.clear();
+    await tester.tap(signOut);
+    await flush(tester);
+    expect(find.byKey(const ValueKey('p07Tab-settings')), findsNothing);
+    expect(find.widgetWithText(FilledButton, 'Sign in'), findsOneWidget);
+    expect(await storage.read(key: 'jwt'), isNull);
+    expect(await storage.read(key: 'refresh'), isNull);
+    // The phone leaves the push list first, while the session still counts. Then the session ends.
+    final order = [
+      for (final r in api.requests)
+        if (r.path == '/v1/me/push-token' || r.path == '/v1/auth/logout') '${r.method} ${r.path}',
+    ];
+    expect(order, ['DELETE /v1/me/push-token', 'POST /v1/auth/logout']);
+    expect(api.calls('DELETE', '/v1/me/push-token').single.body['token'], 'this-phones-push-token');
+    await maybeCaptureFrame(tester, 'row28-2-online.png');
+    await tester.pumpWidget(const SizedBox());
+  });
+}
+
+class _Phone implements PushTokenSource {
+  @override
+  Future<PushPermission> requestPermission() async => PushPermission.granted;
+
+  @override
+  Future<String?> token() async => 'this-phones-push-token';
 }

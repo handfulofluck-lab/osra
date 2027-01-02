@@ -7,6 +7,7 @@ import '../../core/session_scope.dart';
 import '../../api/models.dart';
 import '../../l10n/l10n.dart';
 import '../../widgets/field_question.dart';
+import '../auth/sign_out.dart';
 import '../children/add_child_p04_screen.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
@@ -14,7 +15,9 @@ import '../../providers/onboarding_provider.dart';
 import '../../theme/app_tokens.dart';
 import 'onboarding_messages.dart';
 import 'setup_routine_screen.dart';
+import 'setup_way_home.dart';
 import '../children/birth_date_field.dart';
+import '../children/consent_step.dart';
 import '../../core/date_formatting.dart';
 
 /// Wizard step 2: add the child with the consent the API requires. The legacy
@@ -39,6 +42,9 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
   bool _busy = false;
   String? _error;
 
+  /// The child picked on this page when the account already has several.
+  String? _pickedChildId;
+
   @override
   void initState() {
     super.initState();
@@ -54,15 +60,25 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
 
   /// #1290 (Codex on #1672): a child that already existed keeps its rules, so it goes straight to
   /// pairing. Only a child created on this phone whose routine step was left unfinished returns to it.
+  ///
+  /// The first tap counts: until the next page is open, neither another tap nor another child is taken.
   Future<void> _continueWithExisting(String childId) async {
-    final owed = await isSetupRoutineOwed(childId);
-    if (!mounted) return;
-    if (owed) {
-      await ref.read(onboardingProvider.notifier).childAdded(childId);
-      if (mounted) context.go('/setup/routine');
-    } else {
-      await ref.read(onboardingProvider.notifier).existingChildChosen(childId);
-      if (mounted) context.go('/setup/pair');
+    if (_busy) return;
+    setState(() => _busy = true);
+    var leaving = false;
+    try {
+      final owed = await isSetupRoutineOwed(childId);
+      if (!mounted) return;
+      if (owed) {
+        await ref.read(onboardingProvider.notifier).childAdded(childId);
+      } else {
+        await ref.read(onboardingProvider.notifier).existingChildChosen(childId);
+      }
+      if (!mounted) return;
+      leaving = true;
+      context.go(owed ? '/setup/routine' : '/setup/pair');
+    } finally {
+      if (mounted && !leaving) setState(() => _busy = false);
     }
   }
 
@@ -92,6 +108,7 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
       _busy = true;
       _error = null;
     });
+    final shownText = ChildConsentText.add.shownIn(context.l10n);
     final tokenStore = ref.read(sessionScopeControllerProvider).tokenStore;
     final generation = tokenStore.generation;
     try {
@@ -101,7 +118,11 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
         // F2 (#1305, Ahmed's review): the wizard is the path a new parent takes for their first
         // child, so it attests the same way P-04 does — the guardian checkbox is the attestation
         // and no method picker can name a check that never ran (#1291).
-        'consent': {'method': 'checkbox_attestation', 'jurisdiction': _jurisdiction},
+        'consent': {
+          'method': 'checkbox_attestation',
+          'jurisdiction': _jurisdiction,
+          'shownText': shownText,
+        },
       });
       final data = res.data is Map ? Map<String, dynamic>.from(res.data as Map) : const <String, dynamic>{};
       final child = data['child'] is Map ? Map<String, dynamic>.from(data['child'] as Map) : const <String, dynamic>{};
@@ -157,7 +178,10 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
       ),
     );
     if (leave != true || !mounted) return;
-    await ref.read(authProvider.notifier).logout();
+    setState(() => _busy = true);
+    final signedOut = await signOutOrExplain(context, ref);
+    if (mounted) setState(() => _busy = false);
+    if (!signedOut) return;
     await ref.read(onboardingProvider.notifier).backToSignIn();
     if (mounted) context.go('/sign-in');
   }
@@ -225,27 +249,57 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
     );
   }
 
+  /// With one child there is nothing to choose. With several, the parent picks the child this phone is for: the next
+  /// page makes a code for exactly that child. Coming back, the child picked before is still marked.
   Widget _buildExisting(BuildContext context, AppLocalizations l10n, List<Child> children) {
+    final several = children.length > 1;
+    final wanted = _pickedChildId ?? ref.watch(onboardingProvider).childId;
+    final picked = several ? children.where((child) => child.id == wanted).firstOrNull : children.first;
     return ListView(
       padding: const EdgeInsets.all(AppSpace.lg),
       children: [
         Text(l10n.onboardingExistingChildren, style: Theme.of(context).textTheme.bodyLarge),
         const SizedBox(height: AppSpace.md),
-        for (final child in children)
+        if (several) ...[
+          Text(l10n.privacyChooseChild, style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: AppSpace.sm),
+          RadioGroup<String>(
+            groupValue: picked?.id,
+            onChanged: (id) {
+              if (!_busy) setState(() => _pickedChildId = id);
+            },
+            child: Column(
+              children: [
+                for (final child in children)
+                  Card(
+                    clipBehavior: Clip.antiAlias,
+                    child: RadioListTile<String>(
+                      key: ValueKey('onboardingExistingChild-${child.id}'),
+                      value: child.id,
+                      secondary: CircleAvatar(child: Text(child.initials)),
+                      title: Text(child.displayName),
+                      subtitle: Text(childBornText(context, child)),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ] else
           Card(
             child: ListTile(
-              leading: CircleAvatar(child: Text(child.initials)),
-              title: Text(child.displayName),
-              subtitle: Text(childBornText(context, child)),
+              leading: CircleAvatar(child: Text(children.first.initials)),
+              title: Text(children.first.displayName),
+              subtitle: Text(childBornText(context, children.first)),
             ),
           ),
         const SizedBox(height: AppSpace.lg),
         FilledButton.icon(
           key: const ValueKey('onboardingExistingContinue'),
-          onPressed: () => _continueWithExisting(children.first.id),
+          onPressed: picked == null || _busy ? null : () => _continueWithExisting(picked.id),
           icon: const Icon(Icons.arrow_forward),
           label: Text(l10n.continueLabel),
         ),
+        const SetupWayHome(),
       ],
     );
   }

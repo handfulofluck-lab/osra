@@ -135,13 +135,18 @@ open class FamilyShieldConfigurationDataSource: ShieldConfigurationDataSource {
         return ShieldConfiguration(
             backgroundBlurStyle: nil,
             backgroundColor: nil,
-            icon: nil,
+            icon: OsraMark.tile,
             title: ShieldConfiguration.Label(text: text.title, color: .label),
             subtitle: text.subtitle.map { ShieldConfiguration.Label(text: $0, color: .secondaryLabel) },
-            primaryButtonLabel: ShieldConfiguration.Label(text: primaryButton, color: BrandColors.primaryUIColor),
-            primaryButtonBackgroundColor: nil,
-            secondaryButtonLabel: ShieldConfiguration.Label(text: text.secondaryButton, color: .systemGray)
+            primaryButtonLabel: ShieldConfiguration.Label(text: primaryButton, color: Self.color(ShieldPalette.buttonLabel)),
+            primaryButtonBackgroundColor: Self.color(ShieldPalette.buttonBackground),
+            secondaryButtonLabel: ShieldConfiguration.Label(text: text.secondaryButton, color: .label)
         )
+    }
+
+    /// A fixed colour, the same in light and dark.
+    private static func color(_ value: ShieldPalette.RGB) -> UIColor {
+        UIColor(red: value.red, green: value.green, blue: value.blue, alpha: 1)
     }
 }
 
@@ -151,7 +156,7 @@ open class FamilyShieldConfigurationDataSource: ShieldConfigurationDataSource {
 /// #561: subclassed by `ShieldActionExtension` in `Extensions/ShieldAction`, the extension's principal class.
 open class FamilyShieldShieldActionDelegate: ShieldActionDelegate {
 
-    private let reporter = AlertReporter(hmacSecret: AlertReporter.pairedHmacSecret())
+    private var reporter: AlertReporter { AlertReporter() }
 
     /// DEBUG only: which handler iOS actually raised the tap on, and what the store knows for that target.
     ///

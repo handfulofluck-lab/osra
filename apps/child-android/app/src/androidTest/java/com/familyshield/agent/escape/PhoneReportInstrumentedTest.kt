@@ -16,6 +16,7 @@ import com.familyshield.agent.R
 import com.familyshield.agent.capabilities.CapabilitiesPolicy
 import com.familyshield.agent.capabilities.CapabilityReporter
 import com.familyshield.agent.di.WorkerEntryPoint
+import com.familyshield.agent.security.SecureStore
 import com.familyshield.agent.setup.PairingActivity
 import com.familyshield.agent.telemetry.UsageReporter
 import dagger.hilt.android.EntryPointAccessors
@@ -84,7 +85,9 @@ class PhoneReportInstrumentedTest {
         val refusing = object : ContextWrapper(app) {
             override fun getContentResolver(): ContentResolver = throw SecurityException("refused for this test")
         }
-        val capabilities = CapabilityReporter(refusing, entry.deviceAdminManager(), entry.blocklistStore(), entry.ruleRepository())
+        val capabilities = CapabilityReporter(
+            refusing, entry.deviceAdminManager(), entry.blocklistStore(), entry.ruleRepository(), SecureStore(app),
+        )
         assertThrows("the check really fails", SecurityException::class.java) { capabilities.facts() }
         assertNull("nothing is claimed about the permissions", capabilities.report())
 
@@ -159,7 +162,7 @@ class PhoneReportInstrumentedTest {
     }
 
     private fun savePairing() = runBlocking {
-        assertTrue(entry.agentSettings().savePairing(server.baseUrl, "test-jwt-report", "test-device-report", "test-child-report"))
+        assertTrue(entry.agentSettings().savePairing(server.baseUrl, "test-jwt-report", "test-device-report", "test-child-report", "test-hmac"))
     }
 
     /** The build names itself and lists exactly the permissions the Play build knows, each with a real answer. */

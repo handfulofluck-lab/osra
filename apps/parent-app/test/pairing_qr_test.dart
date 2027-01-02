@@ -1,13 +1,18 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:familyshield_parent/app.dart';
 import 'package:familyshield_parent/features/children/child_detail_screen.dart';
 import 'package:familyshield_parent/features/pairing/pair_qr_payload.dart';
 import 'package:familyshield_parent/features/pairing/pair_qr_screen.dart';
+import 'package:familyshield_parent/l10n/l10n.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 
 import 'fake_api_client.dart';
@@ -311,6 +316,114 @@ void main() {
 
       expect(find.byKey(const ValueKey('pairClaimPaired')), findsOneWidget);
       expect(find.byKey(const ValueKey('pairClaimAllow')), findsNothing);
+      await unmount(tester);
+    });
+
+    /// What belongs to the code: once the phone is paired none of it may stay (Karim's test, 28 Dec).
+    void expectOnlyPaired() {
+      expect(find.text("Sam's phone is paired."), findsOneWidget);
+      for (final key in [
+        'pairingQr',
+        'pairingCode',
+        'pairingCountdown',
+        'pairingExpired',
+        'pairingRegenerate',
+        'pairingCopy',
+        'onboardingPairIntro',
+        'onboardingPairSkip',
+      ]) {
+        expect(find.byKey(ValueKey(key)), findsNothing, reason: key);
+      }
+      expect(find.text('Continue'), findsOneWidget);
+      expect(
+        find.descendant(of: find.byType(ListView), matching: find.byWidgetPredicate((w) => w is ButtonStyleButton)),
+        findsOneWidget,
+      );
+    }
+
+    /// Tall enough that every button of the page is built, so "only one" means the whole page.
+    void tallPage(WidgetTester tester) {
+      tester.view.physicalSize = const Size(800, 3000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+    }
+
+    // Mutants: keeping the code under the sentence, or leaving out Continue, fails here.
+    testWidgets('opened from a child: only "is paired" and Continue, which returns to the page before', (tester) async {
+      tallPage(tester);
+      currentNow = DateTime.now(); // the app's own route reads the real clock
+      var status = 'pending';
+      final api = claimApi(() => {...pending, 'status': status, 'deviceId': 'dev-1'});
+      final router = GoRouter(initialLocation: '/child/child-1', routes: appRoutes);
+      addTearDown(router.dispose);
+      await tester.pumpWidget(ProviderScope(
+        overrides: [apiClientProvider.overrideWithValue(api)],
+        child: MaterialApp.router(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          routerConfig: router,
+        ),
+      ));
+      await flushFakeHttp(tester);
+
+      for (final wayIn in ['pushed', 'direct']) {
+        status = 'pending';
+        if (wayIn == 'pushed') {
+          unawaited(router.push('/child/child-1/pair'));
+        } else {
+          router.go('/child/child-1/pair');
+        }
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        await flushFakeHttp(tester);
+        await nextRead(tester);
+        expect(find.byKey(const ValueKey('pairClaimAllow')), findsOneWidget, reason: wayIn);
+        expect(find.byKey(const ValueKey('pairingContinue')), findsNothing, reason: wayIn);
+
+        status = 'paired';
+        await nextRead(tester);
+        expectOnlyPaired();
+
+        final reads = api.calls('GET', '/v1/family/me').length;
+        await tester.tap(find.byKey(const ValueKey('pairingContinue')));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        await flushFakeHttp(tester);
+        expect(find.byType(PairingQrScreen), findsNothing, reason: wayIn);
+        expect(router.routerDelegate.currentConfiguration.last.matchedLocation, '/child/child-1', reason: wayIn);
+        expect(api.calls('GET', '/v1/family/me').length, greaterThan(reads), reason: 'the family is read again');
+      }
+      await unmount(tester);
+    });
+
+    testWidgets('in the first setup its own Continue is the only one, also after the code ran out', (tester) async {
+      tallPage(tester);
+      final api = claimApi(() => {...pending, 'status': 'paired', 'deviceId': 'dev-1'});
+      var continued = 0;
+      await tester.pumpWidget(ProviderScope(
+        overrides: [apiClientProvider.overrideWithValue(api)],
+        child: localizedTestApp(PairingQrScreen(
+          childId: 'child-1',
+          clock: () => currentNow,
+          onboarding: true,
+          childName: 'Sam',
+          onContinue: () => continued++,
+          onSkip: () {},
+        )),
+      ));
+      await flushFakeHttp(tester);
+      expect(find.byKey(const ValueKey('onboardingPairSkip')), findsOneWidget);
+      await nextRead(tester);
+      expectOnlyPaired();
+
+      // The parent looks up from the child's phone after the ten minutes are over.
+      currentNow = currentNow.add(kPairCodeTtl);
+      await tester.pump(const Duration(seconds: 1));
+      expectOnlyPaired();
+
+      await tester.tap(find.byKey(const ValueKey('onboardingPairDone')));
+      await flushFakeHttp(tester);
+      expect(continued, 1);
       await unmount(tester);
     });
 

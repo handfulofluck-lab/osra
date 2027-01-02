@@ -2,13 +2,18 @@ import { prisma } from "../db.js";
 import { publishJson } from "../redis.js";
 import { DEFAULT_RULESET } from "./defaultRules.js";
 import { enqueueDeviceCommand } from "./deviceCommands.js";
-import { chatCheckAvailability, closeChatCheckSwitches, needsTeenNotice } from "./marketGate.js";
+import { CALL_TEXT_LIST_KEY, callTextListOn } from "./callTextList.js";
+import { callAndTextListOpen, chatCheckAvailability, closeChatCheckSwitches, needsTeenNotice } from "./marketGate.js";
 import { loadConsentPeriod } from "./consentPeriod.js";
-import { FAMILY_PREVIEW_SELECT, familyPreviewState, readPreviewMap } from "./incomingPreviews.js";
+import { serviceFields } from "./pausedDevices.js";
 import { hasEnforcingPlan, PREMIUM_FEATURES } from "./planGate.js";
+import { serviceOf } from "./servicePause.js";
 import { siteNamesEnabled, suggestiveSiteAlertsEnabled } from "./siteNames.js";
 import { activityV2Enabled } from "./activityV2.js";
 import { normalizeE164Phone } from "./sms/index.js";
+import { normalizeSocialMonitoring } from "./socialMonitoringMap.js";
+
+export { normalizeSocialMonitoring };
 
 /** Explicit parent reply projected into the child's rule sync so open C-02/C-03 screens update live (#1295). */
 export interface RequestDecisionProjection {
@@ -140,6 +145,25 @@ export function agentSchoolHours<T extends Record<string, unknown>>(ruleSet: T):
   return { ...ruleSet, screenTime: { ...st, schoolDays, schoolHours: { ...school, days: [] } } };
 }
 
+/** #2024: the family's rules with nothing switched on, so an app that has never heard of a pause holds nothing back. */
+export function pausedRules<T extends Record<string, unknown>>(rules: T): T {
+  const st = rules.screenTime as Record<string, unknown>;
+  return {
+    ...rules,
+    screenTime: {
+      ...st,
+      // 1440 is "no limit" in every app.
+      dailyLimitMinutes: 1440, weekendLimitMinutes: 1440,
+      bedtimeStart: "", bedtimeEnd: "", bedtimeEnabled: false,
+      schoolHoursEnabled: false, schoolHours: { ...(st.schoolHours as object | undefined), days: [] },
+    },
+    webFilter: { blockedCategories: [], allowedDomains: [], blockedDomains: [], safeSearchEnforced: false, youtubeRestrictedMode: "off" },
+    appRules: [], routines: [], appGroupRules: [],
+    siteNames: false, suggestiveSiteAlerts: false,
+    socialMonitoring: Object.fromEntries(Object.keys({ ...DEFAULT_RULESET.socialMonitoring, ...(rules.socialMonitoring as object | undefined) }).map((app) => [app, false])),
+  };
+}
+
 /**
  * The agent's view of a ruleset: premium features dropped when the family has no enforcing plan, and
  * (F7) `adultNames` added. Every device-facing path (GET as a device, the Redis publish) goes through here.
@@ -150,10 +174,9 @@ export async function filterAgentRules<T extends Record<string, unknown>>(childI
   delete ruleSet.socialMonitoringOrigin;
   const child = await prisma.child.findUnique({
     where: { id: childId },
-    // ADR-0076: the family preview switch and its version ride the lookup this projection already makes.
     select: {
       familyId: true,
-      family: { select: { ...FAMILY_PREVIEW_SELECT, region: true, timezone: true, timezoneSource: true } },
+      family: { select: { region: true, timezone: true, timezoneSource: true } },
     },
   });
   // #1372: where Chat Check is not released the phone is told to read no chat app and no message preview, whatever
@@ -162,6 +185,10 @@ export async function filterAgentRules<T extends Record<string, unknown>>(childI
   const chatCheckOpen = chatCheckAvailability(child?.family ?? noSignals).available;
   if (!chatCheckOpen) {
     Object.assign(ruleSet, { socialMonitoring: closeChatCheckSwitches(ruleSet.socialMonitoring) });
+  }
+  // OSRA Kids Full: where the list of calls and texts is not available, the phone reads none. A missing key is off.
+  if (callTextListOn(ruleSet.socialMonitoring) && !callAndTextListOpen(child?.family)) {
+    Object.assign(ruleSet, { socialMonitoring: { ...(ruleSet.socialMonitoring as object), [CALL_TEXT_LIST_KEY]: false } });
   }
   const parents = child ? await prisma.parent.findMany({
     where: { familyId: child.familyId },
@@ -182,34 +209,25 @@ export async function filterAgentRules<T extends Record<string, unknown>>(childI
   // The reference the phone keeps beside what it collects. Left out when it can't be read or no period is open: a
   // phone then keeps the one it has.
   const period = await loadConsentPeriod(childId).catch(() => null);
-  const projected = {
+  // Not caught: without an answer here the device keeps the rules it has.
+  const service = child?.familyId ? await serviceOf({ familyId: child.familyId }) : null;
+  const rules = service?.state === "paused" ? pausedRules : <R>(same: R) => same;
+  const projected = rules({
     ...ruleSet,
     ...(period ? { consentPeriod: period.reference } : {}),
     suggestiveSiteAlerts: suggestiveSiteAlertsEnabled(),
     parentCall: { contacts },
     adultNames,
     ...(child && await needsTeenNotice(childId) ? { teenNotice: true } : {}),
-    // ADR-0076 (#1981): both switches reach the phone. The child's own map is already in the ruleset.
-    ...familyPreviewState(child?.family),
-    ...(chatCheckOpen ? {} : { incomingPreviewsEnabled: false }),
+    ...serviceFields(service),
     ...(recentRequestDecisions.length > 0 ? { recentRequestDecisions } : {}),
-  };
+  });
   const features = Object.keys(PREMIUM_FEATURES);
   if (!features.length) return projected;
   if (child && await hasEnforcingPlan(child.familyId)) return projected;
   const filtered = { ...projected };
   for (const feature of features) delete filtered[feature];
   return filtered;
-}
-
-/** Normalize legacy `"x"` socialMonitoring key to canonical `"twitter"` when `"twitter"` is absent (#1036). */
-export function normalizeSocialMonitoring(raw: unknown): Record<string, boolean> {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
-  const out: Record<string, boolean> = { ...(raw as Record<string, boolean>) };
-  if (!Object.hasOwn(out, "twitter") && Object.hasOwn(out, "x") && typeof out.x === "boolean") {
-    out.twitter = out.x;
-  }
-  return out;
 }
 
 /** Map a flat Prisma RuleSet row to the nested API shape shared with agents. */
@@ -225,6 +243,8 @@ export function toApiRuleSet(row: Record<string, unknown>) {
       // #1172: rows from before the column read true, the migration's default.
       bedtimeEnabled: (row.bedtimeEnabled as boolean | undefined) ?? true,
       schoolHoursEnabled: (row.schoolHoursEnabled as boolean | undefined) ?? true,
+      // #1627: no answer reads as no, so an iPhone never starts to block by an update alone.
+      schoolHoursOnIphone: (row.schoolHoursOnIphone as boolean | undefined) ?? false,
       schoolHours: {
         start: row.schoolHoursStart,
         end: row.schoolHoursEnd,
@@ -256,7 +276,6 @@ export function toApiRuleSet(row: Record<string, unknown>) {
     socialMonitoringOrigin: row.socialMonitoringOrigin === "seeded"
       ? "seeded"
       : row.socialMonitoringOrigin === "submitted" ? "submitted" : "unknown",
-    incomingPreviews: readPreviewMap(row.incomingPreviews) as Record<string, boolean>,
     contactAllowlist: (row.contactAllowlist as string[]) ?? [],
     updatedAt: row.updatedAt,
     // Issue #475: the version the parent app compares against what the device has applied. Older rows
@@ -301,30 +320,6 @@ export async function publishChildRules(childId: string, reason = "rules_changed
     // can tell it apart from an older adult save (the coalescer also fills it in when a caller has none).
     await enqueueDeviceCommand(id, "rules_updated", typeof row.rulesVersion === "number" ? { reason, rulesVersion: row.rulesVersion } : { reason });
   }
-}
-
-/**
- * ADR-0076 (#1981): the family preview switch changed. Tell every device of every child, including a child that is
- * still on default rules, without writing any child's rules or version. One failed phone does not stop the others.
- */
-export async function publishFamilyPreviewChange(familyId: string): Promise<void> {
-  const children = await prisma.child.findMany({
-    where: { familyId },
-    select: { id: true, ruleSet: true, devices: { select: { id: true } } },
-  });
-  const results = await Promise.allSettled(children.map(async ({ id: childId, ruleSet, devices }) => {
-    const rules = ruleSet
-      ? toApiRuleSet(ruleSet as unknown as Record<string, unknown>)
-      : ({ childId, ...DEFAULT_RULESET } as Record<string, unknown>);
-    const sent = await Promise.allSettled([
-      ...devices.map(({ id }) => enqueueDeviceCommand(id, "rules_updated", { reason: "incoming_previews_changed" })),
-      filterAgentRules(childId, rules).then((api) => publishJson(`child:${childId}:rules`, api)),
-    ]);
-    const failed = sent.find((r) => r.status === "rejected");
-    if (failed) throw (failed as PromiseRejectedResult).reason;
-  }));
-  const failed = results.find((r) => r.status === "rejected");
-  if (failed) throw (failed as PromiseRejectedResult).reason;
 }
 
 /**

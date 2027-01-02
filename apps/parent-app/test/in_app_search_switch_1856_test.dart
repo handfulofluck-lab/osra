@@ -78,71 +78,77 @@ void main() {
       }
     });
 
-    testWidgets('legacy ruleset starts OFF; toggling ON and tapping Save PUTs socialMonitoring.in_app_search=true', (tester) async {
-      Map<String, dynamic>? savedBody;
-      final api = FakeApiClient({
-        ...standardRoutes(),
-        'GET /v1/rules/child-1': (_) => {
-              'id': 'rs-1',
-              'childId': 'child-1',
-              'screenTime': {'dailyLimitMinutes': 120},
-              'webFilter': {'safeSearchEnforced': true, 'youtubeRestrictedMode': 'strict'},
-              'appRules': <dynamic>[],
-              'routines': <dynamic>[],
-              'socialMonitoring': {'whatsapp': true, 'web_search': true},
-            },
-        'GET /v1/devices/dev-1/apps': (_) => {
-              'reportedAt': '2026-12-13T10:00:00Z',
-              'apps': [
-                {'packageId': 'com.whatsapp', 'label': 'WhatsApp', 'isSystem': false},
-              ],
-            },
-        'PUT /v1/rules/child-1': (req) {
-          savedBody = Map<String, dynamic>.from(req.data as Map);
-          return savedBody!;
-        },
-      });
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('legacy ruleset starts OFF; toggling ON and tapping Save PUTs socialMonitoring.in_app_search=true at ${scale}x text', (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        Map<String, dynamic>? savedBody;
+        final api = FakeApiClient({
+          ...standardRoutes(),
+          'GET /v1/rules/child-1': (_) => {
+                'id': 'rs-1',
+                'childId': 'child-1',
+                'screenTime': {'dailyLimitMinutes': 120},
+                'webFilter': {'safeSearchEnforced': true, 'youtubeRestrictedMode': 'strict'},
+                'appRules': <dynamic>[],
+                'routines': <dynamic>[],
+                'socialMonitoring': {'whatsapp': true, 'web_search': true},
+              },
+          'GET /v1/devices/dev-1/apps': (_) => {
+                'reportedAt': '2026-12-13T10:00:00Z',
+                'apps': [
+                  {'packageId': 'com.whatsapp', 'label': 'WhatsApp', 'isSystem': false},
+                ],
+              },
+          'PUT /v1/rules/child-1': (req) {
+            savedBody = Map<String, dynamic>.from(req.data as Map);
+            return savedBody!;
+          },
+        });
 
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [apiClientProvider.overrideWithValue(api)],
-          child: MaterialApp(
-            locale: const Locale('en'),
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            theme: AppTheme.light,
-            home: const Scaffold(
-              body: SingleChildScrollView(
-                padding: EdgeInsets.all(16),
-                child: MonitoringTogglesSection(childId: 'child-1'),
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [apiClientProvider.overrideWithValue(api)],
+            child: MaterialApp(
+              locale: const Locale('en'),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              theme: AppTheme.light,
+              home: const Scaffold(
+                body: SingleChildScrollView(
+                  padding: EdgeInsets.all(16),
+                  child: MonitoringTogglesSection(childId: 'child-1'),
+                ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      final switchFinder = find.byKey(const ValueKey('socialInAppSearchSwitch'));
-      expect(switchFinder, findsOneWidget);
-      expect(tester.widget<SwitchListTile>(switchFinder).value, isFalse);
-      expect(find.text('Searches in other apps'), findsOneWidget);
+        final switchFinder = find.byKey(const ValueKey('socialInAppSearchSwitch'));
+        expect(switchFinder, findsOneWidget);
+        expect(tester.widget<SwitchListTile>(switchFinder).value, isFalse);
+        expect(find.text('Searches in other apps'), findsOneWidget);
+        // Breaks when the name that stands above the switch at large text is no longer read with it.
+        expect(tester.getSemantics(switchFinder).label, contains('Searches in other apps'));
 
-      await tester.ensureVisible(switchFinder);
-      await tester.tap(switchFinder);
-      await tester.pumpAndSettle();
-      expect(tester.widget<SwitchListTile>(switchFinder).value, isTrue);
+        await tester.ensureVisible(switchFinder);
+        await tester.tap(switchFinder);
+        await tester.pumpAndSettle();
+        expect(tester.widget<SwitchListTile>(switchFinder).value, isTrue);
 
-      final saveFinder = find.byKey(const ValueKey('socialSaveMonitoring'));
-      await tester.ensureVisible(saveFinder);
-      await tester.tap(saveFinder);
-      await tester.pumpAndSettle();
+        final saveFinder = find.byKey(const ValueKey('socialSaveMonitoring'));
+        await tester.ensureVisible(saveFinder);
+        await tester.tap(saveFinder);
+        await tester.pumpAndSettle();
 
-      expect(savedBody, isNotNull);
-      final sm = Map<String, dynamic>.from(savedBody!['socialMonitoring'] as Map);
-      expect(sm['in_app_search'], isTrue);
-      expect(sm['web_search'], isTrue);
-      expect(sm['whatsapp'], isTrue);
-    });
+        expect(savedBody, isNotNull);
+        final sm = Map<String, dynamic>.from(savedBody!['socialMonitoring'] as Map);
+        expect(sm['in_app_search'], isTrue);
+        expect(sm['web_search'], isTrue);
+        expect(sm['whatsapp'], isTrue);
+      });
+    }
 
     testWidgets('stale screen saving another toggle preserves a co-guardian opt-out (osra-security#157)', (tester) async {
       var serverRulesVersion = 1;
@@ -400,7 +406,9 @@ void main() {
       expect(api.calls('PUT', '/v1/rules/child-1'), isEmpty);
       final patches = api.calls('PATCH', '/v1/rules/child-1');
       expect(patches, hasLength(1));
-      expect(patches.single.body, {'contactAllowlist': ['15551234567']});
+      // The list still travels alone. The version is the one the list on screen was built on, so the server can
+      // refuse a copy that another guardian's save overtook.
+      expect(patches.single.body, {'contactAllowlist': ['15551234567'], 'expectedRulesVersion': 2});
       expect(serverAllowlist, ['15551234567']);
       expect(serverSocial['in_app_search'], isFalse);
     });
@@ -412,12 +420,13 @@ void main() {
       final api = FakeApiClient({
         ...standardRoutes(alerts: [
           {
-            ...alertJson('i1', 'info', 'install_request', 'App install requested', DateTime.now()),
+            ...alertJson('i1', 'info', 'install_request', 'New app installed', DateTime.now()),
             'metadata': {'packageId': 'com.vile.app', 'appName': 'Vile App'},
           },
         ]),
         'GET /v1/rules/child-1': (_) => {
               ...ruleSetPayload('child-1'),
+              'rulesVersion': 3,
               // Simulate a stale GET returning true before the co-guardian's opt-out landed.
               'socialMonitoring': {'whatsapp': true, 'in_app_search': true},
             },
@@ -452,7 +461,7 @@ void main() {
       }
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('App install request'));
+      await tester.tap(find.text('New app installed'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Block this app'));
       for (var i = 0; i < 10; i++) {
@@ -463,7 +472,7 @@ void main() {
       expect(api.calls('PUT', '/v1/rules/child-1'), isEmpty);
       final patches = api.calls('PATCH', '/v1/rules/child-1');
       expect(patches, hasLength(1));
-      expect(patches.single.body.keys, ['appRules']);
+      expect(patches.single.body.keys, ['appRules', 'expectedRulesVersion']);
       expect(serverSocial['in_app_search'], isFalse);
     });
   });

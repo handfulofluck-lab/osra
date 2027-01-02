@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
+import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding;
 
 import 'package:flutter/foundation.dart' show immutable;
 import 'package:flutter_riverpod/flutter_riverpod.dart' hide Family;
@@ -10,6 +11,7 @@ import '../core/bounded_refetch.dart';
 import '../core/session_scope.dart';
 import '../api/session_token_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../api/models.dart';
@@ -75,12 +77,30 @@ class AlertFilter {
   int get hashCode => Object.hash(childId, severity, acknowledged);
 }
 
+/// Monotonic network-read epoch scoped to the active [apiClientProvider] and
+/// [sessionScopeControllerProvider] generation.
+final alertsNetworkEpochProvider = Provider<AlertsNetworkEpoch>((ref) {
+  ref.watch(apiClientProvider);
+  final sessionGen = ref.watch(sessionScopeControllerProvider).generation;
+  return AlertsNetworkEpoch(sessionGeneration: sessionGen);
+});
+
 /// Paginated alerts for the given [AlertFilter].
 final alertsProvider = FutureProvider.family<AlertsPage, AlertFilter>((ref, filter) async {
   final api = ref.watch(apiClientProvider);
+  final epoch = ref.watch(alertsNetworkEpochProvider);
+  final sessionGen = ref.read(sessionScopeControllerProvider).generation;
+  final startedSeq = epoch.reserveRequestSeq();
   final res = await api.raw.get('/v1/alerts', queryParameters: {'page': 1, 'limit': 50, ...filter.toQuery()});
   noteAlertsRead();
-  return AlertsPage.fromJson(res.data);
+  return AlertsPage.fromJson(
+    res.data,
+    readProvenance: AlertReadProvenance(
+      epoch: epoch,
+      startedSeq: startedSeq,
+      sessionGeneration: sessionGen,
+    ),
+  );
 });
 
 /// Outcome of resolving a single alert by ID within the guardian's `/v1/alerts` scope.
@@ -100,14 +120,18 @@ enum AlertLookupStatus {
 class AlertLookupResult {
   final AlertLookupStatus status;
   final Alert? alert;
+  final AlertReadProvenance? readProvenance;
 
-  const AlertLookupResult.found(Alert this.alert) : status = AlertLookupStatus.found;
+  const AlertLookupResult.found(Alert this.alert, {this.readProvenance})
+      : status = AlertLookupStatus.found;
   const AlertLookupResult.notFound()
       : status = AlertLookupStatus.notFound,
-        alert = null;
+        alert = null,
+        readProvenance = null;
   const AlertLookupResult.incompleteScan()
       : status = AlertLookupStatus.incompleteScan,
-        alert = null;
+        alert = null,
+        readProvenance = null;
 }
 
 /// Resolves a single alert by [alertId] within the guardian's authorized `/v1/alerts` scope,
@@ -119,20 +143,35 @@ final alertByIdProvider = FutureProvider.family<AlertLookupResult, String>((ref,
   const maxPages = 20;
   final cachedFirstPage = await ref.watch(alertsProvider(const AlertFilter()).future);
   final cachedHit = cachedFirstPage.items.where((a) => a.id == alertId).firstOrNull;
-  if (cachedHit != null) return AlertLookupResult.found(cachedHit);
+  if (cachedHit != null) {
+    return AlertLookupResult.found(
+      cachedHit,
+      readProvenance: cachedFirstPage.readProvenance,
+    );
+  }
 
   // #1298 / Ahmed's 1499 fail 5: a push for a brand-new alert is tapped while the app already holds
   // page 1 from before it existed. That cached page (and its `total`) is stale, so concluding
   // "not found" from it showed "Alert unavailable". Ask the server for page 1 again before deciding,
   // and paginate from that fresh page's total.
   final api = ref.watch(apiClientProvider);
+  final epoch = ref.watch(alertsNetworkEpochProvider);
+  final sessionGen = ref.read(sessionScopeControllerProvider).generation;
+  final firstStartedSeq = epoch.reserveRequestSeq();
   final freshRes = await api.raw.get(
     '/v1/alerts',
     queryParameters: {'page': 1, 'limit': pageLimit},
   );
-  final firstPage = AlertsPage.fromJson(freshRes.data);
+  final firstProvenance = AlertReadProvenance(
+    epoch: epoch,
+    startedSeq: firstStartedSeq,
+    sessionGeneration: sessionGen,
+  );
+  final firstPage = AlertsPage.fromJson(freshRes.data, readProvenance: firstProvenance);
   final firstHit = firstPage.items.where((a) => a.id == alertId).firstOrNull;
-  if (firstHit != null) return AlertLookupResult.found(firstHit);
+  if (firstHit != null) {
+    return AlertLookupResult.found(firstHit, readProvenance: firstProvenance);
+  }
 
   var seen = firstPage.items.length;
   final total = firstPage.total;
@@ -140,17 +179,25 @@ final alertByIdProvider = FutureProvider.family<AlertLookupResult, String>((ref,
 
   var exhausted = false;
   for (var page = 2; page <= maxPages && seen < total; page++) {
+    final pageStartedSeq = epoch.reserveRequestSeq();
     final res = await api.raw.get(
       '/v1/alerts',
       queryParameters: {'page': page, 'limit': pageLimit},
     );
-    final nextPage = AlertsPage.fromJson(res.data);
+    final pageProvenance = AlertReadProvenance(
+      epoch: epoch,
+      startedSeq: pageStartedSeq,
+      sessionGeneration: sessionGen,
+    );
+    final nextPage = AlertsPage.fromJson(res.data, readProvenance: pageProvenance);
     if (nextPage.items.isEmpty) {
       exhausted = true;
       break;
     }
     final hit = nextPage.items.where((a) => a.id == alertId).firstOrNull;
-    if (hit != null) return AlertLookupResult.found(hit);
+    if (hit != null) {
+      return AlertLookupResult.found(hit, readProvenance: pageProvenance);
+    }
     seen += nextPage.items.length;
   }
   if (!exhausted && seen < total) {
@@ -922,7 +969,11 @@ class RiverpodRealtimeEffects implements RealtimeEffects {
   }
 
   @override
-  void invalidateLocation(String childId) => _ref.invalidate(locationProvider(childId));
+  void invalidateLocation(String childId) {
+    _ref.invalidate(locationProvider(childId));
+    // #1055: a new fix also makes today's history (or a cached history error) stale.
+    _ref.invalidate(locationHistoryProvider(childId));
+  }
 
   @override
   void invalidateConsent(String childId) => _ref.invalidate(consentStatusProvider(childId));
@@ -995,6 +1046,11 @@ void applyRealtimeMessage(RealtimeEffects effects, Map<String, dynamic> msg) {
       }
       effects.invalidateFamily();
       effects.invalidateCommandHistory();
+    // #1133: the same for the question about a computer's time zone.
+    case 'computer_zone_changed':
+    case 'pin_opening_changed':
+      // #2248: a phone opened with the parent PIN locked again by itself, or its time ended with nothing to lock.
+      effects.invalidateFamily();
     case 'command_delivered':
       // #1305 item 27: the child phone claimed one or more pending commands, so move the delivery
       // summary and history off "Pending" immediately instead of waiting for the later ack.
@@ -1018,8 +1074,8 @@ void applyRealtimeMessage(RealtimeEffects effects, Map<String, dynamic> msg) {
 /// (login screen) is honored without editing api/client.dart.
 ///
 /// Reconnect: when the stream ends or errors, the next attempt is scheduled
-/// with exponential backoff (1s → 30s cap, ~10 tries) via [wsRetryCountProvider];
-/// the timer is cancelled on provider disposal.
+/// with exponential backoff (1s → 30s cap, [kWsFastTries] tries) via [wsRetryCountProvider], then
+/// every [kWsSlowRetryEvery] while the app is visible; the timer is cancelled on provider disposal.
 final wsProvider = FutureProvider<WebSocketChannel?>((ref) async {
   final api = ref.watch(apiClientProvider);
   final baseUrl = api.raw.options.baseUrl;
@@ -1039,11 +1095,15 @@ final wsProvider = FutureProvider<WebSocketChannel?>((ref) async {
   void scheduleReconnect() {
     if (!current()) return;
     reconnectTimer?.cancel();
-    final next = ref.read(wsRetryCountProvider) + 1;
-    if (next > 10) return; // ~10 tries, then stay dark until the next explicit refresh
+    final next = math.min(ref.read(wsRetryCountProvider) + 1, kWsFastTries + 1);
     ref.read(wsRetryCountProvider.notifier).state = next;
-    final delay = Duration(milliseconds: math.min(30000, 1000 * math.pow(2, next - 1).toInt()));
+    final slow = next > kWsFastTries;
+    final delay = slow
+        ? kWsSlowRetryEvery
+        : Duration(milliseconds: math.min(30000, 1000 * math.pow(2, next - 1).toInt()));
     reconnectTimer = Timer(delay, () {
+      // In the background nobody looks at the map: the slow tries stop, and coming back starts a new one.
+      if (slow && !ref.read(appVisibleProvider)()) return;
       if (current()) ref.invalidateSelf();
     });
   }
@@ -1067,21 +1127,26 @@ final wsProvider = FutureProvider<WebSocketChannel?>((ref) async {
   final base = Uri.parse(baseUrl);
   final scheme = base.scheme == 'https' ? 'wss' : 'ws';
   final uri = Uri(scheme: scheme, host: base.host, port: base.port, path: '/v1/ws', queryParameters: {'ticket': ticket});
-  final channel = WebSocketChannel.connect(uri);
+  // A connection can die without a word, for example while the phone sleeps: this side only listens, so it would
+  // wait on it forever. A ping without an answer ends it, and the reconnect below reads the positions again.
+  final WebSocketChannel channel = IOWebSocketChannel.connect(uri, pingInterval: ref.read(wsPingEveryProvider));
 
   ref.onDispose(() {
     channel.sink.close();
   });
-  unawaited(channel.ready.then((_) {
-    if (current() && ref.read(wsRetryCountProvider) != 0) {
-      ref.read(wsRetryCountProvider.notifier).state = 0;
-    }
-  }).catchError((_) {}));
+  // #1867: the channel replays nothing, so a position that arrived while it was down is never announced.
+  // The first sign of life after a retry (socket ready or first frame, whichever is first) resets the count
+  // and reads the latest positions once. Only watched children are read again; no command goes to a phone.
+  void connected() {
+    if (!current() || reconnectTimer != null || ref.read(wsRetryCountProvider) == 0) return;
+    ref.read(wsRetryCountProvider.notifier).state = 0;
+    ref.invalidate(locationProvider);
+  }
+
+  unawaited(channel.ready.then((_) => connected()).catchError((_) {}));
   channel.stream.listen((event) {
     if (!current()) return;
-    if (ref.read(wsRetryCountProvider) != 0) {
-      ref.read(wsRetryCountProvider.notifier).state = 0;
-    }
+    connected();
     Map<String, dynamic> msg;
     try {
       msg = Map<String, dynamic>.from(jsonDecode(event as String) as Map);
@@ -1092,6 +1157,22 @@ final wsProvider = FutureProvider<WebSocketChannel?>((ref) async {
   }, onError: (_) => scheduleReconnect(), onDone: scheduleReconnect);
   return channel;
 });
+
+/// Tries with a growing pause, about three minutes in all.
+const int kWsFastTries = 10;
+
+/// #1867: after the fast tries an open app used to stay without live updates until it was restarted.
+const Duration kWsSlowRetryEvery = Duration(minutes: 1);
+
+/// #1867: how often the live connection is asked for a sign of life. A dead one is noticed after at most twice this.
+/// A provider so tests needn't wait.
+final wsPingEveryProvider = Provider<Duration>((ref) => const Duration(seconds: 30));
+
+/// Whether the parent can see the app right now. A provider so tests can hide it.
+final appVisibleProvider = Provider<bool Function()>((ref) => () {
+      final state = WidgetsBinding.instance.lifecycleState;
+      return state == null || state == AppLifecycleState.resumed || state == AppLifecycleState.inactive;
+    });
 
 /// Consecutive WS reconnect attempts within the current [wsProvider] run;
 /// reset by consumers on a successful connection if needed.

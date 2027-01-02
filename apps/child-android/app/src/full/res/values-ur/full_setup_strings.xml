@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_call_sms_invite">اختیاری: OSRA کو تحفظ کے لیے کالز اور SMS چیک کرنے کی اجازت دیں</string>
+    <string name="setup_grant_call_sms">کالز اور SMS کی اجازت دیں</string>
+    <string name="setup_call_sms_done">✓ کالز اور SMS: آن</string>
+    <string name="restricted_settings_step_1">%1$s پر ایک بار ٹیپ کریں۔ Android \"محدود ترتیب\" (Restricted setting) دکھائے گا۔ ٹھیک ہے پر ٹیپ کریں۔</string>
+    <string name="restricted_settings_open_app_info">ایپ کی معلومات کھولیں</string>
+    <string name="restricted_settings_step_2">اوپر ⋮ پر ٹیپ کریں، پھر \"محدود ترتیبات کی اجازت دیں\" پر ٹیپ کریں اور تصدیق کریں۔</string>
+    <string name="restricted_settings_step_3">رسائی کی سہولت پر واپس جائیں اور %1$s کو آن کریں۔</string>
+    <string name="restricted_settings_waiting">%1$s کے آن ہونے کا انتظار کیا جا رہا ہے…</string>
+    <string name="c05_grant_notification_title">اطلاعات تک رسائی</string>
+    <string name="c05_grant_notification_why">OSRA کو تحفظ کے لیے چیٹ ایپس کے پیغامات چیک کرنے کی اجازت دیتی ہے۔</string>
+    <string name="c05_grant_notification_button">اطلاعات تک رسائی کی اجازت دیں</string>
+    <string name="onboarding_grant_notification_title">اطلاعات تک رسائی</string>
+    <string name="onboarding_grant_notification_why">حفاظتی اسکین کے لیے زیرِ نگرانی ایپس کی اطلاعات پڑھتی ہے۔</string>
+    <string name="onboarding_grant_updates_title">OSRA کو اپنی اپ ڈیٹس انسٹال کرنے کی اجازت دیں</string>
+    <string name="onboarding_grant_updates_why">ہر ورژن خود ڈاؤن لوڈ کیے بغیر اس بچوں کی ایپ کو اپ ڈیٹ رکھیں۔</string>
+    <string name="onboarding_grant_updates_button">ترتیبات کھولیں</string>
+</resources>

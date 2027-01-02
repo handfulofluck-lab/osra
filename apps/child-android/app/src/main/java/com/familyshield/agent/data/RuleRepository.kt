@@ -1,10 +1,13 @@
 package com.familyshield.agent.data
 
+import com.familyshield.agent.BuildConfig
+import com.familyshield.agent.comms.CallTextListPolicy
 import com.familyshield.agent.data.db.UsageEventDao
 import com.familyshield.agent.enforcement.EssentialPackages
 import com.familyshield.agent.enforcement.PackageFacts
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.RuleSetDto
+import com.familyshield.agent.social.SwitchOffMarks
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
 import com.google.firebase.messaging.FirebaseMessaging
@@ -42,6 +45,7 @@ class RuleRepository @Inject constructor(
     private val consent: ConsentState,
     /** The OS view of a package (issue #165): the essential gate consults the HOME role, not just names. */
     private val packageFacts: PackageFacts,
+    private val switchOffMarks: SwitchOffMarks? = null,
 ) {
     /** Outcome of evaluating a package against the active rule set. */
     enum class Decision { ALLOW, BLOCK, TIME_LIMIT_REACHED }
@@ -61,6 +65,9 @@ class RuleRepository @Inject constructor(
     private val diskLoadLock = Any()
     @Volatile private var cached: RuleSetDto? = null
     @Volatile private var diskLoadAttempted: Boolean = false
+
+    /** True when the disk was read and held no rules at all. Rules that are there but can't be read are not that. */
+    @Volatile private var nothingStored: Boolean = false
 
     private val rulesAppliedListeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
 
@@ -128,6 +135,8 @@ class RuleRepository @Inject constructor(
                 val read = runCatching { runBlocking { loadFromDisk() } }
                 if (read.isSuccess) {
                     if (cached == null) {
+                        // Before anybody can use these rules, and before newer ones can replace them.
+                        read.getOrNull()?.switchOffMarks?.let { kept -> switchOffMarks?.takeBack(kept) }
                         cached = read.getOrNull()
                     }
                     diskLoadAttempted = true
@@ -146,7 +155,7 @@ class RuleRepository @Inject constructor(
      */
     fun verdict(packageId: String): Verdict {
         val ruleSet = ensureDiskLoadedSync()
-        val paired = settings.isPairedSync()
+        val paired = settings.isManagedWhenAlreadyActiveSync()
         return decideWithReason(
             packageId = packageId,
             ruleSet = ruleSet,
@@ -221,7 +230,7 @@ class RuleRepository @Inject constructor(
 
     /** Public read-only VPN-app classification matching [verdict] for C-02 block explanation. */
     fun declaresVpnServiceSnapshot(packageId: String): Boolean =
-        settings.isPairedSync() && packageFacts.declaresVpnService(packageId)
+        settings.isManagedWhenAlreadyActiveSync() && packageFacts.declaresVpnService(packageId)
 
     private fun resetBonusIfNewDayLocked(today: LocalDate) {
         if (bonusDay != today) {
@@ -315,8 +324,8 @@ class RuleRepository @Inject constructor(
     suspend fun refresh(): RuleSetDto? {
         val childId = settings.childId() ?: return cached
         return refreshMutex.withLock {
-            val updated = try {
-                api.getRules(childId)
+            val fetched = try {
+                OptionalWebCategories.forBuild(api.getRules(childId), fullBuild = BuildConfig.CAPTURE_CALL_SMS)
             } catch (e: CancellationException) {
                 throw e // NOTE: never swallow coroutine cancellation
             } catch (e: Exception) {
@@ -328,6 +337,12 @@ class RuleRepository @Inject constructor(
                 return@withLock cached
             }
             consent.onRulesRead()
+            // ADR-0094 §5: before anything uses or stores these rules, so a switch that goes off and on again still counts.
+            if (!consent.isPaused()) runCatching { switchOffMarks?.rulesArrived(fetched.socialMonitoring) }
+            // Rules that can't be read may carry a mark. They are not replaced before that is known, as with a failed write below.
+            if (storedRulesUnreadable()) return@withLock cached
+            val marks = switchOffMarks?.toDelete()?.ifEmpty { null }
+            val updated = if (fetched.switchOffMarks == marks) fetched else fetched.copy(switchOffMarks = marks)
             // Issue #475 & #1151 review: persist before advancing the in-memory cache or applied version.
             // An unpersisted fetch is not a successful refresh and must not replace the last durable cache;
             // the paired-empty case returns null so RulesSyncWorker retries.
@@ -385,6 +400,7 @@ class RuleRepository @Inject constructor(
         settings.forgetRules()
         synchronized(diskLoadLock) {
             cached = null
+            nothingStored = true
             diskLoadAttempted = true
         }
     }
@@ -392,8 +408,19 @@ class RuleRepository @Inject constructor(
     /** Returns the most recently known rule set, loading it from disk if necessary. */
     suspend fun currentRules(): RuleSetDto? = ensureDiskLoadedSync()
 
+    /** True while reading the stored rules fails. Having none is not that. Each call tries again. */
+    fun storedRulesUnreadable(): Boolean {
+        ensureDiskLoadedSync()
+        return !diskLoadAttempted
+    }
+
+    /** #2133: this pairing has never had rules, so a block has no parent's choice behind it. */
+    fun noRulesYet(): Boolean = ensureDiskLoadedSync() == null && nothingStored
+
     private suspend fun loadFromDisk(): RuleSetDto? {
-        val json = settings.rulesJson() ?: return null
+        val json = settings.rulesJson()
+        nothingStored = json == null
+        if (json == null) return null
         return runCatching { moshi.adapter(RuleSetDto::class.java).fromJson(json) }.getOrNull()
     }
 
@@ -422,13 +449,13 @@ class RuleRepository @Inject constructor(
          *
          * osra-security#113 (#1435): `sms` fails CLOSED on the child to match the server scan boundary —
          * SMS scan capture is active ONLY when synced rules explicitly contain `"sms": true`. Missing key
-         * or unsynced rules (`flags == null`) returns `false`.
+         * or unsynced rules (`flags == null`) returns `false`. The same for the list of calls and texts (#1372).
          *
          * #1856: `in_app_search` uses [DEFAULT_IN_APP_SEARCH_ENABLED] when absent or unsynced so legacy
          * profiles with only `web_search` never opt in silently.
          */
         fun socialMonitoringEnabled(flags: Map<String, Boolean>?, appKey: String): Boolean {
-            if (appKey == "sms") return flags?.get("sms") == true
+            if (appKey == "sms" || appKey == CallTextListPolicy.KEY) return flags?.get(appKey) == true
             if (appKey == IN_APP_SEARCH_KEY) {
                 flags ?: return DEFAULT_IN_APP_SEARCH_ENABLED
                 return flags[IN_APP_SEARCH_KEY] ?: DEFAULT_IN_APP_SEARCH_ENABLED

@@ -18,7 +18,7 @@
  *   node scripts/check-production-taskdef.mjs --source                       # every variable the API reads is classified
  *   node scripts/check-production-taskdef.mjs --selftest                     # one fixture per rule
  *
- * `--pre-launch` reports the LAUNCH group (iPhone push, Play billing) as PENDING instead of failing, for the
+ * `--pre-launch` reports the LAUNCH group (iPhone push, store billing) as PENDING instead of failing, for the
  * days when the stack exists and the store credentials do not. Nothing in the SECURITY group can be waived.
  *
  * The output names variables and never prints a value: an `environment` entry can hold something that should
@@ -66,20 +66,31 @@ const REQUIRED_LAUNCH = {
   APNS_TEAM_ID: null,
   APNS_BUNDLE_ID: null,
   PLAY_PACKAGE_NAME: null,
-  PLAY_SERVICE_ACCOUNT_SECRET_NAME: null,
+  // Names, not secrets: the task proves its own AWS role to Google and no Google key exists (#685).
+  PLAY_WIF_PROVIDER: (v) => (/^projects\/\d+\/locations\/global\/workloadIdentityPools\/[a-z0-9-]+\/providers\/[a-z0-9-]+$/.test(v) ? null : 'must be a workload identity provider name (#685)'),
+  PLAY_SERVICE_ACCOUNT_EMAIL: (v) => (/^[a-z0-9-]+@[a-z0-9-]+\.iam\.gserviceaccount\.com$/.test(v) ? null : 'must be a Google service account (#685)'),
   PLAY_RTDN_AUDIENCE: null,
   PLAY_RTDN_SERVICE_ACCOUNT_EMAIL: null,
+  APPLE_IAP_BUNDLE_ID: null,
+  // The Parent app's numeric Apple ID; the API answers 503 to every App Store purchase without it.
+  APPLE_IAP_APP_ID: (v) => (/^[1-9]\d{5,14}$/.test(v) ? null : 'must be the numeric Apple ID from App Store Connect'),
 };
 const LAUNCH_SECRETS = ['APNS_KEY_P8', 'FCM_SERVICE_ACCOUNT_JSON'];
+const PUSH_SENDER_OWNS = [...LAUNCH_SECRETS, 'APNS_KEY_ID', 'APNS_TEAM_ID', 'APNS_BUNDLE_ID', 'PLAY_WIF_PROVIDER', 'PLAY_SERVICE_ACCOUNT_EMAIL'];
 
 /** Development, staging and test switches. Present at all = a finding, whatever the value. */
 const FORBIDDEN = {
+  PLAN_PAUSE_ENABLED: 'pauses the protection of families whose payment failed; off until Karim says yes and every device app can pause (#2024)',
+  APPLE_IAP_KEY_P8: 'opens live App Store purchases; only the closed exit holds it in production (#815)',
+  APPLE_IAP_KEY_ID: 'opens live App Store purchases; only the closed exit holds it in production (#815)',
+  APPLE_IAP_ISSUER_ID: 'opens live App Store purchases; only the closed exit holds it in production (#815)',
   CORS_ALLOW_ANY_ORIGIN: 'accepts every browser origin with credentials (staging and the CI image check only)',
   SEED_DEMO_PASSWORD: 'the demo family is never seeded in production',
   SKIP_PRISMA_SYNC_CHECK: 'skips the schema-drift check at boot',
   IDLE_BUDGET_COUNTING: 'staging instrument; it fills the cache that holds revocations (#346)',
   IDLE_BUDGET_M10: 'staging instrument (#346)',
   OSRA_DEPLOYMENT_SCOPE: 'explicit scope for the synthetic staging model test (#962)',
+  OSRA_NO_SERVICE_CREDENTIAL: 'lets the server start without its service credential; staging only (#637)',
   RATE_LIMIT_GLOBAL_MAX: 'raises the per-address rate limit; load-test stack only (loadtest/README.md)',
   OSRA_STAGING_QA_ANALYZER_ENABLED: 'enables the synthetic staging model test (#962)',
   OSRA_OWN_MODEL_REGION: 'pins the consented staging own-model region (#1144)',
@@ -104,6 +115,8 @@ const FORBIDDEN = {
   // #830: the site-name history is off until the privacy notice (#649) and the Play data-safety form are
   // live. Turning it on means removing this line in its own reviewed change, with that evidence.
   SITE_NAMES_ENABLED: 'site names stay off until the privacy notice and the Play form are live (Karim, 2026-11-16)',
+  // #1981 / ADR-0090: for the whole server. Turning it on means removing this line in its own reviewed change.
+  INCOMING_PREVIEWS_ENABLED: 'message previews on Google Play phones stay off until legal version 4 is signed and online (#1981 / ADR-0090)',
   HELP_REQUESTS_ENABLED: '"Ask for help" messages stay off until the Parent app part has shipped and the review is done (#2031 / ADR-0081)',
   ACTIVITY_V2_ENABLED: 'the v2 activity upload stays off until the privacy review of ADR-0068 and the Android part have shipped (#1912)',
   CRITICAL_REPEAT_ENABLED: 'repeats of an unread critical alert stay off until they are tried on the test server with a real phone (#2088; Karim agreed the times on 24 Dec 2026)',
@@ -120,6 +133,9 @@ const FORBIDDEN = {
   // #1305 item 7 / ADR-0053: 3-before / 3-after conversation context around flagged messages stays off in
   // production until legal clearance. Turning it on requires removing this line in its own reviewed change.
   SOCIAL_MESSAGE_CONTEXT_ENABLED: '3-before/3-after flagged message context stays off in production until legal clearance (#1305 item 7 / ADR-0053)',
+  // ADR-0088 (#1139): the marks of what a parent had on the screen need legal version 4, signed and online, first.
+  // Turning it on requires removing this line in its own reviewed change.
+  SUMMARY_SKIPS_SEEN_LINES_ENABLED: 'records which flagged messages a parent had on the screen; stays off in production until legal version 4 is signed and online (#1139 / ADR-0088)',
   // #1305 B3 (Claude 7303745741 / Ahmed 7304159886): emailing a copy of SMS codes defeats SMS 2FA because
   // email is also the password-reset channel. Strictly staging simulator testing only.
   OSRA_STAGING_SMS_EMAIL_MIRROR: 'staging-only SMS-to-email mirror for simulator testing (#1305 B3); forbidden in production',
@@ -141,22 +157,34 @@ const OPTIONAL = {
   AWS_REGION: (v) => (v === 'eu-central-1' ? null : 'production is Frankfurt, eu-central-1 (ADR-0030)'),
   APNS_ENV: (v) => (v === 'production' ? null : 'must be "production" when set: sandbox pushes reach no released app'),
   APNS_DEVICE_BUNDLE_ID: null,
+  // App Review and TestFlight buy in Apple's sandbox with the released build (#621). No money moves there.
+  APPLE_IAP_ALLOW_SANDBOX: (v) => (v === 'true' || v === 'false' ? null : 'must be "true" or "false" (#621)'),
   // ADR-0033: the scorer is a private service in the same VPC. A public address would send a child's text out.
   AI_ENGINE_URL: (v) => (/^http:\/\/[a-z0-9.-]+\.(internal|local)(:\d+)?(\/.*)?$/i.test(v) ? null : 'must be the private service address inside the VPC (ADR-0033), not a public host'),
   // ADR-0077 D2: the serving configurations whose answers the API accepts. Two at most: a rolling update
   // accepts the previous and the next release, never an open list.
   OSRA_AI_ACCEPTED_CONFIG_SHA256: (v) => (/^[0-9a-f]{64}(,[0-9a-f]{64})?$/.test(v) ? null : 'one or two serving configuration SHA-256 digests, separated by a comma (ADR-0077)'),
+  // ADR-0077 D1: the service that sends the pushes. A public address would hand it every family's push tokens.
+  OSRA_PUSH_SENDER_URL: (v) => (/^http:\/\/exit\.[a-z0-9-]+\.internal:3128$/.test(v) ? null : 'must be the push sender inside the VPC, http://exit.<stack>.internal:3128 (ADR-0077 D1)'),
   INTERNAL_SERVICE_CALLERS: null,
   JOBS_ENABLED: null,
+  PLAY_RECHECK_ENABLED: null,
+  APPLE_RECHECK_ENABLED: null,
   DIGEST_HOUR: null,
   DIGEST_HOUR_UTC: null,
   ROLLUP_HOUR_UTC: null,
   // Load shedding (1 Dec 2026 load test): 0 turns it off, which would bring back 60 s queueing under overload.
   LOAD_SHED_MAX_IN_FLIGHT: (v) => (Number.isInteger(Number(v)) && Number(v) >= 20 && Number(v) <= 2000 ? null : 'requests in flight per task before a fast 503: a whole number 20 to 2000 (0 = off is not allowed in production)'),
+  // #2354: computers that wait for a command. A usage limit: Karim agrees the number, then its range goes here.
+  COMMAND_WAIT_MAX_OPEN: (v) => (v === '0' ? null : 'waiting for commands stays off in production until its number is agreed (#2354): leave it out or set 0'),
+  // Where the acts go that a restore must not undo, and the word of the last restore. Both only with the restore steps.
+  RESTORE_RECORD_BUCKET: (v) => (/^osra-production-[a-z0-9-]{3,46}[a-z0-9]$/.test(v) ? null : "must be production's own bucket, osra-production-..."),
+  RESTORE_ID: (v) => (/^[A-Za-z0-9._:-]{1,64}$/.test(v) ? null : 'a new word for each restore: 1 to 64 letters, digits, dots, colons, dashes or underscores'),
   PUSH_MIN_SEVERITY: null,
   DEVICE_SILENT_MINUTES: null,
   DEVICE_SILENT_MINUTES_APPLE: null,
   DEVICE_UNINSTALL_PROBE_MINUTES: (v) => (Number.isInteger(Number(v)) && Number(v) >= 2 && Number(v) <= 60 ? null : 'uninstall wake probe cadence: a whole number 2 to 60 minutes (#1305 Item 23)'),
+  DEVICE_UNINSTALL_PROBE_MINUTES_APPLE: (v) => (Number.isInteger(Number(v)) && Number(v) >= 15 && Number(v) <= 60 ? null : 'uninstall wake probe cadence for iPhones: a whole number 15 to 60 minutes'),
   // Retention is a promise in the privacy policy. Longer than the promise is a finding; shorter is a choice.
   LOCATION_RETENTION_DAYS: (v) => (Number(v) >= 1 && Number(v) <= 30 ? null : 'location history is kept 30 days at most (ADR-0028 decision 5)'),
   RETENTION_DAYS: (v) => (Number(v) >= 1 && Number(v) <= 90 ? null : 'activity is kept 90 days at most (privacy policy)'),
@@ -173,8 +201,9 @@ const OPTIONAL = {
   PRIVACY_BACKUP_RETENTION_DAYS: (v) => (Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 14 ? null : "backups expire after 14 days at most (privacy policy section 11); 1 to 14"),
   ROLLUP_RETENTION_DAYS: (v) => (Number.isInteger(Number(v)) && Number(v) >= 90 && Number(v) <= 365 ? null : 'daily totals are kept 365 days at most (privacy policy); 90 to 365'),
   // #1305 item 8 / ADR-0050: monthly consented real-user feedback training batch.
-  // Scheduler is default OFF when TRAINING_BATCH_ENABLED is absent; production enforces >= 2,000 eligible votes.
-  TRAINING_BATCH_ENABLED: (v) => (v === 'true' || v === 'false' ? null : 'must be "true" or "false" (#1305 item 8 / ADR-0050; omit to keep scheduler off)'),
+  // The live server never runs the export: AI learning is open in no region. Turning it on means changing this line in
+  // its own reviewed change. The limits below stay for that day.
+  TRAINING_BATCH_ENABLED: (v) => (v === 'false' ? null : 'must be "false" or left out: the training export stays off in production (#1305 item 8 / ADR-0050)'),
   TRAINING_BATCH_MIN_VOTES: (v) => (/^\d+$/.test(v) && Number(v) >= 2000 ? null : 'production training batches require at least 2,000 eligible votes (#1305 item 8 / ADR-0050)'),
   TRAINING_BATCH_DAY_OF_MONTH: (v) => (/^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= 28 ? null : 'monthly training batch day of month (UTC) must be a whole number 1 to 28 (#1305 item 8 / ADR-0050)'),
   TRAINING_BATCH_HOUR_UTC: (v) => (/^\d+$/.test(v) && Number(v) >= 0 && Number(v) <= 23 ? null : 'monthly training batch hour (UTC) must be a whole number 0 to 23 (#1305 item 8 / ADR-0050)'),
@@ -186,10 +215,11 @@ const OPTIONAL = {
   AWS_SMS_REGION: (v) => (/^eu-[a-z]+-[0-9]$/.test(v) ? null : 'production SMS region must be an EU region (ADR-0030)'),
   AWS_SMS_CONFIGURATION_SET: null,
   AWS_SMS_MAX_PRICE: (v) => (/^\d+(\.\d{1,4})?$/.test(v) && Number(v) > 0 && Number(v) <= 5 ? null : 'AWS SMS max price per message must be a positive USD decimal <= 5 (#1305 B3)'),
-  SOS_SMS_HOURLY_CAP_PER_FAMILY: (v) => (Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 50 ? null : 'per-family hourly SOS SMS cap: a whole number 1 to 50 (#1305 item 10)'),
-  SOS_REMINDER_INTERVAL_SECONDS: (v) => (Number.isInteger(Number(v)) && Number(v) >= 30 && Number(v) <= 600 ? null : 'SOS reminder cadence: a whole number 30 to 600 seconds (#1305 item 10)'),
-  SOS_REMINDER_MAX_WINDOW_MINUTES: (v) => (Number.isInteger(Number(v)) && Number(v) >= 5 && Number(v) <= 180 ? null : 'SOS reminder max window: a whole number 5 to 180 minutes (#1305 item 10)'),
-  SOS_REMINDER_MAX_ATTEMPTS: (v) => (Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 30 ? null : 'SOS reminder max attempts: a whole number 1 to 30 (#1305 item 10)'),
+  SOS_SMS_ENABLED: (v) => (['true', 'false'].includes(v) ? null : 'must be "true" or "false" (#2027; omit to keep SOS texts off)'),
+  SOS_SMS_HOURLY_CAP_PER_FAMILY: (v) => (Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 10 ? null : 'per-family hourly SOS SMS cap: a whole number 1 to 10 (#2027)'),
+  SOS_REMINDER_INTERVAL_SECONDS: (v) => (Number.isInteger(Number(v)) && Number(v) >= 120 && Number(v) <= 600 ? null : 'SOS reminder cadence: a whole number 120 to 600 seconds (#2027)'),
+  SOS_REMINDER_MAX_WINDOW_MINUTES: (v) => (Number.isInteger(Number(v)) && Number(v) >= 5 && Number(v) <= 1440 ? null : 'SOS reminder max window: a whole number 5 to 1440 minutes (#2027)'),
+  SOS_REMINDER_MAX_ATTEMPTS: (v) => (Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 122 ? null : 'SOS reminder max attempts: a whole number 1 to 122 (#2027)'),
   SMS_ALLOWED_COUNTRIES: (v) => (/^[A-Z]{2}(,[A-Z]{2})*$/.test(v.replace(/\s+/g, '').toUpperCase()) ? null : 'comma-separated ISO-2 country codes (#1305 item 13 / ADR-0052)'),
   SMS_2FA_PARENT_DAILY_CAP: (v) => (Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 30 ? null : 'per-parent daily SMS 2FA cap: a whole number 1 to 30 (#1305 item 13)'),
   SMS_2FA_GLOBAL_DAILY_CAP: (v) => (Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 10000 ? null : 'global daily SMS 2FA cap: a whole number 1 to 10000 (#1305 item 13)'),
@@ -329,7 +359,7 @@ export function checkTaskDefinition(doc, { preLaunch = false, account = null } =
       if (reason) findings.push(`${name}: ${reason}`);
     }
   }
-  for (const [name, rule] of Object.entries(OPTIONAL)) {
+  for (const [name, rule] of [...Object.entries(OPTIONAL), ...Object.entries(REQUIRED_LAUNCH)]) {
     if (!env.has(name) || !rule) continue;
     const reason = rule(env.get(name));
     if (reason) findings.push(`${name}: ${reason}`);
@@ -353,7 +383,13 @@ export function checkTaskDefinition(doc, { preLaunch = false, account = null } =
     findings.push('REDIS_URL: missing');
   }
 
+  // ADR-0077 D1: with a push sender, the push keys and the way into Google Play live there, not in the API as well.
+  const behindSender = env.has('OSRA_PUSH_SENDER_URL');
+  for (const name of behindSender ? PUSH_SENDER_OWNS : []) {
+    if (env.has(name) || secrets.has(name)) findings.push(`${name}: belongs to the push sender only, when OSRA_PUSH_SENDER_URL is set (ADR-0077 D1)`);
+  }
   for (const name of [...Object.keys(REQUIRED_LAUNCH), ...LAUNCH_SECRETS]) {
+    if (behindSender && PUSH_SENDER_OWNS.includes(name)) continue;
     if (env.has(name) || secrets.has(name)) continue; // present; a wrong place for it is a finding above
     (preLaunch ? pending : findings).push(`${name}: missing${preLaunch ? '' : ' (needed at launch; --pre-launch reports it as pending)'}`);
   }
@@ -625,8 +661,10 @@ function goodTask() {
           { name: 'APP_PUBLIC_URL', value: 'https://app.osratech.com' },
           { name: 'SIGNUP_ALLOWED_SHA256', value: `${'a'.repeat(64)},${'b'.repeat(64)}` },
           { name: 'APNS_KEY_ID', value: 'x' }, { name: 'APNS_TEAM_ID', value: 'x' }, { name: 'APNS_BUNDLE_ID', value: 'x' },
-          { name: 'PLAY_PACKAGE_NAME', value: 'x' }, { name: 'PLAY_SERVICE_ACCOUNT_SECRET_NAME', value: 'x' },
+          { name: 'PLAY_PACKAGE_NAME', value: 'x' }, { name: 'PLAY_WIF_PROVIDER', value: 'projects/1/locations/global/workloadIdentityPools/p/providers/aws' },
+          { name: 'PLAY_SERVICE_ACCOUNT_EMAIL', value: 'x@y.iam.gserviceaccount.com' },
           { name: 'PLAY_RTDN_AUDIENCE', value: 'x' }, { name: 'PLAY_RTDN_SERVICE_ACCOUNT_EMAIL', value: 'x' },
+          { name: 'APPLE_IAP_BUNDLE_ID', value: 'x' }, { name: 'APPLE_IAP_APP_ID', value: '1234567890' },
         ],
         secrets: ['DATABASE_URL', 'JWT_SECRET', 'VAULT_KEY', 'INTERNAL_HMAC_SECRET', 'APNS_KEY_P8', 'FCM_SERVICE_ACCOUNT_JSON']
           .map((name) => ({ name, valueFrom: `${ARN}${name.toLowerCase()}` })),
@@ -651,6 +689,8 @@ function selftest() {
     ['any-origin switch', (t) => setEnv(t, 'CORS_ALLOW_ANY_ORIGIN', '1'), 'CORS_ALLOW_ANY_ORIGIN: not allowed'],
     ['wildcard origin', (t) => setEnv(t, 'CORS_ORIGIN', '*'), 'CORS_ORIGIN: 1 origin(s)'],
     ['http origin', (t) => setEnv(t, 'CORS_ORIGIN', 'https://app.osratech.com,http://app.osratech.com'), 'CORS_ORIGIN: 1 origin(s)'],
+    ['the payment pause switched on', (t) => { api(t).environment.push({ name: 'PLAN_PAUSE_ENABLED', value: 'true' }); }, 'PLAN_PAUSE_ENABLED: not allowed'],
+    ['the App Store key in the API', (t) => api(t).secrets.push({ name: 'APPLE_IAP_KEY_P8', valueFrom: `${ARN}apple` }), 'APPLE_IAP_KEY_P8: not allowed'],
     ['demo seed password', (t) => api(t).secrets.push({ name: 'SEED_DEMO_PASSWORD', valueFrom: `${ARN}demo` }), 'SEED_DEMO_PASSWORD: not allowed'],
     ['schema check skipped', (t) => setEnv(t, 'SKIP_PRISMA_SYNC_CHECK', '1'), 'SKIP_PRISMA_SYNC_CHECK: not allowed'],
     ['legacy signature', (t) => setEnv(t, 'INTERNAL_SIGNING_ALLOW_V1', '0'), 'INTERNAL_SIGNING_ALLOW_V1: not allowed'],
@@ -658,6 +698,9 @@ function selftest() {
     ['debug logging', (t) => setEnv(t, 'LOG_LEVEL', 'debug'), 'LOG_LEVEL: must be info'],
     ['load shedding off', (t) => setEnv(t, 'LOAD_SHED_MAX_IN_FLIGHT', '0'), 'LOAD_SHED_MAX_IN_FLIGHT: requests in flight'],
     ['load shedding too high', (t) => setEnv(t, 'LOAD_SHED_MAX_IN_FLIGHT', '9999'), 'LOAD_SHED_MAX_IN_FLIGHT: requests in flight'],
+    ['waiting for commands', (t) => setEnv(t, 'COMMAND_WAIT_MAX_OPEN', '500'), 'COMMAND_WAIT_MAX_OPEN: waiting for commands stays off'],
+    ['restore record in another bucket', (t) => setEnv(t, 'RESTORE_RECORD_BUCKET', 'osra-staging-restore-record'), "RESTORE_RECORD_BUCKET: must be production's own bucket"],
+    ['restore word with a space', (t) => setEnv(t, 'RESTORE_ID', 'two words'), 'RESTORE_ID: a new word'],
     ['TRUST_PROXY=true', (t) => setEnv(t, 'TRUST_PROXY', 'true'), 'TRUST_PROXY: must be exactly 1'],
     ['TRUST_PROXY=9', (t) => setEnv(t, 'TRUST_PROXY', '9'), 'TRUST_PROXY: must be exactly 1'],
     ['database TLS switch missing', (t) => dropEnv(t, 'DATABASE_TLS_VERIFY'), 'DATABASE_TLS_VERIFY: missing'],
@@ -727,20 +770,29 @@ function selftest() {
     ['a non-essential only container', (t) => { api(t).essential = false; }, 'essential is false'],
     ['the device-silence test override', (t) => setEnv(t, 'DEVICE_SILENT_ALLOW_TIGHT', '1'), 'DEVICE_SILENT_ALLOW_TIGHT: not allowed'],
     ['the site-name switch before the notice is live', (t) => setEnv(t, 'SITE_NAMES_ENABLED', 'true'), 'SITE_NAMES_ENABLED: not allowed'],
+    ['message previews before the signed wording is online', (t) => setEnv(t, 'INCOMING_PREVIEWS_ENABLED', 'true'), 'INCOMING_PREVIEWS_ENABLED: not allowed'],
     ['Ask for help messages before the Parent app has them', (t) => setEnv(t, 'HELP_REQUESTS_ENABLED', '1'), 'HELP_REQUESTS_ENABLED: not allowed'],
     ['the v2 activity upload before its privacy review', (t) => setEnv(t, 'ACTIVITY_V2_ENABLED', '1'), 'ACTIVITY_V2_ENABLED: not allowed'],
     ['repeats of a critical alert before the test with a real phone', (t) => setEnv(t, 'CRITICAL_REPEAT_ENABLED', '1'), 'CRITICAL_REPEAT_ENABLED: not allowed'],
     ['suggestive site alerts before the disclosure review', (t) => setEnv(t, 'SUGGESTIVE_SITE_ALERTS_ENABLED', 'true'), 'SUGGESTIVE_SITE_ALERTS_ENABLED: not allowed'],
     ['iPhone push key missing at launch', (t) => dropSecret(t, 'APNS_KEY_P8'), 'APNS_KEY_P8: missing (needed at launch'],
+    ['Apple app id missing at launch', (t) => dropEnv(t, 'APPLE_IAP_APP_ID'), 'APPLE_IAP_APP_ID: missing (needed at launch'],
+    ['Apple app id that is not a number', (t) => { dropEnv(t, 'APPLE_IAP_APP_ID'); api(t).environment.push({ name: 'APPLE_IAP_APP_ID', value: 'com.osratech.parent' }); }, 'APPLE_IAP_APP_ID: must be the numeric Apple ID'],
+    ['Apple sandbox switch with another value', (t) => { api(t).environment.push({ name: 'APPLE_IAP_ALLOW_SANDBOX', value: 'yes' }); }, 'APPLE_IAP_ALLOW_SANDBOX: must be "true" or "false"'],
+    ['a Play provider that is not one', (t) => { dropEnv(t, 'PLAY_WIF_PROVIDER'); api(t).environment.push({ name: 'PLAY_WIF_PROVIDER', value: 'aws' }); }, 'PLAY_WIF_PROVIDER: must be a workload identity provider'],
+    ['a Play account that is a person', (t) => { dropEnv(t, 'PLAY_SERVICE_ACCOUNT_EMAIL'); api(t).environment.push({ name: 'PLAY_SERVICE_ACCOUNT_EMAIL', value: 'a@example.com' }); }, 'PLAY_SERVICE_ACCOUNT_EMAIL: must be a Google service account'],
     ['Play package missing at launch', (t) => dropEnv(t, 'PLAY_PACKAGE_NAME'), 'PLAY_PACKAGE_NAME: missing (needed at launch'],
     ['staging email-verification fixture switch even when false', (t) => setEnv(t, 'STAGING_EMAIL_VERIFICATION_FIXTURE_ENABLED', 'false'), 'STAGING_EMAIL_VERIFICATION_FIXTURE_ENABLED: not allowed'],
     ['staging own-model switch forbidden in production', (t) => setEnv(t, 'OSRA_STAGING_QA_OWN_MODEL_ENABLED', '1'), 'OSRA_STAGING_QA_OWN_MODEL_ENABLED: not allowed'],
+    ['start without the service credential forbidden in production', (t) => setEnv(t, 'OSRA_NO_SERVICE_CREDENTIAL', '1'), 'OSRA_NO_SERVICE_CREDENTIAL: not allowed'],
     ['load-test rate limit forbidden in production', (t) => setEnv(t, 'RATE_LIMIT_GLOBAL_MAX', '1000000'), 'RATE_LIMIT_GLOBAL_MAX: not allowed'],
     ['push-per-message switch forbidden in production, even as false', (t) => setEnv(t, 'SOCIAL_ALERT_PUSH_EVERY_MESSAGE', 'false'), 'SOCIAL_ALERT_PUSH_EVERY_MESSAGE: not allowed'],
     ['message context switch forbidden in production, even as false', (t) => setEnv(t, 'SOCIAL_MESSAGE_CONTEXT_ENABLED', 'false'), 'SOCIAL_MESSAGE_CONTEXT_ENABLED: not allowed'],
+    ['seen-lines switch forbidden in production, even as false', (t) => setEnv(t, 'SUMMARY_SKIPS_SEEN_LINES_ENABLED', 'false'), 'SUMMARY_SKIPS_SEEN_LINES_ENABLED: not allowed'],
     ['first-push budget out of range', (t) => setEnv(t, 'SOCIAL_ALERT_FIRST_PUSHES', '50'), 'SOCIAL_ALERT_FIRST_PUSHES: first pushes per child and app'],
     ['summary cadence out of range', (t) => setEnv(t, 'SOCIAL_ALERT_SUMMARY_MINUTES', '0'), 'SOCIAL_ALERT_SUMMARY_MINUTES: grouped summary every'],
-    ['training batch switch not boolean string', (t) => setEnv(t, 'TRAINING_BATCH_ENABLED', '1'), 'TRAINING_BATCH_ENABLED: must be "true" or "false"'],
+    ['training batch switched on', (t) => setEnv(t, 'TRAINING_BATCH_ENABLED', 'true'), 'TRAINING_BATCH_ENABLED: must be "false" or left out'],
+    ['training batch switch not boolean string', (t) => setEnv(t, 'TRAINING_BATCH_ENABLED', '1'), 'TRAINING_BATCH_ENABLED: must be "false" or left out'],
     ['training batch threshold below 2,000 floor', (t) => setEnv(t, 'TRAINING_BATCH_MIN_VOTES', '1999'), 'TRAINING_BATCH_MIN_VOTES: production training batches require at least 2,000'],
     ['training batch day of month out of range', (t) => setEnv(t, 'TRAINING_BATCH_DAY_OF_MONTH', '29'), 'TRAINING_BATCH_DAY_OF_MONTH: monthly training batch day of month'],
     ['training batch hour out of range', (t) => setEnv(t, 'TRAINING_BATCH_HOUR_UTC', '24'), 'TRAINING_BATCH_HOUR_UTC: monthly training batch hour'],
@@ -751,9 +803,10 @@ function selftest() {
     ['SMS staging email mirror forbidden in production', (t) => setEnv(t, 'OSRA_STAGING_SMS_EMAIL_MIRROR', '{}'), 'OSRA_STAGING_SMS_EMAIL_MIRROR: not allowed'],
     ['AWS SMS region outside EU', (t) => setEnv(t, 'AWS_SMS_REGION', 'us-east-1'), 'AWS_SMS_REGION: production SMS region must be an EU region'],
     ['AWS SMS max price out of range', (t) => setEnv(t, 'AWS_SMS_MAX_PRICE', '99'), 'AWS_SMS_MAX_PRICE: AWS SMS max price per message'],
+    ['SOS SMS switch invalid', (t) => setEnv(t, 'SOS_SMS_ENABLED', 'yes'), 'SOS_SMS_ENABLED: must be "true" or "false"'],
     ['SOS SMS hourly cap out of range', (t) => setEnv(t, 'SOS_SMS_HOURLY_CAP_PER_FAMILY', '999'), 'SOS_SMS_HOURLY_CAP_PER_FAMILY: per-family hourly SOS SMS cap'],
     ['SOS reminder interval out of range', (t) => setEnv(t, 'SOS_REMINDER_INTERVAL_SECONDS', '5'), 'SOS_REMINDER_INTERVAL_SECONDS: SOS reminder cadence'],
-    ['SOS reminder window out of range', (t) => setEnv(t, 'SOS_REMINDER_MAX_WINDOW_MINUTES', '500'), 'SOS_REMINDER_MAX_WINDOW_MINUTES: SOS reminder max window'],
+    ['SOS reminder window out of range', (t) => setEnv(t, 'SOS_REMINDER_MAX_WINDOW_MINUTES', '1441'), 'SOS_REMINDER_MAX_WINDOW_MINUTES: SOS reminder max window'],
     ['SOS reminder attempts out of range', (t) => setEnv(t, 'SOS_REMINDER_MAX_ATTEMPTS', '0'), 'SOS_REMINDER_MAX_ATTEMPTS: SOS reminder max attempts'],
     ['SMS allowed countries malformed', (t) => setEnv(t, 'SMS_ALLOWED_COUNTRIES', '971'), 'SMS_ALLOWED_COUNTRIES: comma-separated ISO-2 country codes'],
     ['SMS 2FA parent daily cap out of range', (t) => setEnv(t, 'SMS_2FA_PARENT_DAILY_CAP', '99'), 'SMS_2FA_PARENT_DAILY_CAP: per-parent daily SMS 2FA cap'],
@@ -803,6 +856,26 @@ function selftest() {
       `${name}: absent, "0" and "1" are accepted`,
     );
   }
+
+  const trainingOff = goodTask();
+  setEnv(trainingOff, 'TRAINING_BATCH_ENABLED', 'false');
+  const trainingAbsent = goodTask();
+  dropEnv(trainingAbsent, 'TRAINING_BATCH_ENABLED');
+  say(checkTaskDefinition(trainingOff).findings.length === 0, 'TRAINING_BATCH_ENABLED "false" is accepted');
+  say(checkTaskDefinition(trainingAbsent).findings.length === 0, 'TRAINING_BATCH_ENABLED left out is accepted');
+
+  const behindSender = goodTask();
+  setEnv(behindSender, 'OSRA_PUSH_SENDER_URL', 'http://exit.osra-production.internal:3128');
+  for (const name of ['APNS_KEY_P8', 'FCM_SERVICE_ACCOUNT_JSON']) dropSecret(behindSender, name);
+  for (const name of ['APNS_KEY_ID', 'APNS_TEAM_ID', 'APNS_BUNDLE_ID', 'PLAY_WIF_PROVIDER', 'PLAY_SERVICE_ACCOUNT_EMAIL']) dropEnv(behindSender, name);
+  say(checkTaskDefinition(behindSender).findings.length === 0, 'an API without push keys and Google sign-in is complete when a push sender holds them');
+  setEnv(behindSender, 'OSRA_PUSH_SENDER_URL', 'http://proxy.example.com:3128');
+  const outside = checkTaskDefinition(behindSender).findings;
+  say(outside.length === 1 && outside[0].startsWith('OSRA_PUSH_SENDER_URL: must be the push sender'), 'a push sender outside the VPC is refused');
+  const keyLeft = goodTask();
+  setEnv(keyLeft, 'OSRA_PUSH_SENDER_URL', 'http://exit.osra-production.internal:3128');
+  const kept = checkTaskDefinition(keyLeft).findings;
+  say(kept.length === 7 && kept.every((f) => f.includes('belongs to the push sender only')), 'push keys and Google sign-in left in the API next to a push sender are refused');
 
   // --pre-launch waives the LAUNCH group and nothing else.
   const pre = goodTask();
@@ -862,7 +935,7 @@ function selftest() {
     say(findings.length === 1 && findings[0].startsWith(expected), `AI service: ${name}`);
   }
 
-  console.log(failed === 0 ? `selftest: ${cases.length + 16 + AI_ENGINE_CASES.length} checks pass` : `selftest: ${failed} check(s) FAILED`);
+  console.log(failed === 0 ? `selftest: ${cases.length + 18 + AI_ENGINE_CASES.length} checks pass` : `selftest: ${failed} check(s) FAILED`);
   process.exit(failed === 0 ? 0 : 1);
 }
 

@@ -19,7 +19,7 @@ import {
  * it never pre-drops a schema and only drops one it created successfully.
  *
  * Covers: eraseChildData leaves zero rows for the child and an unrelated family untouched; each
- * NO ACTION edge is refused in isolation (Parent.familyId, Child.familyId, ConsentRecord.parentId);
+ * NO ACTION edge is refused in isolation (Parent.familyId, Child.familyId);
  * direct child and device deletes measure the actual cascades; the inline-consent transaction
  * reuses the DB-generated child id; omitted-ID createMany writes get DB-generated ids; an
  * explicit-ID control keeps its supplied id; the nine ID column defaults are confirmed from
@@ -27,9 +27,8 @@ import {
  *
  * Mutants: reverting any of Alert.childId, ConsentRecord.childId, Device.childId,
  * Geofence.childId, LocationPing.childId, LocationPing.deviceId or RuleSet.childId from Cascade
- * breaks the direct child/device cascade assertions; reverting Child.familyId, Parent.familyId or
- * ConsentRecord.parentId from NO ACTION lets the isolated delete succeed instead of throwing
- * P2003; reverting a model default fails prisma-drift-guard.test.ts, and any database default
+ * breaks the direct child/device cascade assertions; reverting Child.familyId or Parent.familyId
+ * from NO ACTION lets the isolated delete succeed instead of throwing P2003; reverting a model default fails prisma-drift-guard.test.ts, and any database default
  * change fails the information_schema check.
  */
 const execFileAsync = promisify(execFile);
@@ -83,6 +82,12 @@ vi.mock("../src/redis.js", () => ({
   }),
   publishJson: vi.fn(async () => undefined),
 }));
+// The sessions live in Redis; account-deletion.test.ts has the rows for them.
+vi.mock("../src/lib/sessions.js", async (original) => ({
+  ...(await original<typeof import("../src/lib/sessions.js")>()),
+  invalidateSessionsBefore: vi.fn(async () => null),
+  tombstoneParentSessions: vi.fn(async () => undefined),
+}));
 vi.mock("../src/lib/deviceRevocation.js", () => ({
   markDeviceRevoked: vi.fn(async () => undefined),
 }));
@@ -92,6 +97,8 @@ vi.mock("../src/lib/push/notify.js", () => ({
 
 const { prisma } = await import("../src/db.js");
 const { eraseChildData } = await import("../src/lib/usageModel.js");
+const { eraseFamilyData, eraseParentAccount } = await import("../src/lib/accountDeletion.js");
+const { checkConsentRecord } = await import("../src/lib/consent.js");
 
 async function runMigrateDeploy() {
   try {
@@ -360,16 +367,49 @@ describeDatabase("Prisma applied migrations: erasure, FKs and DB-generated IDs (
     expect(await countFor("Family", "id", family.id)).toBe(1);
   });
 
-  it("NO ACTION: ConsentRecord.parentId refuses deleting a parent with a consent record", async () => {
+  it("#442: a family is deleted although one of its parents gave consent in an earlier family, whose record stays", async () => {
+    const earlier = await seedFamily("ConsentEarlier");
+    const now = await seedFamily("ConsentNow");
+    await seedLinkedChild(earlier, "Earlier");
+    await seedLinkedChild(now, "Now");
+    await prisma.parent.update({ where: { id: earlier.parentId }, data: { familyId: now.familyId, role: "co-parent" } });
+
+    await eraseFamilyData(now.familyId);
+
+    expect(await countFor("Family", "id", now.familyId)).toBe(0);
+    expect(await countFor("Parent", "familyId", now.familyId)).toBe(0);
+    expect(await countFor("ConsentRecord", "childId", now.childId)).toBe(0);
+    expect(await prisma.consentRecord.findMany({ where: { childId: earlier.childId }, select: { parentId: true, revokedAt: true } }))
+      .toEqual([{ parentId: earlier.parentId, revokedAt: null }]);
+    await eraseChildData(earlier.childId, 60);
+    expect(await countFor("ConsentRecord", "childId", earlier.childId)).toBe(0);
+  });
+
+  it("#442: a co-parent deletes their own account; the consent they gave in an earlier family stays, and stays valid", async () => {
+    const earlier = await seedFamily("OwnEarlier");
+    const now = await seedFamily("OwnNow");
+    await seedLinkedChild(earlier, "OwnEarlier");
+    const parent = await prisma.parent.update({ where: { id: earlier.parentId }, data: { familyId: now.familyId, role: "co-parent" } });
+
+    await eraseParentAccount(parent);
+
+    expect(await countFor("Parent", "id", parent.id)).toBe(0);
+    expect(await countFor("Parent", "familyId", now.familyId)).toBe(1);
+    expect(await countFor("Child", "id", earlier.childId)).toBe(1);
+    expect(await prisma.consentRecord.findMany({ where: { childId: earlier.childId }, select: { parentId: true, revokedAt: true } }))
+      .toEqual([{ parentId: parent.id, revokedAt: null }]);
+    expect((await checkConsentRecord(earlier.childId, "EU")).active).toBe(true);
+  });
+
+  it("the consent record of a deleted parent stays with the child", async () => {
     const seed = await seedFamily("ConsentParent");
     await prisma.$executeRawUnsafe(
       `INSERT INTO "ConsentRecord" ("childId","parentId","method","jurisdiction") VALUES ($1,$2,'parent_consent','EU')`,
       seed.childId,
       seed.parentId,
     );
-    await expect(prisma.parent.delete({ where: { id: seed.parentId } })).rejects.toMatchObject({ code: "P2003" });
-    expect(await countFor("ConsentRecord", "parentId", seed.parentId)).toBe(1);
-    expect(await countFor("Parent", "id", seed.parentId)).toBe(1);
+    await prisma.parent.delete({ where: { id: seed.parentId } });
+    expect(await countFor("ConsentRecord", "childId", seed.childId)).toBe(1);
   });
 
   it("nine ID columns are backed by the database gen_random_uuid() default", async () => {

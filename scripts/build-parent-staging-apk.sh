@@ -78,12 +78,12 @@ try:
     assert config["project_info"]["project_id"]
     clients = config["client"]
     assert any(
-        client["client_info"]["android_client_info"]["package_name"] == "com.osratech.parent"
+        client["client_info"]["android_client_info"]["package_name"] == "com.osratech.osraparent"
         for client in clients
     )
 except (OSError, KeyError, IndexError, AssertionError, json.JSONDecodeError) as error:
-    raise SystemExit(f"::error::Firebase config is missing or does not name com.osratech.parent: {error}")
-print("Firebase config names com.osratech.parent (values withheld)")
+    raise SystemExit(f"::error::Firebase config is missing or does not name com.osratech.osraparent: {error}")
+print("Firebase config names com.osratech.osraparent (values withheld)")
 PY
 
 rm -f "$VALUES_XML"
@@ -113,7 +113,7 @@ try:
     expected_app_ids = {
         client["client_info"]["mobilesdk_app_id"]
         for client in config["client"]
-        if client["client_info"]["android_client_info"]["package_name"] == "com.osratech.parent"
+        if client["client_info"]["android_client_info"]["package_name"] == "com.osratech.osraparent"
     }
     assert values.get("google_app_id") in expected_app_ids
 except (OSError, KeyError, IndexError, AssertionError, ET.ParseError, json.JSONDecodeError) as error:
@@ -123,8 +123,8 @@ PY
 
 [[ -f "$APK" ]] || { echo "::error::$APK is missing"; exit 1; }
 "$AAPT" dump badging "$APK" > "$BADGING"
-grep -q "package: name='com.osratech.parent' versionCode='${BUILD_NUMBER}'" "$BADGING" || {
-  echo "::error::APK package/version does not match com.osratech.parent versionCode ${BUILD_NUMBER}"
+grep -q "package: name='com.osratech.osraparent' versionCode='${BUILD_NUMBER}'" "$BADGING" || {
+  echo "::error::APK package/version does not match com.osratech.osraparent versionCode ${BUILD_NUMBER}"
   exit 1
 }
 "$AAPT" dump permissions "$APK" > "$PERMISSIONS"

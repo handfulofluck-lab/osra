@@ -1,5 +1,9 @@
 name: iOS CI
 
+# A run started by hand says in its title whether it tested everything. scripts/full-test-gate.mjs counts only
+# "iOS CI (full)": a run with a test filter is evidence for one question, not for a merge. Other events keep GitHub's title.
+run-name: ${{ github.event_name == 'workflow_dispatch' && (inputs.swift_test_filter == '' && 'iOS CI (full)' || 'iOS CI (filtered)') || '' }}
+
 on:
   # The three server files are the iOS agent's contract with the API (pairing, alerts, request signing):
   # a server change that breaks the iPhone agent turns red on its own PR (5.5 PR A2, #372).
@@ -7,7 +11,7 @@ on:
   # `apps/parent-app/ios/**` stays in this list for one reason only: the Linux `identifiers` job below
   # checks the parent app's Runner.xcodeproj and its bundle ids too (`check-identifiers.py` rules 4 and 5),
   # and that check must still run when only the parent's iOS tree changes. The *macOS* jobs are the ones
-  # that cost 42 minutes on a two-line parent `Info.plist` edit, so they gate on the `scope` job instead:
+  # that cost 42 minutes on a two-line parent `Info.plist` edit, so they gate on the `plan` job instead:
   # they run only when something the child agent actually builds has changed (#1620, Codex 07:00).
   push:
     branches: [main]
@@ -15,6 +19,9 @@ on:
       - 'apps/child-ios/**'
       - 'apps/parent-app/ios/**'
       - '.github/workflows/ios-ci.yml'
+      - 'scripts/full-or-short.mjs'
+      - 'scripts/full-test-jobs.json'
+      - 'scripts/check-ci-paths.mjs'
       - 'services/api/src/routes/devices.ts'
       - 'services/api/src/routes/alerts.ts'
       - 'services/api/src/lib/internalAuth.ts'
@@ -23,6 +30,9 @@ on:
       - 'apps/child-ios/**'
       - 'apps/parent-app/ios/**'
       - '.github/workflows/ios-ci.yml'
+      - 'scripts/full-or-short.mjs'
+      - 'scripts/full-test-jobs.json'
+      - 'scripts/check-ci-paths.mjs'
       - 'services/api/src/routes/devices.ts'
       - 'services/api/src/routes/alerts.ts'
       - 'services/api/src/lib/internalAuth.ts'
@@ -67,51 +77,55 @@ jobs:
       - name: Check bundle ids, app group and Keychain group
         run: python3 apps/child-ios/scripts/check-identifiers.py
 
-  # #1620 (Codex 07:00): which changes actually need a Mac. A parent-only iOS edit must still run the
+  # #1620 (Codex 07:00): `reached` says which changes actually need a Mac. A parent-only iOS edit must still run the
   # `identifiers` job above — it checks the parent's Runner.xcodeproj — but it must not spend 42 macOS
   # minutes building and testing an agent it cannot affect. When the diff cannot be read, this says yes.
-  scope:
-    name: Does this change need the Mac?
+  # osra#2100 step C. An ordinary push to a pull request runs only the quick checks. The full tests run once a day for
+  # a changed branch (daily-full-tests.yml), on the head that is merged, on main, weekly, and always when a change
+  # touches more than ordinary source: scripts/full-or-short.mjs. By hand: gh workflow run ios-ci.yml --ref <branch>
+  plan:
+    name: Full tests or quick checks?
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      macos: ${{ steps.scope.outputs.macos }}
+      full: ${{ steps.plan.outputs.full }}
+      reached: ${{ steps.plan.outputs.reached }}
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
-      - id: scope
+          fetch-depth: ${{ github.event_name != 'workflow_dispatch' && 2 || 0 }}
+          filter: blob:none
+      - id: plan
         env:
           EVENT: ${{ github.event_name }}
+          BRANCH: ${{ github.ref_name }}
           BEFORE: ${{ github.event.before }}
+          FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+          WANTED: ${{ inputs.swift_test_filter != '' || inputs.ring_screenshots }}
+        run: node scripts/full-or-short.mjs ios-ci.yml
+
+  # The quick check of a short run: every Swift file can still be read. It costs one Linux minute. Types, builds and
+  # tests need the Mac and come with the full tests.
+  quick:
+    name: Quick iPhone check, not the full tests
+    needs: plan
+    if: needs.plan.outputs.full == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read every Swift file of the agent
         run: |
-          case "$EVENT" in
-            pull_request) BASE=HEAD^1 ;;
-            push) BASE=$BEFORE ;;
-            *)
-              echo "macos=true" >> "$GITHUB_OUTPUT"
-              echo "$EVENT run: the Mac jobs always run"
-              exit 0 ;;
-          esac
-          if ! git diff --name-only "$BASE" HEAD > "$RUNNER_TEMP/changed.txt"; then
-            echo "macos=true" >> "$GITHUB_OUTPUT"
-            echo "cannot diff against $BASE: running the Mac jobs rather than skipping them"
-            exit 0
-          fi
-          if grep -E '^apps/child-ios/|^services/api/src/(routes/devices|routes/alerts|lib/internalAuth)\.ts$|^[.]github/workflows/ios-ci[.]yml$' \
-              "$RUNNER_TEMP/changed.txt" > "$RUNNER_TEMP/macos-inputs.txt"; then
-            echo "macos=true" >> "$GITHUB_OUTPUT"
-            echo "agent inputs changed ($(wc -l < "$RUNNER_TEMP/macos-inputs.txt")), the first 20:"
-            head -20 "$RUNNER_TEMP/macos-inputs.txt"
-          else
-            echo "macos=false" >> "$GITHUB_OUTPUT"
-            echo "no agent input among $(wc -l < "$RUNNER_TEMP/changed.txt") changed file(s); the identifier check still ran"
-          fi
+          swiftc --version
+          git ls-files -z 'apps/child-ios/*.swift' > "$RUNNER_TEMP/files"
+          echo "$(tr -cd '\0' < "$RUNNER_TEMP/files" | wc -c) Swift files"
+          test -s "$RUNNER_TEMP/files"
+          xargs -0 -n 1 -P 4 swiftc -frontend -parse < "$RUNNER_TEMP/files"
 
   macos-core:
     name: Shared Swift package (macOS)
-    needs: scope
-    if: needs.scope.outputs.macos == 'true'
+    needs: plan
+    if: needs.plan.outputs.full == 'true' && needs.plan.outputs.reached == 'true'
     runs-on: macos-26
     timeout-minutes: 15
     steps:
@@ -144,6 +158,11 @@ jobs:
               if "/test" in line
           }
           required = {
+              # A replacement case must not mask a missing current pairing test (#2701).
+              "FamilyShieldAgentTests.AgentIdentityStoreTests/testEmptyInjectedKeyNeverProducesARequest",
+              "FamilyShieldAgentTests.AgentIdentityStoreTests/testTimeRequestChecksTheCurrentKeyOnEachTap",
+              "FamilyShieldAgentTests.RingControllerTests/testRingKeepsAPendingEventUntilTheKeyReturns",
+              "FamilyShieldAgentTests.SosTests/testResumeKeepsTheSameSosUntilItCanBeSigned",
               "FamilyShieldAgentTests.PairingTests/testNormalizeAddsSchemeAndTrimsSlashes",
               "FamilyShieldAgentTests.InternalSignerTests/testSignatureMatchesServerReferenceVector",
               "FamilyShieldAgentTests.RuleSyncTests/testDecodesTheServerShapeAndPicksTheBlockedApps",
@@ -205,7 +224,10 @@ jobs:
               "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testNothingButTheDailyLimitAloneDerivesATimeRequest",
               "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testAnyWindowActiveSeesBedtimeAcrossMidnightAndNothingOutsideIt",
               "FamilyShieldAgentTests.HelplinePolicy1811Tests/testExcludingHelplinesStripsExactAndSubdomainMatches",
-              "FamilyShieldAgentTests.HelplinePolicy1811Tests/testPauseInternetExceptionsCapsAtFiftyAndDeduplicates",
+              "FamilyShieldAgentTests.HelplinePolicy1811Tests/testDeviceShieldPauseAndPauseInternetDoNotExemptHelplineWebsites",
+              "FamilyShieldAgentTests.HelplinePolicy1811Tests/testCommandDrainerSeparatesLockAndPauseWebFilterAcrossCommandOrders",
+              "FamilyShieldAgentTests.HelplinePolicy1811Tests/testTwoStoreLiftOrdersAndFreshStandaloneLockAfterCompleteRelease",
+              "FamilyShieldAgentTests.HelplinePolicy1811Tests/testDeviceShieldPreservesFailureReadbacksAndPhoneRecovery",
               "FamilyShieldAgentTests.HelplinePolicy1811Tests/testBlocklistHelplinePackDecodesOnlyHelplines",
               # Renaming a rule-sync test still fails discovery if a replacement keeps the total at 476.
               "FamilyShieldAgentTests.RuleSyncTests/testFetchesHelplineExclusionsBeforeApplyingRules",
@@ -236,6 +258,11 @@ jobs:
               "FamilyShieldAgentTests.SosTests/testNoPositionNeverDelaysTheAlert",
               "FamilyShieldAgentTests.SosTests/testOfflineItWaitsAndGoesWhenTheConnectionReturns",
               "FamilyShieldAgentTests.SosTests/testAWaitingSosNeverGoesToAnotherFamily",
+              "FamilyShieldAgentTests.HelpRequestTests/testNothingIsSentBeforeTheTapAndNothingIsSentAgainByItself",
+              "FamilyShieldAgentTests.HelpRequestTests/testOnlyTheServersStoredMessageCountsAsSent",
+              "FamilyShieldAgentTests.HelpRequestTests/testANewPairingForgetsTheOldFamily",
+              "FamilyShieldAgentTests.KidsHomeEasierTests/testSosStaysFirst",
+              "FamilyShieldAgentTests.KidsHomeEasierTests/testParentSettingsStartClosedAndPairingAgainStillAsksForThePin",
           }
           missing = sorted(required - tests)
           if missing:
@@ -255,10 +282,32 @@ jobs:
           # #990 adds one case for a shield nobody confirmed (525 -> 526).
           # #2030 adds 14 cases for an SOS that iOS froze (526 -> 540).
           # #2030 adds five cases for an SOS answer after a relaunch (540 -> 545).
+          # #2030 adds three cases for an SOS saved at the press (545 -> 548).
+          # #2100 adds three cases for a position the iPhone calls invalid (548 -> 551).
+          # #2288 adds five cases for Apple's adult filter (551 -> 556).
+          # #2100 adds seven cases for "Precise Location" switched off (556 -> 563).
+          # #2100 adds one case for the state of "Precise Location" in the report (563 -> 564).
+          # #1627 adds 13 cases for school hours and routines on an iPhone (564 -> 577).
+          # The step-by-step setup (#2116) adds six setup-order, missing-permission and restart cases (577 -> 583).
+          # The SOS button in a reopened setup adds one case (583 -> 584).
+          # #2031 adds 17 Ask-for-help cases (584 -> 601).
+          # #1627 adds seven cases for the always-open apps (601 -> 608).
+          # #1108 adds fourteen cases for a parent PIN set from the Parent app (608 -> 622).
+          # #1179 adds seven child home and block screen cases (622 -> 629).
+          # #1179 adds two cases for the location line (629 -> 631).
+          # #1806 adds two cases for the alarms of earlier rings (631 -> 633).
+          # Its Stop half adds fourteen: what a Stop finds and what is still being set (633 -> 647).
+          # Two more for the number of a ring that iOS is still being asked for (647 -> 649).
+          # Four for a Stop that names a ring while it is still being set (649 -> 653).
+          # Eleven for a Stop or a newer ring while an older start still waits (653 -> 664).
+          # The parent PIN: four cases for the wait after wrong tries (#2081), fifteen for a locked phone (#2024) (664 -> 683).
+          # #1811 follow-up (#1892#7696226355) adds three Lock/Pause command-order, lift-order, fresh-Lock, and failure-readback cases (683 -> 686).
+          # #2248 adds thirty-eight cases for the phone that locks itself again after the parent PIN (686 -> 724).
+          # #2701 adds four current pairing cases (724 -> 728).
           # The exact count catches a suite that silently stops being discovered.
-          if len(tests) != 545:
-              print(f"macOS test count changed: expected 545, discovered {len(tests)}", file=sys.stderr)
-          if missing or len(tests) != 545:
+          if len(tests) != 728:
+              print(f"macOS test count changed: expected 728, discovered {len(tests)}", file=sys.stderr)
+          if missing or len(tests) != 728:
               print("Discovered macOS test identifiers:", *sorted(tests), sep="\n", file=sys.stderr)
               sys.exit(1)
           print(f"macOS portable tests discovered: {len(tests)}; pairing, signer, rules, strings and #882 wording present")
@@ -295,7 +344,18 @@ jobs:
 
       - name: Test the Mac agent
         working-directory: apps/child-ios/MacAgent
+        env:
+          # #2032: the menu tests draw every SOS state in seven languages; the Bureaus review those pictures.
+          OSRA_MENU_PICTURES: ${{ runner.temp }}/mac-menu-pictures
         run: swift test
+
+      - name: Keep the pictures of the OSRA menu
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-menu-pictures-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/mac-menu-pictures
+          if-no-files-found: error
+          retention-days: 7
 
       # Mac step (iii), #988: the signed route is a system extension inside a host app, which SwiftPM cannot
       # produce. This compiles that layout — the host's activation delegate, the extension's entry point, the
@@ -326,9 +386,9 @@ jobs:
 
   test-ios:
     name: Build & Test iOS Agent (Simulator + SwiftPM + app with extensions)
-    # #1620: only when something the agent builds has changed (see `scope`).
-    needs: scope
-    if: needs.scope.outputs.macos == 'true'
+    # #1620: only when something the agent builds has changed (see `plan`).
+    needs: plan
+    if: needs.plan.outputs.full == 'true' && needs.plan.outputs.reached == 'true'
     # The newest image: App Store uploads reject apps built with an old SDK.
     runs-on: macos-26
     # #1582 ring tests pushed this job past 30 minutes on main (c35cf75e: every step ran, the final bundle check was cut).
@@ -559,6 +619,13 @@ jobs:
         run: |
           DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for r,l in d.items() if "iOS" in r for x in l if x["name"].startswith("iPhone")))')"
           echo "Simulator: $DEVICE_ID"
+          # The launch step left its test runner on the simulator. Replacing it here twice made the simulator run the
+          # tests from the copy it was already deleting: the text bundle was gone at the first `L10n.tr` and the runner
+          # crashed (runs 52353595775 and 52792298903). With nothing to replace, there is no old copy to run from.
+          xcrun simctl bootstatus "$DEVICE_ID" -b
+          RUNNER=com.osratech.child.UITests.xctrunner
+          APPS="$(xcrun simctl listapps "$DEVICE_ID")"
+          if grep -qF "$RUNNER" <<<"$APPS"; then xcrun simctl uninstall "$DEVICE_ID" "$RUNNER"; else echo "no test runner to remove"; fi
           xcodebuild test \
             -project OSRAAgent.xcodeproj \
             -scheme OSRAAgentUI \
@@ -590,8 +657,8 @@ jobs:
   live-api:
     name: iOS agent against the real API (macOS runner)
     # #1620: same gate as the other Mac jobs; a parent-only iOS change never reaches this API run.
-    needs: scope
-    if: needs.scope.outputs.macos == 'true'
+    needs: plan
+    if: needs.plan.outputs.full == 'true' && needs.plan.outputs.reached == 'true'
     runs-on: macos-26
     timeout-minutes: 30
     env:
@@ -740,7 +807,7 @@ jobs:
     needs: test-ios
     if: inputs.ring_screenshots
     runs-on: macos-26
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -777,10 +844,31 @@ jobs:
                 -derivedDataPath .build/ringScreenshotData \
                 -testLanguage "$LANGUAGE" \
                 -only-testing:OSRAAgentHostedTests/RingScreenshotsTests \
-                -only-testing:OSRAAgentHostedTests/SosScreenshotsTests
+                -only-testing:OSRAAgentHostedTests/SosScreenshotsTests \
+                -only-testing:OSRAAgentHostedTests/AlwaysOpenScreenshotsTests
           done
           test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'ring-*.png' | wc -l)" -eq 8
-          test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'sos-*.png' | wc -l)" -eq 26
+          test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'sos-*.png' | wc -l)" -eq 30
+          test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'pin-*.png' | wc -l)" -eq 42
+          test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'help-*.png' | wc -l)" -eq 92
+          test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'kids-*.png' | wc -l)" -eq 26
+          test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'apps-*.png' | wc -l)" -eq 12
+      - name: Capture the setup pages in all seven languages
+        working-directory: apps/child-ios
+        run: |
+          DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for r,l in d.items() if "iOS" in r for x in l if x["name"].startswith("iPhone")))')"
+          for LANGUAGE in en ar tr id ms fr ur; do
+            TEST_RUNNER_OSRA_SETUP_SCREENSHOT_DIR="$RUNNER_TEMP/ring-screenshots" \
+            TEST_RUNNER_OSRA_SETUP_SCREENSHOT_LANGUAGE="$LANGUAGE" \
+              xcodebuild test \
+                -project OSRAAgent.xcodeproj \
+                -scheme OSRAAgent \
+                -destination "id=$DEVICE_ID" \
+                -derivedDataPath .build/ringScreenshotData \
+                -testLanguage "$LANGUAGE" \
+                -only-testing:OSRAAgentHostedTests/SetupScreenshotsTests
+          done
+          test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'setup-*.png' | wc -l)" -eq 126
       - name: Upload the hosted screenshots
         uses: actions/upload-artifact@v4
         with:
