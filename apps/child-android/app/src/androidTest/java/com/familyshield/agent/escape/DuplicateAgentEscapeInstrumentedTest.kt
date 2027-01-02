@@ -6,6 +6,8 @@ import android.widget.Button
 import android.widget.EditText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiScrollable
@@ -21,6 +23,7 @@ import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.security.DeviceAdminManager
 import com.familyshield.agent.security.GuardianAdminReceiver
 import com.familyshield.agent.security.TamperGuardActivity
+import com.familyshield.agent.security.TamperState
 import com.familyshield.agent.setup.PairingActivity
 import com.familyshield.agent.setup.SetupCompletionStore
 import dagger.hilt.android.EntryPointAccessors
@@ -154,6 +157,27 @@ class DuplicateAgentEscapeInstrumentedTest {
 
     private fun unlockPinGateIfShown(ownPkg: String, pinTitle: String, continueText: String) {
         if (device.wait(Until.hasObject(By.pkg(ownPkg).text(pinTitle)), 2_500L) != true) return
+        var resumedGuard: TamperGuardActivity? = null
+        instrumentation.runOnMainSync {
+            resumedGuard = ActivityLifecycleMonitorRegistry.getInstance()
+                .getActivitiesInStage(Stage.RESUMED)
+                .filterIsInstance<TamperGuardActivity>()
+                .firstOrNull()
+        }
+        val guard = resumedGuard
+        if (guard != null) {
+            EscapeTestSupport.awaitActivityDestroyed(app, TamperGuardActivity::class.java) {
+                instrumentation.runOnMainSync {
+                    val input = EscapeTestSupport.findViews(guard.window.decorView, EditText::class.java).single()
+                    val continueBtn = EscapeTestSupport.findViews(guard.window.decorView, Button::class.java)
+                        .first { it.text.toString() == continueText }
+                    input.setText(EscapeTestSupport.validTestCode())
+                    continueBtn.performClick()
+                }
+            }
+            device.wait(Until.gone(By.pkg(ownPkg).text(pinTitle)), 5_000L)
+            return
+        }
         val input = device.wait(Until.findObject(By.pkg(ownPkg).clazz(EditText::class.java)), 3_000L)
         val btn = device.wait(Until.findObject(By.pkg(ownPkg).text(continueText)), 3_000L)
         if (input != null && btn != null) {
@@ -239,22 +263,27 @@ class DuplicateAgentEscapeInstrumentedTest {
             siblingOpened,
         )
 
-        // 2b. Ahmed 8302127414 condition 2: while the sibling removal exception is active,
-        //     opening Android App Info for the STAYING app must still raise TamperGuardActivity (PIN).
+        // 2b. Ahmed 8302127414 condition 2: the PIN above opened its usual two minutes.
+        //     End only those two minutes so the removal window alone is active — opening Android
+        //     App Info for the staying app must still raise TamperGuardActivity (PIN).
+        TamperState.grantGrace(app, 0L)
         assertTrue(
-            "Removal grace must be active for $SIBLING_PKG right after 'Open other app'",
+            "The removal window must still be on for $SIBLING_PKG",
             DuplicateAgentRemovalGrace.isGrantedFor(SIBLING_PKG),
         )
         EscapeTestSupport.runShell(
             instrumentation,
             "am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:$ownPkg",
         )
+        val asked = device.wait(Until.hasObject(By.pkg(ownPkg).text(pinTitle)), 8_000L) == true
         assertTrue(
             "Condition 2: App Info of the staying app ($ownPkg) must still raise the PIN gate while sibling removal grace is active " +
                 "(front=${device.currentPackageName}, focus=${EscapeTestSupport.focusSummary(instrumentation)})",
-            device.wait(Until.hasObject(By.pkg(ownPkg).text(pinTitle)), 8_000L) == true,
+            asked,
         )
-        device.pressHome()
+        device.pressBack()
+        device.wait(Until.gone(By.pkg(ownPkg).text(pinTitle)), 5_000L)
+        EscapeTestSupport.runShell(instrumentation, "am force-stop com.android.settings")
         device.waitForIdle()
 
         // 3. Open Android App Info for the sibling via shell `am start` (bypasses Android 14 BAL
