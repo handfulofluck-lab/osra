@@ -3102,3 +3102,11 @@ again, no stored choice, a damaged map or value, both names of X, and a batch wi
 
 On a real phone: open a chat of a watched app, take the phone offline, switch the app off in the Parent app, write a
 test message, and go online again. No alert comes.
+
+### Website illustrations for Maya’s day (#2659)
+
+Run `python3 scripts/site/art/check_recipes.py` from the repository root.
+All 100 combinations of scene, supported layout, language and draft or final
+settings must pass. This uses stand-ins for the Blender drawing functions.
+Follow the [artwork instructions](../scripts/site/art/README.md) for the
+separate visual review of the renders with the English and Arabic pages.
