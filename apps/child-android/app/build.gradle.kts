@@ -134,7 +134,7 @@ android {
         // `com.familyshield.agent`, so hundreds of source files, proguard's class-name keeps and the
         // manifest component names are untouched. `EssentialPackages.OWN_PACKAGE` derives from this
         // value, so the agent cannot stop recognising itself.
-        applicationId = "com.osratech.child"
+        applicationId = "com.osratech.osrakids"
         minSdk = 26
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -313,7 +313,9 @@ android {
             // never be handed a Full artefact, and the two can carry different signing keys. `namespace` and the
             // Kotlin packages are untouched, and `EssentialPackages.OWN_PACKAGE` derives from
             // `BuildConfig.APPLICATION_ID`, so the agent still recognises itself.
-            applicationIdSuffix = ".full"
+            // Written out, not a suffix: the Play edition got an ID of its own (osra#442), and a Full app that
+            // changed its ID could never update the ones already installed.
+            applicationId = "com.osratech.child.full"
             versionNameSuffix = "-full"
             // ADR-0039 D2: the Full key, and only the Full key. `buildTypes.release` cannot see the flavour, so
             // the choice is made here rather than in a variant hook that AGP 8 makes read-only.

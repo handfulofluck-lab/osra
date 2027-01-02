@@ -264,11 +264,11 @@ if ($Human) {
 
 $adb = "C:\KARIM\tools\android-sdk\platform-tools\adb.exe"
 $S = "R5CW116Y6GF"
-$PKG = "com.osratech.child"
+$PKG = "com.osratech.osrakids"
 # 2026-10-29 (decision 2B): the installed package moved to com.osratech.child while the *class* keeps
 # the old namespace, so the relative `pkg/.security.X` form no longer resolves — adb would look for
 # com.osratech.child.security.GuardianAdminReceiver, which does not exist. Spell the FQCN out.
-$ADMIN = "com.osratech.child/com.familyshield.agent.security.GuardianAdminReceiver"
+$ADMIN = "com.osratech.osrakids/com.familyshield.agent.security.GuardianAdminReceiver"
 . (Join-Path $PSScriptRoot "classify-build.ps1")   # the build kind is recorded with every run (issue #178)
 $BASE = $Base
 if (-not (Test-Path $Out)) { New-Item -ItemType Directory -Force $Out | Out-Null }
