@@ -40,9 +40,13 @@ import com.familyshield.agent.enforcement.EssentialPackages
 import com.familyshield.agent.enforcement.FilterRecoveryPolicy
 import com.familyshield.agent.enforcement.IncomingRingWindow
 import com.familyshield.agent.enforcement.LockEnforcementPolicy
+import com.familyshield.agent.enforcement.LockRebindProcessSettle
+import com.familyshield.agent.enforcement.LockRebindSettleGate
+import com.familyshield.agent.enforcement.LockRebindSettlePolicy
 import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.enforcement.OverlayRetryBudget
 import com.familyshield.agent.enforcement.OwnPages
+import com.familyshield.agent.enforcement.UnlockRulesHoldPolicy
 import com.familyshield.agent.enforcement.PackageFacts
 import com.familyshield.agent.enforcement.RetryDecision
 import com.familyshield.agent.enforcement.VisibleBlockStep
@@ -725,8 +729,9 @@ class AccessibilityMonitorService : AccessibilityService() {
         rules.addRulesChangedListener(rulesChanged)
         runCatching { application.registerActivityLifecycleCallbacks(lockFocus) }
         activeInstance = this
-        // A bind after USER_PRESENT missed the broadcast; run the same keyguard-gated check once now.
-        onUserPresentLockCheck()
+        // A bind after USER_PRESENT missed the broadcast; run the same keyguard-gated check once now. #1085: a stored
+        // manual lock is first settled with the server, so a lock the parent already lifted does not come back here.
+        settleStoredLockOnRebind()
         scheduleBedtimeBoundaryTick()
     }
 
@@ -2507,7 +2512,8 @@ class AccessibilityMonitorService : AccessibilityService() {
     }
 
     private fun raiseLockForShadeHome(slot: E06ShadeDiagnostics.TraceSlot) {
-        val mode = effectiveLockMode()
+        // #1085: the same one gate as every raise path.
+        val mode = lockModeToRaise() ?: return
         if (!LockEnforcementPolicy.isLockingMode(mode)) return
         // Do not stamp lastReraiseMs here: a late-landing GLOBAL_ACTION_HOME can surface the launcher
         // 200-450 ms later, and stamping lastReraiseMs triggers the 700 ms RERAISE_DEBOUNCE_MS in
@@ -3476,8 +3482,71 @@ class AccessibilityMonitorService : AccessibilityService() {
         return null
     }
 
+    /**
+     * #1085 (osra-security#76, 7136981278; lead 8244836921 and 8245448905; Ahmed's key conditions 8245075024,
+     * 8245363689 and 8245715530): a manual lock the parent already lifted must not come back when the accessibility
+     * service starts again. The settle belongs to the process ([LockRebindProcessSettle]): whichever comes first, a
+     * process start or this service start, opens the one gate ([LockRebindSettleGate]) and asks the server once for
+     * the process. This start hands the raise to it (waiting at most one second, showing now, taking the gate over,
+     * or already running and about to raise at its bound or lift on the answer) and then always goes through the
+     * gated raise: during the settle [onUserPresentLockCheck] returns the rule-based lock (bedtime) at once, or
+     * nothing for the parent's Lock (Ahmed 8246208754 point 2); otherwise it raises as today.
+     */
+    private fun settleStoredLockOnRebind() {
+        LockRebindProcessSettle.onServiceStart(this)
+        onUserPresentLockCheck()
+    }
+
+    /** The rule-based lock that holds without the parent's manual Lock (bedtime, or none). */
+    private fun ruleLockModeWithoutManual(): String = BedtimeLockOverrideStore.ruleModeWithoutManualLock(
+        context = this,
+        rules = rules,
+        settings = settings,
+        consent = consentState,
+        setupIncompleteOverride = requiredGrantsIncompleteForPairedDevice(),
+    )
+
+    /**
+     * #1085: the mode to raise now — the one gate every raise path in this service asks. Outside a settle, and for
+     * every mode that is not the parent's manual Lock, this is [effectiveLockMode]. While the stored manual lock is
+     * being settled, the parent's Lock is held back (null), but a rule-based lock that holds without it (bedtime) is
+     * raised at once.
+     */
+    private fun lockModeToRaise(): String? {
+        val effective = effectiveLockMode()
+        if (!LockRebindSettleGate.isSettling() || effective != LockActivity.MODE_LOCKED) return effective
+        val withoutManual = runCatching { ruleLockModeWithoutManual() }.getOrNull() ?: return null
+        return LockRebindSettlePolicy.raiseMode(effective, withoutManual, settling = true)
+    }
+
+    /**
+     * #1085: a late answer says the stored lock it was asked about was lifted. A lock stored since (a newer Lock) is
+     * not ours to take down. If a rule-based lock still holds without the parent's Lock (bedtime), it is raised at
+     * once and stays; otherwise a showing overlay is dismissed.
+     */
+    private fun dismissLateLiftedLock() {
+        if (UnlockRulesHoldPolicy.isWaiting()) return
+        if (LockState.mode(this) == LockActivity.MODE_LOCKED) return
+        // #1445 decides bedtime for a handled Unlock (it suppresses the matching window); after the lift the rule
+        // mode comes back only when it still holds without the parent's Lock.
+        val ruleLock = runCatching { ruleLockModeWithoutManual() }.getOrNull()
+        if (ruleLock != null && LockEnforcementPolicy.isLockingMode(ruleLock)) {
+            onUserPresentLockCheck()
+            return
+        }
+        if (!LockActivity.isShowing) return
+        runCatching {
+            startActivity(
+                Intent(this, LockActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra(LockActivity.EXTRA_MODE, LockActivity.MODE_UNLOCK),
+            )
+        }
+    }
+
     private fun onUserPresentLockCheck() {
-        val mode = effectiveLockMode()
+        // #1085: the same one gate as every raise path.
+        val mode = lockModeToRaise() ?: return
         if (!LockEnforcementPolicy.isLockingMode(mode)) return
         if (getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true) return
         lockRetryBudget.reset()
@@ -3530,7 +3599,9 @@ class AccessibilityMonitorService : AccessibilityService() {
 
     /** [ownPageUnknown] = the page of ours in front isn't Lock's, whatever its last name was. */
     private fun enforceLockState(snapshot: WindowSnapshot, fallbackPackage: String?, ownPageUnknown: Boolean = false) {
-        val mode = effectiveLockMode()
+        // #1085: the one gate — while the stored manual lock is being settled, it waits, but a rule-based lock
+        // (bedtime) that holds without it is raised at once.
+        val mode = lockModeToRaise() ?: return
         if (!LockEnforcementPolicy.isLockingMode(mode)) {
             clearLockBackstop()
             return
@@ -3769,6 +3840,25 @@ class AccessibilityMonitorService : AccessibilityService() {
 
         @Volatile
         private var activeInstance: AccessibilityMonitorService? = null
+
+        /**
+         * #1085: the process-owned settle ([com.familyshield.agent.enforcement.LockRebindProcessSettle]) raises the
+         * stored lock through the bound service when it is running, on the main thread; false when no service is bound.
+         */
+        internal fun raiseStoredLockNow(): Boolean {
+            val svc = activeInstance ?: return false
+            if (!isRunning) return false
+            svc.onUserPresentLockCheck()
+            return true
+        }
+
+        /** #1085: a late answer lifts the shown lock through the bound service, on the main thread. */
+        internal fun dismissLateLiftedNow(): Boolean {
+            val svc = activeInstance ?: return false
+            if (!isRunning) return false
+            svc.dismissLateLiftedLock()
+            return true
+        }
 
         /**
          * Issue #1183 after-test follow-up: pauses active non-always-allowed media sessions when

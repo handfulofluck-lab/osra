@@ -76,6 +76,7 @@ import com.familyshield.agent.enforcement.LockEnforcementPolicy
 import com.familyshield.agent.enforcement.LockScreenPolicy
 import com.familyshield.agent.enforcement.LockPeriodTracker
 import com.familyshield.agent.enforcement.LockState
+import com.familyshield.agent.enforcement.UnlockRulesHoldPolicy
 import com.familyshield.agent.network.DeviceUnlinker
 import dagger.hilt.android.EntryPointAccessors
 
@@ -157,6 +158,10 @@ object LockSosReturnPolicy {
  */
 class LockActivity : ComponentActivity() {
 
+    /** The mode the page is drawn with now; on resume a different effective mode redraws it (new reason). */
+    @Volatile
+    private var shownMode: String? = null
+
     private val allowedAppsState = mutableStateOf<List<AlwaysAllowedShortcut>>(emptyList())
     private val callParentChoices = mutableStateOf<List<ParentCallContactDto>>(emptyList())
     private val showNoParentNumberDialog = mutableStateOf(false)
@@ -174,7 +179,13 @@ class LockActivity : ComponentActivity() {
                 // Intercept and swallow back press: lock/pause overlay cannot be dismissed by child (AND-05)
             }
         })
+        activeInstance = this
         applyMode(intent)
+    }
+
+    override fun onDestroy() {
+        if (activeInstance === this) activeInstance = null
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -190,7 +201,30 @@ class LockActivity : ComponentActivity() {
      */
     private fun currentEffectiveMode(): String {
         val manual = LockState.mode(this)
-        if (LockEnforcementPolicy.isLockingMode(manual) && manual != MODE_BEDTIME) return manual
+        // #2610 repair (Codex 8253967797 point 1, lead 8253770826): the page decides like the gate, at its start,
+        // at a new intent and when it comes back. A stored parent Lock that is NOT the lock the live settle is
+        // about stays authoritative (the original short path, no extra rule lookup). Only when its identity is the
+        // settling target is the manual Lock held back, and then the rule-only lookup decides (bedtime or none).
+        if (LockEnforcementPolicy.isLockingMode(manual) && manual != MODE_BEDTIME) {
+            val storedIdentity = com.familyshield.agent.enforcement.LockRebindSettlePolicy.identity(
+                manual, LockState.sinceMs(this), LockState.issuedAtMs(this),
+            )
+            val target = com.familyshield.agent.enforcement.LockRebindSettleGate.currentTargetIdentity()
+            if (target != null && storedIdentity == target) {
+                val rule = runCatching {
+                    val ep = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
+                    com.familyshield.agent.enforcement.BedtimeLockOverrideStore.ruleModeWithoutManualLock(
+                        context = this,
+                        rules = ep.ruleRepository(),
+                        settings = ep.agentSettings(),
+                        consent = ep.consentState(),
+                    )
+                }.getOrElse { LockState.MODE_NONE }
+                return LockScreenPolicy.heldBackDisplayMode(manual, storedIdentity, target, rule)
+                    ?: LockState.MODE_NONE
+            }
+            return manual
+        }
         return runCatching {
             val ep = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
             com.familyshield.agent.enforcement.BedtimeLockOverrideStore.resolveEffectiveMode(
@@ -236,12 +270,19 @@ class LockActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (UnlockRulesHoldPolicy.isWaiting()) return
         // Issue #233 review (F2) / #1445: an instance restored from Recents may still be drawing a
         // mode the parent already cleared or a bedtime window that ended. The effective lock mode
         // (manual LockState or active scheduled bedtime) is the truth.
         val decision = LockScreenPolicy.resolve(currentEffectiveMode(), intent.getStringExtra(EXTRA_MODE))
         if (decision !is LockScreenPolicy.Decision.Show) finish()
-        else allowedAppsState.value = loadAlwaysAllowedShortcuts(decision.mode)
+        else {
+            allowedAppsState.value = loadAlwaysAllowedShortcuts(decision.mode)
+            // #2610 repair (Codex 8253967797 point 1): the visible reason is refreshed on resume too — a page that
+            // went up as the parent's Lock while a settle held it back, or as bedtime when the lock is due again,
+            // is redrawn from the same effective decision (never from the intent alone).
+            if (decision.mode != shownMode) applyMode(intent)
+        }
     }
 
     override fun onUserLeaveHint() {
@@ -279,6 +320,9 @@ class LockActivity : ComponentActivity() {
                     return
                 }
                 allowedAppsState.value = loadAlwaysAllowedShortcuts(decision.mode)
+                shownMode = decision.mode
+                // Fixed word only (the mode name), no child or family data: what the screen shows, for the A33 row.
+                runCatching { android.util.Log.i("LockActivity", "shown mode=${decision.mode}") }
                 setContent {
                     val darkTheme = isSystemInDarkTheme()
                     SideEffect {
@@ -482,6 +526,36 @@ class LockActivity : ComponentActivity() {
         internal fun onStartedVisible() = visible.started()
 
         internal fun onStoppedVisible() = visible.stopped()
+
+        /** The running instance, for the in-place refresh of a held Unlock (#2610 F); main thread only. */
+        @Volatile
+        private var activeInstance: LockActivity? = null
+
+        /**
+         * #2610 F (Codex 8261322483 points 1–3): the held Unlock completes **in place** on the page that is still
+         * in front — the stored state is re-read the way onResume reads it: bedtime redraws the same page, nothing
+         * holding finishes it. Nothing is launched and no task is brought to the front; a page paused for the
+         * dialer or SOS (it still counts as showing between onPause and onStop) or stopped behind the phone's own
+         * keyguard is left alone and its own onResume decides when it comes back. No keyguard dismissal is asked.
+         * Main thread only. Returns true when the page acted.
+         */
+        internal fun refreshHeldPage(): Boolean {
+            val self = activeInstance ?: return false
+            val resumed = self.lifecycle.currentState == androidx.lifecycle.Lifecycle.State.RESUMED
+            val keyguardLocked = self.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
+            if (!com.familyshield.agent.enforcement.UnlockRulesHoldPolicy.mayCompleteInPlace(
+                    pageResumed = resumed,
+                    keyguardLocked = keyguardLocked,
+                )
+            ) return false
+            val mode = self.currentEffectiveMode()
+            if (!com.familyshield.agent.enforcement.LockEnforcementPolicy.isLockingMode(mode)) {
+                self.finish()
+                return true
+            }
+            if (mode != self.shownMode) self.applyMode(self.intent)
+            return true
+        }
     }
 }
 

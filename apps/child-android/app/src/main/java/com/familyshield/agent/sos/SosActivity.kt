@@ -137,8 +137,27 @@ class SosActivity : ComponentActivity() {
      * page that blocks the phone while Location is off.
      */
     private fun returnToBlockingPage() {
-        val manual = LockState.mode(this)
-        val bedtime = runCatching {
+        val storedManual = LockState.mode(this)
+        val ruleMode = runCatching {
+            val ep = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
+            BedtimeLockOverrideStore.ruleModeWithoutManualLock(
+                context = this,
+                rules = ep.ruleRepository(),
+                settings = ep.agentSettings(),
+                consent = ep.consentState(),
+            )
+        }.getOrDefault(storedManual)
+        val identity = com.familyshield.agent.enforcement.LockRebindSettlePolicy.identity(
+            storedManual, LockState.sinceMs(this), LockState.issuedAtMs(this),
+        )
+        val target = com.familyshield.agent.enforcement.LockRebindSettleGate.currentTargetIdentity()
+        // #2610 repair (Ahmed 8254373633): the SOS return compares identities exactly as the page does — only the
+        // Lock the running settle is about is held back; a newer Lock stored during the wait is returned at once.
+        val heldBack = com.familyshield.agent.enforcement.LockScreenPolicy.heldBackDisplayMode(
+            storedManual, identity, target, ruleMode,
+        )
+        val manual = heldBack ?: storedManual
+        val bedtime = if (heldBack != null) ruleMode else runCatching {
             val ep = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
             BedtimeLockOverrideStore.resolveEffectiveMode(
                 context = this,
@@ -146,7 +165,7 @@ class SosActivity : ComponentActivity() {
                 settings = ep.agentSettings(),
                 consent = ep.consentState(),
             )
-        }.getOrDefault(manual)
+        }.getOrDefault(ruleMode)
         val returnMode = LockSosReturnPolicy.returnModeFor(
             manualMode = manual,
             bedtimeEffectiveMode = bedtime,

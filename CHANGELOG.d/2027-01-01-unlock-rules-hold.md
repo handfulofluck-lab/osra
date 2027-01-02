@@ -1,0 +1,1 @@
+- The lock page stays in place while an Unlock waits for the phone's rules. A newer Lock takes over at once, and the wait ends by the running clock even if its answer never comes.

@@ -19,6 +19,7 @@ import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.ConsentState
 import com.familyshield.agent.data.ProtectionEnd
 import com.familyshield.agent.data.RuleRepository
+import com.familyshield.agent.enforcement.UnlockRulesHoldPolicy
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.CommandAckDto
 import com.familyshield.agent.security.EnforceabilityPolicy
@@ -59,6 +60,8 @@ class CommandDispatcher @Inject constructor(
     private val positions: PositionUploads,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val unlockHoldSeq = java.util.concurrent.atomic.AtomicLong(0)
     private var windDownJob: Job? = null
     internal var beforeLockState: () -> Unit = {}
     private val ackSender = CommandAckSender(
@@ -271,13 +274,13 @@ class CommandDispatcher @Inject constructor(
         serverClock: ServerClock?,
     ): CommandOutcome =
         when (type) {
-            "lock" -> lock()
+            "lock" -> lock(issuedAtIso)
             "unlock" -> unlock(issuedAtIso = issuedAtIso)
             // #1445 (Claude 7370842551): legacy `resume` clears any leftover manual overlay ONLY
             // and never lifts an active scheduled bedtime lock; only an explicit parent `unlock`
             // issued during tonight's bedtime window suppresses it. Full-screen `pause` was retired
             // by Bureau decision (#1454 item 5).
-            "resume" -> resume()
+            "resume" -> resume(issuedAtIso)
             "ring" -> { ring(); CommandOutcome.Applied() }
             "sos_clear" -> { sosClear(); CommandOutcome.Applied() }
             "stop_ring" -> { Ringer.stop(context, RingPolicy.StopSource.PARENT_COMMAND); CommandOutcome.Applied() }
@@ -636,11 +639,19 @@ class CommandDispatcher @Inject constructor(
         }
     }
 
-    private fun lock(): CommandOutcome {
+    private fun lock(issuedAtIso: String? = null): CommandOutcome {
+        // #2610 F: a newer Lock is the parent's newer word over any held Unlock completion (Codex 8261322483 point 2).
+        unlockHoldSeq.incrementAndGet()
+        UnlockRulesHoldPolicy.cancel()
         // ADR-0010: a real screen lock when admin/owner permits it; the overlay stays up either way
         // so the child sees the "locked by your parent" screen and cannot swipe back to their apps.
         beforeLockState()
-        com.familyshield.agent.enforcement.LockState.set(context, LockActivity.MODE_LOCKED)
+        // #1085: the server issue time is kept with the lock, so an Unlock older than this Lock lifts nothing.
+        com.familyshield.agent.enforcement.LockState.set(
+            context,
+            LockActivity.MODE_LOCKED,
+            issuedAtMs = commandIssuedAtMs(issuedAtIso),
+        )
         reportLockPeriod(com.familyshield.agent.enforcement.LockPeriodTracker.start(context, LockActivity.MODE_LOCKED))
         val adminLocked = deviceAdmin.lockNow()
         val outcome = EnforceabilityPolicy.lockOutcome(
@@ -679,37 +690,143 @@ class CommandDispatcher @Inject constructor(
      * worked, telling the parent the phone was still covered.
      */
     private fun unlock(issuedAtIso: String? = null): CommandOutcome {
+        // #1085: an Unlock older than the manual Lock stored now lifts nothing; a newer Lock stands.
+        if (!unlockMayLift(issuedAtIso)) return CommandOutcome.Refused(CommandAckPolicy.REASON_UNLOCK_OLDER_THAN_LOCK)
         // #1445 + osra-security#118: suppress tonight's bedtime lock ONLY for an explicit `unlock`
         // whose server issue timestamp (`ts`) falls inside the same active bedtime window.
-        com.familyshield.agent.enforcement.BedtimeLockPolicy.bedtimeWindowToSuppressOnUnlock(
-            ruleSet = rules.cachedRules(),
+        // One read of the cached rules for the readiness flag and the decision, so both describe the same sample.
+        val cachedRules = rules.cachedRules()
+        val rulesReady = cachedRules != null
+        val handledAt = java.time.ZonedDateTime.now()
+        val windowId = com.familyshield.agent.enforcement.BedtimeLockPolicy.bedtimeWindowToSuppressOnUnlock(
+            ruleSet = cachedRules,
             commandType = "unlock",
             issuedAtIso = issuedAtIso,
-            handledAt = java.time.ZonedDateTime.now(),
-        )?.let { windowId ->
+            handledAt = handledAt,
+        )
+        windowId?.let { windowId ->
             com.familyshield.agent.enforcement.BedtimeLockOverrideStore.suppress(context, windowId)
         }
+        // Booleans only, no command data: was the command handled (a refusal is logged above), were rules ready,
+        // did the two instants resolve to the same active window — separates a refused command, a missed
+        // suppression and a wrong first screen (Codex 8253967797 point 3). A missing cache is not kept for later:
+        // late rules stay out of this change (lead 8254016351 point 3).
+        Log.i(TAG, "unlock decision rulesReady=$rulesReady sameWindow=${windowId != null}")
+        // #2610 F (lead 8259396986, 31 Dec 20:19): with no rules cached yet, closing the page at once shows the
+        // screen behind it (OSRA's own "My day") until the rules arrive and the bedtime page is raised. Keep the
+        // Lock page up until the rules are read — [UnlockRulesHoldPolicy.HOLD_MS] — then the page still in front
+        // re-reads the stored state in place (bedtime redraws it; nothing holding finishes it). No late
+        // suppression: the decision above stays the one from the rules cached when the unlock was handled.
+        if (UnlockRulesHoldPolicy.hold(rulesReady, LockActivity.isShowing)) return holdLockPageUntilRulesRead()
         return clearManualOverlay()
     }
 
+    /**
+     * #2610 F: the manual Lock is lifted now (state cleared, its period ended) but the shown Lock page is kept
+     * until the rules are read, so the child never sees the screen behind it for a moment before bedtime.
+     * Bounded by [UnlockRulesHoldPolicy.HOLD_MS] from the Unlock; the completion ([completeHeldUnlock]) acts in
+     * place on the page still in front only — nothing is launched, no task is brought to the front.
+     */
+    private fun holdLockPageUntilRulesRead(): CommandOutcome {
+        // Codex 8261322483 point 2: one token per accepted lift/clear; a newer Unlock, a newer Lock or another
+        // lift increments it, so only the newest hold can complete. Two held Unlocks give one completion.
+        val token = unlockHoldSeq.incrementAndGet()
+        val startedAtMs = android.os.SystemClock.elapsedRealtime()
+        UnlockRulesHoldPolicy.begin(token, startedAtMs)
+        releaseManualLockState()
+        scope.launch {
+            var rulesRead = false
+            var evaluationFailed = false
+            var ruleMode: String? = null
+            while (android.os.SystemClock.elapsedRealtime() - startedAtMs < UnlockRulesHoldPolicy.HOLD_MS) {
+                if (rules.cachedRules() != null) {
+                    rulesRead = true
+                    val mode = runCatching {
+                        com.familyshield.agent.enforcement.BedtimeLockOverrideStore.ruleModeWithoutManualLock(
+                            context = context, rules = rules, settings = settings, consent = consent,
+                        )
+                    }
+                    evaluationFailed = mode.isFailure
+                    ruleMode = mode.getOrNull()
+                    break
+                }
+                delay(25L)
+            }
+            val waitMs = android.os.SystemClock.elapsedRealtime() - startedAtMs
+            val modeWord = UnlockRulesHoldPolicy.modeWord(rulesRead, ruleMode, evaluationFailed)
+            mainHandler.post { completeHeldUnlock(token, rulesRead, modeWord, waitMs) }
+        }
+        return EnforceabilityPolicy.unlockHeldOutcome()
+    }
+
+    /**
+     * Main thread: completes one held Unlock **in place** on the page still in front (Codex 8261322483 points 1–4).
+     * A stale token (a newer Unlock, a newer Lock, a lift that already cleared the state) does nothing; a newer
+     * stored Lock keeps the page; otherwise [LockActivity.refreshHeldPage] re-reads the stored state on the resumed
+     * page only — bedtime redraws the same page, nothing holding finishes it. No launch, no task to the front, no
+     * keyguard dismissal. Fixed words only in the log: waitMs is the worker wait from the Unlock until the
+     * completion was posted — it is not the visible page time, which is measured on the A33 from the Unlock to the
+     * visible change (Codex 8261650346).
+     */
+    private fun completeHeldUnlock(token: Long, rulesRead: Boolean, modeWord: String, waitMs: Long) {
+        UnlockRulesHoldPolicy.complete(token)
+        if (unlockHoldSeq.get() != token) return
+        if (UnlockRulesHoldPolicy.pageStays(com.familyshield.agent.enforcement.LockState.mode(context) == LockActivity.MODE_LOCKED)) return
+        val acted = runCatching { LockActivity.refreshHeldPage() }.getOrDefault(false)
+        if (acted) Log.i(TAG, "unlock hold rulesRead=$rulesRead ruleMode=$modeWord waitMs=$waitMs")
+    }
+
     /** #1445 (Claude 7370842551): ends a manual Pause without suppressing an active bedtime lock. */
-    private fun resume(): CommandOutcome = clearManualOverlay()
+    private fun resume(issuedAtIso: String? = null): CommandOutcome {
+        // #1085: the same rule as an Unlock: one issued before the stored Lock lifts nothing.
+        if (!unlockMayLift(issuedAtIso)) return CommandOutcome.Refused(CommandAckPolicy.REASON_UNLOCK_OLDER_THAN_LOCK)
+        return clearManualOverlay()
+    }
+
+    /**
+     * #1085: whether this Unlock/Resume may lift the stored manual Lock. Only a clear, newer answer lifts: one the
+     * server issued before the stored Lock lifts nothing (see [com.familyshield.agent.enforcement.LockRebindSettlePolicy.unlockLifts]).
+     * Unknown times keep the old rule.
+     */
+    private fun unlockMayLift(issuedAtIso: String?): Boolean {
+        val lockIssued = com.familyshield.agent.enforcement.LockState.issuedAtMs(context)
+        if (com.familyshield.agent.enforcement.LockRebindSettlePolicy.unlockLifts(lockIssued, commandIssuedAtMs(issuedAtIso))) return true
+        Log.i(TAG, "unlock refused older_than_lock=true")
+        return false
+    }
+
+    /** The server issue time of a command (`ts`), in epoch millis, or null when absent or unreadable. */
+    private fun commandIssuedAtMs(issuedAtIso: String?): Long? =
+        issuedAtIso?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull()
+        }
 
     private fun clearManualOverlay(): CommandOutcome {
+        // #2610 F: any lift that clears the state supersedes a held Unlock completion (one effective completion).
+        unlockHoldSeq.incrementAndGet()
+        UnlockRulesHoldPolicy.cancel()
+        releaseManualLockState()
+        val showing = LockActivity.isShowing
+        if (showing) dismissLockPage()
+        return EnforceabilityPolicy.unlockOutcome(lockScreenShowing = showing)
+    }
+
+    /** The state half of lifting the manual Lock: wind-down cancelled, LockState cleared, its period ended. */
+    private fun releaseManualLockState() {
         windDownJob?.cancel()
         windDownJob = null
         com.familyshield.agent.ui.home.ChildHomeStore.clearWindDown(context)
         com.familyshield.agent.enforcement.LockState.clear(context)
         reportLockPeriod(com.familyshield.agent.enforcement.LockPeriodTracker.end(context))
-        val showing = LockActivity.isShowing
-        if (showing) {
-            context.startActivity(
-                Intent(context, LockActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    .putExtra(LockActivity.EXTRA_MODE, LockActivity.MODE_UNLOCK),
-            )
-        }
-        return EnforceabilityPolicy.unlockOutcome(lockScreenShowing = showing)
+    }
+
+    /** Takes the shown Lock page down the way an Unlock does. */
+    private fun dismissLockPage() {
+        context.startActivity(
+            Intent(context, LockActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra(LockActivity.EXTRA_MODE, LockActivity.MODE_UNLOCK),
+        )
     }
 
     /**
