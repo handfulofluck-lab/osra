@@ -102,7 +102,7 @@ class LocationFallbackWorker(
                     settings.recordLocationFix(System.currentTimeMillis())
                     Outcome.UPLOADED
                 }
-                PositionUploads.Outcome.DISCARDED -> Outcome.PAUSED
+                PositionUploads.Outcome.HELD -> Outcome.PAUSED
                 PositionUploads.Outcome.NOTHING, PositionUploads.Outcome.FAILED -> retryOrGiveUp()
             }
         } catch (e: CancellationException) {

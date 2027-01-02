@@ -490,6 +490,7 @@ class BlockActivity : ComponentActivity() {
         val day = java.time.LocalDate.now(java.time.ZoneOffset.UTC).toString()
         val attempts = AttemptCounter.next(this, "app", pkg, day)
         val appLabelSnapshot = appLabel
+        val period = settings.consentPeriodSync()
         scope.launch {
             if (!settings.isSignAndUploadAllowed()) return@launch
             runCatching {
@@ -504,6 +505,7 @@ class BlockActivity : ComponentActivity() {
                         metadata = mapOf("packageId" to pkg, "reason" to reason, "appName" to appLabelSnapshot),
                         dedupeKey = AlertKeys.blockedApp(pkg, day),
                         attemptCount = attempts,
+                        consentPeriod = period,
                     ),
                 )
             }
@@ -519,6 +521,7 @@ class BlockActivity : ComponentActivity() {
         val token = attempt.token
         val requestId = attempt.requestId
         val appLabelSnapshot = appLabel
+        val period = settings.consentPeriodSync()
         accessRequestState = requestTracker.state
         scope.launch {
             val sent = runCatching {
@@ -540,6 +543,7 @@ class BlockActivity : ComponentActivity() {
                             "requestType" to "access",
                             "requestId" to requestId,
                         ),
+                        consentPeriod = period,
                     ),
                 )
             }.isSuccess
@@ -586,6 +590,7 @@ class BlockActivity : ComponentActivity() {
             requestIdForTracking = null
             requestMetadata = payload.metadata
         }
+        val period = settings.consentPeriodSync()
         accessRequestState = requestTracker.state
         scope.launch {
             val sent = runCatching {
@@ -601,6 +606,7 @@ class BlockActivity : ComponentActivity() {
                         title = payload.title,
                         body = payload.body,
                         metadata = requestMetadata,
+                        consentPeriod = period,
                     ),
                 )
             }.isSuccess

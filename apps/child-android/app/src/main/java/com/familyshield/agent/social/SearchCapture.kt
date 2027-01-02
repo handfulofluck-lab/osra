@@ -5,21 +5,11 @@ import android.os.Build
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
-import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.ConsentState
 import com.familyshield.agent.data.RuleRepository
-import com.familyshield.agent.network.ApiService
-import com.familyshield.agent.network.dto.SearchEventDto
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 /**
  * #1436: searches on Google, Bing, DuckDuckGo, Yahoo, Yandex, Brave, Ecosia, Startpage and Baidu, read from the
@@ -31,38 +21,31 @@ import kotlinx.coroutines.launch
  * stores it for the parent's Social tab ("Searched: …") and raises the existing search alert on a concerning one.
  *
  * Gated exactly like YouTube comments: consent paused or the parent's YouTube switch off means nothing is read
- * and any draft is dropped; a send waiting on a retry re-checks both before every attempt, and the server
- * re-checks the switch at ingestion (osra-security#105). Text is redacted by [SearchQueryPolicy] before it leaves the phone.
+ * and any draft is dropped. A search then goes to [WaitingSearches], which sends it now or when it can and looks at both
+ * again before every request; the server re-checks the switch at ingestion (osra-security#105). Text is redacted by [SearchQueryPolicy] before it leaves the phone.
  *
  * The decisions live in [SearchQueryPolicy], [SearchCaptureDiagPolicy] and [YouTubeSearchTracker] (JVM-tested);
  * this class only reads nodes and sends. Called from the accessibility thread for the window in front.
  */
 @Singleton
 class SearchCapture internal constructor(
-    private val api: ApiService,
-    private val settings: AgentSettings,
+    private val searches: WaitingSearches,
     private val rules: RuleRepository,
     private val consent: ConsentState,
-    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val packageCategoryResolver: (String) -> Int? = { null },
-    private val retryDelaysMs: LongArray = RETRY_DELAYS_MS,
 ) {
     @Inject constructor(
         @ApplicationContext context: Context,
-        api: ApiService,
-        settings: AgentSettings,
+        searches: WaitingSearches,
         rules: RuleRepository,
         consent: ConsentState,
     ) : this(
-        api = api,
-        settings = settings,
+        searches = searches,
         rules = rules,
         consent = consent,
-        ioDispatcher = Dispatchers.IO,
         packageCategoryResolver = { pkg -> resolveAppCategory(context, pkg) },
     )
 
-    private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
     private val tracker = YouTubeSearchTracker()
     private val appTracker = AppSearchTracker()
     private val skipLogThrottle = SearchCaptureDiagPolicy.SkipLogThrottle()
@@ -765,57 +748,7 @@ class SearchCapture internal constructor(
 
     private fun send(query: String?, engine: String = YOUTUBE_ENGINE, consentEpoch: Long = scanEpoch) {
         query ?: return
-        scope.launch {
-            if (!settings.isSignAndUploadAllowed()) return@launch
-            val childId = settings.childId()
-            val deviceId = settings.deviceId()
-            if (childId == null || deviceId == null) {
-                Log.w(TAG, SearchCaptureDiagPolicy.formatSkipped("upload", SearchCaptureDiagPolicy.SkipReason.MISSING_IDS))
-                return@launch
-            }
-            val dto = SearchEventDto(childId = childId, deviceId = deviceId, engine = engine, query = query)
-            for ((attempt, wait) in retryDelaysMs.withIndex()) {
-                if (wait > 0) delay(wait)
-                // osra-security#105: a retry can run minutes later. Consent paused or the parent's YouTube switch
-                // turned off in the meantime means the query is discarded, never sent.
-                if (!collectionAllowed(engine) || consent.pauseEpoch() != consentEpoch) {
-                    val reason = if (consent.isPaused() || consent.pauseEpoch() != consentEpoch) {
-                        SearchCaptureDiagPolicy.SkipReason.CONSENT_PAUSED
-                    } else {
-                        SearchCaptureDiagPolicy.SkipReason.SWITCH_OFF
-                    }
-                    logSkipped("upload", reason, System.currentTimeMillis())
-                    return@launch
-                }
-                try {
-                    val response = api.postSearchEvent(dto)
-                    val code = response.code()
-                    if (response.isSuccessful) {
-                        val bodyText = runCatching { response.body()?.use { it.string() } }.getOrNull()
-                        val disposition = SearchCaptureDiagPolicy.classifyUploadDisposition(code, bodyText)
-                        Log.i(TAG, SearchCaptureDiagPolicy.formatUploaded(engine, attempt + 1, code, disposition))
-                        return@launch
-                    }
-                    runCatching { response.errorBody()?.close() }
-                    if (code in 400..499 && code != 429) {
-                        Log.w(TAG, SearchCaptureDiagPolicy.formatUploadRefused(engine, code))
-                        return@launch
-                    }
-                    Log.w(TAG, SearchCaptureDiagPolicy.formatUploadFailed(engine, attempt + 1, code))
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: retrofit2.HttpException) {
-                    if (e.code() in 400..499 && e.code() != 429) {
-                        Log.w(TAG, SearchCaptureDiagPolicy.formatUploadRefused(engine, e.code()))
-                        return@launch
-                    }
-                    Log.w(TAG, SearchCaptureDiagPolicy.formatUploadFailed(engine, attempt + 1, e.code()))
-                } catch (e: Exception) {
-                    Log.w(TAG, SearchCaptureDiagPolicy.formatUploadFailed(engine, attempt + 1, errorType = e.javaClass.simpleName))
-                }
-            }
-            Log.w(TAG, SearchCaptureDiagPolicy.formatUploadExhausted(engine, retryDelaysMs.size))
-        }
+        searches.add(engine, query, consentEpoch)
     }
 
     private fun logElidedProbe(
@@ -853,18 +786,11 @@ class SearchCapture internal constructor(
         }
     }
 
-    private fun collectionAllowed(engine: String): Boolean =
-        !consent.isPaused() && rules.socialMonitoringEnabled(switchKey(engine))
-
     /** The switch that governs an app scan's target: `in_app_search` for generic in-app, else `web_search`. */
     private fun scanSwitch(target: AppSearchPolicy.Target): String =
         if (target is AppSearchPolicy.Target.GenericInApp) IN_APP_SEARCH_KEY else WEB_SEARCH_KEY
 
-    private fun switchKey(engine: String): String = when (engine) {
-        YOUTUBE_ENGINE -> YOUTUBE_APP_KEY
-        AppSearchPolicy.IN_APP_ENGINE -> IN_APP_SEARCH_KEY
-        else -> WEB_SEARCH_KEY
-    }
+    private fun switchKey(engine: String): String = WaitingSearches.switchKey(engine)
 
     private companion object {
         const val TAG = "SearchCapture"
@@ -900,6 +826,5 @@ class SearchCapture internal constructor(
         const val MAX_PAGE_TITLES = 8
         const val MAX_IN_PAGE_FIELDS = 8
         const val ROLE_DESCRIPTION_KEY = "AccessibilityNodeInfo.roleDescription"
-        val RETRY_DELAYS_MS = longArrayOf(0L, 5_000L, 30_000L, 120_000L)
     }
 }

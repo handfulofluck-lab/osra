@@ -416,25 +416,7 @@ class UsageWindowSplitter1729Test {
         assertTrue(reporter.contains("UsageTelemetryBatchCoordinator("))
         assertTrue(reporter.contains("usageWindows ="))
         assertTrue(reporter.contains("childLocalDate ="))
-        // Ordinary flush hook retains exact sealed-batch replay & post-2xx clear.
-        assertTrue(reporter.contains("readPendingBatchJson = { settings.pendingUsageBatchJson() }"))
-        assertTrue(reporter.contains("writePendingBatchJson = { settings.setPendingUsageBatchJson(it) }"))
-        // Consent reset clears pending batch inside the atomic DataStore edit strictly before acknowledging epoch.
-        // Mutant: omitting `prefs.remove(KEY_PENDING_USAGE_BATCH)` from `AgentSettings.resetUsageStateForConsent`
-        // or moving `settings.resetUsageStateForConsent()` after `KEY_CONSENT_EPOCH` fails this assertion.
-        val resetBlock = reporter.substringAfter("CommsConsentPolicy.resetTo(").substringBefore("if (consent.isPaused())")
-        val resetCallIdx = resetBlock.indexOf("settings.resetUsageStateForConsent()")
-        val epochIdx = resetBlock.indexOf("stateDao.set(AgentStateEntity(KEY_CONSENT_EPOCH, epoch))")
-        assertTrue(
-            "consent reset must call resetUsageStateForConsent before acknowledging epoch",
-            resetCallIdx >= 0 && epochIdx > resetCallIdx,
-        )
-        val atomicReset = settings.substringAfter("suspend fun resetUsageStateForConsent()")
-            .substringBefore("suspend fun commitUsageBatchTransition(")
-        assertTrue(
-            "atomic consent reset must remove KEY_PENDING_USAGE_BATCH inside store.edit",
-            atomicReset.contains("store.edit") && atomicReset.contains("prefs.remove(KEY_PENDING_USAGE_BATCH)"),
-        )
+        assertTrue(reporter.contains("settings.forgetWaitingUsage()"))
 
         val pairing = sourceFile("app/src/main/java/com/familyshield/agent/setup/PairingActivity.kt")
         assertTrue(pairing.contains("ScreenTimeDiagnosticFormatter.format("))

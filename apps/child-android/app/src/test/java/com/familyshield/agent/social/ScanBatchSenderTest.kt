@@ -27,7 +27,7 @@ class ScanBatchSenderTest {
         permanent: (Throwable) -> Boolean = { false },
     ) = ScanBatchSender<String>(
         toDto = ::dto,
-        post = { items -> calls += items; answer(items) },
+        post = { items, _ -> calls += items; answer(items) },
         isPermanentRejection = permanent,
     )
 
@@ -47,6 +47,32 @@ class ScanBatchSenderTest {
         sender(calls, { items -> items.map { SocialScanItemResultDto(ok = true) } }).send(List(13) { "m$it" })
         assertEquals(listOf(6, 6, 1), calls.map { it.size })
         assertTrue(calls.all { it.size <= ScanQueuePolicy.ITEMS_PER_REQUEST })
+    }
+
+    @Test
+    fun `lines with different plan numbers never share a request`() = runBlocking {
+        val calls = mutableListOf<Pair<List<String>, Int?>>()
+        val out = ScanBatchSender<Pair<String, Int?>>(
+            toDto = { dto(it.first) },
+            post = { items, number -> calls += items.map { it.text } to number; items.map { SocialScanItemResultDto(ok = true) } },
+            planVersion = { it.second },
+            isPermanentRejection = { false },
+        ).send(listOf("a" to 4, "b" to null, "c" to 4, "d" to 6))
+        assertEquals(listOf(listOf("a", "c") to 4, listOf("b") to null, listOf("d") to 6), calls)
+        assertEquals(4, out.sent.size)
+    }
+
+    @Test
+    fun `a new message with another plan number goes right after the first request, not behind the backlog`() = runBlocking {
+        val calls = mutableListOf<List<String>>()
+        ScanBatchSender<Pair<String, Int?>>(
+            toDto = { dto(it.first) },
+            post = { items, _ -> calls += items.map { it.text }; items.map { SocialScanItemResultDto(ok = true) } },
+            isPermanentRejection = { false },
+            planVersion = { it.second },
+        ).send(List(5) { "young $it" to 4 } + ("new" to 6) + List(12) { "old $it" to 4 })
+        assertEquals(listOf(5, 1, 6, 6), calls.map { it.size })
+        assertEquals(listOf("new"), calls[1])
     }
 
     @Test

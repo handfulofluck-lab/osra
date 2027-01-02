@@ -11,7 +11,6 @@ import com.familyshield.agent.network.dto.SearchEventDto
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.Dispatchers
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -60,7 +59,7 @@ class ChromeSearchElision1819Test {
             Mockito.`when`(settings.childId()).thenReturn("child-1")
             Mockito.`when`(settings.deviceId()).thenReturn("device-1")
         }
-        return SearchCapture(api, settings, rules, consent, Dispatchers.Unconfined)
+        return SearchCapture(searchesOn(api, settings, rules, consent), rules, consent)
     }
 
     private fun mockNode(

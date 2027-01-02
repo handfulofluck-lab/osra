@@ -1,14 +1,19 @@
 package com.familyshield.agent.services
 
+import com.familyshield.agent.data.RowOwner
+import com.familyshield.agent.data.WaitingGate
 import com.familyshield.agent.data.db.PendingPingDao
 import com.familyshield.agent.data.db.PendingPingEntity
 import com.familyshield.agent.location.FixPoint
-import com.familyshield.agent.network.dto.LocationPingBatchDto
 import com.familyshield.agent.network.dto.LocationPingDto
 import com.familyshield.agent.services.PositionUploads.Outcome
+import com.familyshield.agent.setup.ScanScopeDecision
 import java.io.IOException
 import java.time.Instant
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
@@ -29,23 +34,36 @@ class PositionUploadsTest {
     private class Rows : PendingPingDao {
         val rows = mutableListOf<PendingPingEntity>()
         var failClear = false
-        private var nextId = 1L
-        override suspend fun insertAll(pings: List<PendingPingEntity>) { pings.forEach { rows += it.copy(id = nextId++) } }
-        override suspend fun all() = rows.sortedBy { it.timestamp }
-        override suspend fun clear() { if (failClear) throw IOException("disk") else rows.clear() }
-        override suspend fun deleteByIds(ids: List<Long>) { rows.removeAll { it.id in ids } }
-    }
 
-    private class Owner : StoredPingOwner { override var name: String? = null }
+        /** How long the store takes to write. */
+        var slowMs = 0L
+        private var nextId = 1L
+        private fun remove(which: (PendingPingEntity) -> Boolean) { if (failClear) throw IOException("disk") else rows.removeAll(which) }
+        override suspend fun insertAll(pings: List<PendingPingEntity>) { delay(slowMs); pings.forEach { rows += it.copy(id = nextId++) } }
+        override suspend fun count() = rows.size
+        override suspend fun takenSince(timestamp: Long) = rows.filter { it.timestamp >= timestamp }
+        override suspend fun newestForScope(scope: String, limit: Int) =
+            rows.filter { it.scanScope == scope }.sortedWith(compareByDescending<PendingPingEntity> { it.timestamp }.thenByDescending { it.id }).take(limit)
+        override suspend fun deleteOldest(n: Int) { rows.sortedBy { it.readAt }.take(n).forEach { rows.remove(it) } }
+        override suspend fun deleteReadUpTo(readAt: Long) { rows.removeAll { (it.readAt ?: 0L) <= readAt } }
+        override suspend fun deleteOtherScopes(scope: String) = remove { it.scanScope != scope }
+        override suspend fun clear() = remove { true }
+        override suspend fun deleteByIds(ids: List<Long>) { delay(slowMs); rows.removeAll { it.id in ids } }
+    }
 
     private var pairing: String? = "pairing-1"
     private var epoch = 0L
     private var paused = false
+    private var ended = false
+
+    /** The phone's keys can't be read right now. */
+    private var locked = false
+    private var settingsPeriod: String? = "p1"
     private var resumedAt = 0L
     private var now = 1_000_000L
     private var wallShift = 0L
     private val rows = Rows()
-    private val owner = Owner()
+    private val gate = WaitingGate({ 700_000_000L + now }, { paused }, { ended })
     private val sent = mutableListOf<List<LocationPingDto>>()
     private var onPost: (Int) -> Unit = {}
 
@@ -56,15 +74,23 @@ class PositionUploadsTest {
 
     private fun wall() = BOOT_WALL_MS + now + wallShift
 
+    private fun ownerNow() = pairing?.takeUnless { locked }?.let { RowOwner("$it:phone", settingsPeriod) }
+    private fun decision() = when {
+        locked -> ScanScopeDecision.HoldUnavailable
+        else -> pairing?.let { ScanScopeDecision.Value("$it:phone") } ?: ScanScopeDecision.Unpaired
+    }
+
     /** A new one is what a restart of the app gives. */
     private fun newUploads() = PositionUploads(
         period = { CollectionPeriod(pairing, epoch) },
-        ownerName = { pairing?.let { "$it/$epoch" } },
-        paused = { paused },
+        owner = ::ownerNow,
+        gate = gate,
         resumedAtMs = { resumedAt },
         dao = rows,
-        storedOwner = owner,
-        post = { batch: LocationPingBatchDto ->
+        pairing = ::decision,
+        ids = { pairing to "phone" },
+        post = { batch, _ ->
+            currentCoroutineContext().ensureActive() // like a real request: it does not start once the time is over
             onPost(sent.size + 1)
             if (asleep) awaitCancellation()
             sent += batch.pings
@@ -150,7 +176,7 @@ class PositionUploadsTest {
 
     /**
      * Seen on a simulated phone: without a server, each start of the app stored the last position once more.
-     * Mutant: leave out the `drop` of what is stored already, and it is stored and sent twice.
+     * Mutant: leave out `known` in `WaitingPings.store`, and it is stored and sent twice.
      */
     @Test
     fun `the same position given again after a restart is stored and sent once`() {
@@ -189,7 +215,7 @@ class PositionUploadsTest {
     /** The lead's decision, osra-security#250. Mutants: count them as ours; send them when deleting them fails. */
     @Test
     fun `rows of an older app version, without a name, are never sent`() {
-        rows.rows += PendingPingEntity(9, 1.0, 2.0, 10f, wall())
+        rows.rows += PendingPingEntity(9, 1.0, 2.0, 10f, wall(), readAt = gate.now())
         rows.failClear = true
         assertThrows(IOException::class.java) { flush() }
         assertThrows(IOException::class.java) { flush() }
@@ -230,38 +256,41 @@ class PositionUploadsTest {
         assertTrue(add().queued)
     }
 
-    /** Codex's row, osra-security#250. Mutant: drop `mayGoOn` and the rest goes up while consent is paused. */
+    /** Codex's row, osra-security#250, with ADR-0094. Mutants: don't ask before each request, and the rest goes up while consent is paused; delete the rest. */
     @Test
-    fun `a pause after the first part stops the upload and discards the rest`() {
+    fun `a pause after the first part stops the upload, and the rest waits for its end`() {
         store(700)
         onPost = { if (it == 1) pause() }
-        assertEquals(Outcome.DISCARDED, flush())
+        assertEquals(Outcome.HELD, flush())
         assertEquals(listOf(500), sent.map { it.size })
-        assertEquals(0, rows.rows.size)
+        assertEquals(200, rows.rows.size)
         grant()
-        assertEquals(Outcome.NOTHING, flush())
+        assertEquals(Outcome.UPLOADED, flush())
+        assertEquals(listOf(500, 200), sent.map { it.size })
     }
 
-    /** Mutant: ask only for the flag, and the rest of the time before the pause goes up after it. */
+    /** Mutants: name the settings period of now for what was collected before; answer UPLOADED for a period that is over. */
     @Test
-    fun `a pause and a grant during one part still end the upload`() {
+    fun `a pause and a grant during one part, and the rest still names the period it was collected in`() {
         store(700)
-        onPost = { if (it == 1) { pause(); grant() } }
-        assertEquals(Outcome.DISCARDED, flush())
-        assertEquals(1, sent.size)
-        assertEquals(0, rows.rows.size)
+        onPost = { if (it == 1) { pause(); settingsPeriod = "p2"; grant() } }
+        assertEquals(Outcome.HELD, flush())
+        assertEquals(listOf(500, 200), sent.map { it.size })
+        assertEquals(setOf<String?>("p1"), sent.flatten().map { it.consentPeriod }.toSet())
+        assertNull(uploads.lastUploadMs())
     }
 
-    /** Mutant: save the rest without looking, and a failure hides the pause. */
+    /** Mutant: delete what the refused request held. */
     @Test
-    fun `a request that fails because of the pause keeps nothing`() {
+    fun `a request that fails because of the pause loses nothing`() {
         repeat(3) { now += 30_000L; add() }
         onPost = { pause(); throw IOException("428") }
-        assertEquals(Outcome.DISCARDED, flush())
-        assertEquals(0, rows.rows.size)
+        assertEquals(Outcome.HELD, flush())
+        assertEquals(3, rows.rows.size)
         grant()
         onPost = {}
-        assertEquals(Outcome.NOTHING, flush())
+        assertEquals(Outcome.UPLOADED, flush())
+        assertEquals(listOf(3), sent.map { it.size })
     }
 
     /** Mutant: answer UPLOADED for it, and "Locate now" of the new pairing gets an "ok" for the old one's position; or note the upload for the new pairing. */
@@ -269,20 +298,60 @@ class PositionUploadsTest {
     fun `a new pairing during the last part isn't a finished upload`() {
         add()
         onPost = { pairing = "pairing-2" }
-        assertEquals(Outcome.DISCARDED, flush())
+        assertEquals(Outcome.HELD, flush())
         assertFalse(uploads.isOnServer(now))
         assertNull(uploads.lastUploadMs())
     }
 
-    /** Mutant: only [PositionUploads.flush] looks at the pause, and one that no flush saw leaves everything in place. */
+    /** ADR-0094, Karim's decision of 26 Dec. Mutant: empty the memory with the pause, and up to ten minutes are missing. */
     @Test
-    fun `a short pause nobody looked at still empties the buffer and the store`() {
+    fun `a short pause nobody looked at loses neither the memory nor the store`() {
         store(2)
         now += 30_000L
         add()
         pause()
         grant()
+        assertEquals(now, uploads.bufferedSinceMs())
+        assertEquals(Outcome.UPLOADED, flush())
+        assertEquals(listOf(3), sent.map { it.size })
+    }
+
+    /** Mutant: leave them in memory only, and a restart during the pause loses them. */
+    @Test
+    fun `what was in memory is stored during the pause, and sent after a restart and its end`() {
+        add()
+        pause()
+        assertEquals(Outcome.HELD, flush())
+        assertEquals(1, rows.rows.size)
+        uploads = newUploads()
+        grant()
+        assertEquals(Outcome.UPLOADED, flush())
+        assertEquals(1, sent.single().size)
+    }
+
+    /** Mutant: a new pairing keeps the memory of the one before; or the final end does. */
+    @Test
+    fun `another pairing and the final end empty the memory at once`() {
+        add()
+        pairing = "pairing-2"
         assertNull(uploads.bufferedSinceMs())
+        now += 30_000L
+        add()
+        ended = true
+        paused = true
+        assertNull(uploads.bufferedSinceMs())
+        flush()
+        assertEquals(0, rows.rows.size)
+        assertEquals(0, sent.size)
+    }
+
+    /** Mutant: go on with the next part, and it goes up signed for another pairing. */
+    @Test
+    fun `a new pairing after the first part ends the upload`() {
+        store(700)
+        onPost = { pairing = "pairing-2" }
+        assertEquals(Outcome.HELD, flush())
+        assertEquals(listOf(500), sent.map { it.size })
         assertEquals(Outcome.NOTHING, flush())
         assertEquals(0, rows.rows.size)
     }
@@ -314,17 +383,17 @@ class PositionUploadsTest {
         }
     }
 
-    /** Mutant: when the clearing fails, lose track of it, and the rows go up after the grant. */
+    /** Mutant: when the clearing fails, lose track of it, and the rows go up later. */
     @Test
-    fun `rows that could not be deleted during a pause are deleted before the next upload`() {
+    fun `rows that could not be deleted at the final end are deleted at the next try`() {
         store(2)
-        pause()
+        ended = true
         rows.failClear = true
-        assertEquals(Outcome.DISCARDED, flush())
+        assertThrows(IOException::class.java) { flush() }
         assertEquals(2, rows.rows.size)
-        grant()
         rows.failClear = false
         assertEquals(Outcome.NOTHING, flush())
+        assertEquals(0, rows.rows.size)
         assertEquals(0, sent.size)
     }
 
@@ -364,19 +433,19 @@ class PositionUploadsTest {
         assertTrue(uploads.isOnServer(now))
     }
 
-    /** Mutant: treat it as nothing to do, or send without a pairing. */
+    /** Mutants: send without a pairing; delete what waits; keep a position whose pairing nobody knows. */
     @Test
-    fun `without a pairing nothing is sent and nothing is lost`() {
-        val readable = pairing
+    fun `while the keys can't be read nothing is sent and nothing is lost`() {
         add()
-        val uploadsWithoutKeys = PositionUploads(
-            { CollectionPeriod(readable, epoch) }, { null }, { false }, { 0L }, rows, owner,
-            { sent += it.pings }, { now }, ::wall, {},
-        )
-        uploadsWithoutKeys.add(uploadsWithoutKeys.periodForRequest(), FixPoint(now, 1.0, 2.0, 10f), LocationPingDto(1.0, 2.0, 10f, Instant.ofEpochMilli(wall()).toString()))
-        assertEquals(Outcome.FAILED, runBlocking { uploadsWithoutKeys.flush() })
-        assertEquals(now, uploadsWithoutKeys.bufferedSinceMs())
+        locked = true
+        assertEquals(Outcome.FAILED, flush())
+        now += 30_000L
+        assertFalse(add().queued)
+        assertEquals(1, rows.rows.size)
         assertEquals(0, sent.size)
+        locked = false
+        assertEquals(Outcome.UPLOADED, flush())
+        assertEquals(1, sent.single().size)
     }
 
     /** #353. Mutant: stamp it on every ping, and a phone at rest never reaches the 10 minutes. */
@@ -493,6 +562,27 @@ class PositionUploadsTest {
         assertEquals(listOf(3), sent.map { it.size })
     }
 
+    /**
+     * The time runs out while the phone writes, not while it sends. Mutants: let the end cut off the storing, and the
+     * position is lost; or the deleting, and one that has arrived is sent twice.
+     */
+    @Test(timeout = 10_000L)
+    fun `when the time ends while the phone writes, nothing is lost and nothing goes up twice`() {
+        rows.slowMs = 250L
+        add()
+        assertEquals(Outcome.FAILED, flushIfDue())
+        assertEquals(1, rows.rows.size)
+        rows.slowMs = 0L
+        now += 60_000L
+        onPost = { rows.slowMs = 250L }
+        flushIfDue()
+        rows.slowMs = 0L
+        onPost = {}
+        now += 600_000L
+        assertNull(flushIfDue())
+        assertEquals(listOf(1), sent.map { it.size })
+    }
+
     /** #1867. Mutant: ignore the caller's limit, and the caller's own end comes first and nothing is saved. */
     @Test(timeout = 10_000L)
     fun `a caller with less time gets its positions saved within it`() {
@@ -531,7 +621,7 @@ class PositionUploadsTest {
         flushIfDue(); check(3)
         now += 600_000L; onPost = {}; asleep = true
         flushIfDue(); check(4)
-        now += 600_000L; owner.name = "someone else"; rows.failClear = true
+        now += 600_000L; rows.failClear = true
         assertThrows(IOException::class.java) { flushIfDue() }; check(5)
         rows.failClear = false; now += 600_000L; add()
         runBlocking {
@@ -550,8 +640,8 @@ class PositionUploadsTest {
     @Test
     fun `a phone that can't be kept awake still sends`() {
         val plain = PositionUploads(
-            { CollectionPeriod(pairing, epoch) }, { "$pairing/$epoch" }, { false }, { 0L }, rows, owner,
-            { sent += it.pings }, { now }, ::wall, {}, keepAwake = { throw SecurityException("no") },
+            { CollectionPeriod(pairing, epoch) }, ::ownerNow, gate, { 0L }, rows, ::decision, { pairing to "phone" },
+            { batch, _ -> sent += batch.pings }, { now }, ::wall, {}, keepAwake = { throw SecurityException("no") },
         )
         plain.add(plain.periodForRequest(), FixPoint(now, 1.0, 2.0, 10f), LocationPingDto(1.0, 2.0, 10f, Instant.ofEpochMilli(wall()).toString()))
         assertEquals(Outcome.UPLOADED, runBlocking { plain.flushIfDue() })
@@ -569,20 +659,21 @@ class PositionUploadsTest {
         assertEquals(19, sent.sumOf { it.size })
     }
 
-    /** #2335, ADR-0008. Mutants: send what waited; hold it until after the pause. */
+    /** #2335, ADR-0094. Mutants: send what waited during the pause; delete it. */
     @Test
-    fun `during a pause a contact sends nothing and deletes what waits`() {
+    fun `during a pause a contact sends nothing, and after it what waited goes up once`() {
         store(2)
         now += 600_000L
         add()
         sent.clear()
         pause()
-        assertEquals(Outcome.DISCARDED, flushIfDue())
-        assertEquals(0, rows.rows.size)
+        assertEquals(Outcome.HELD, flushIfDue())
+        assertEquals(3, rows.rows.size)
+        assertEquals(0, sent.size)
         grant()
         now += 600_000L
-        assertNull(flushIfDue())
-        assertEquals(0, sent.size)
+        assertEquals(Outcome.UPLOADED, flushIfDue())
+        assertEquals(listOf(3), sent.map { it.size })
     }
 
     /** #2335. Mutants: let the failure out, and a good poll is repeated; note an upload that did not happen. */
@@ -596,7 +687,6 @@ class PositionUploadsTest {
         assertEquals(0, noted)
         onPost = {}
         now += 60_000L
-        owner.name = "someone else"
         rows.failClear = true
         contact()
         assertEquals(0, noted)

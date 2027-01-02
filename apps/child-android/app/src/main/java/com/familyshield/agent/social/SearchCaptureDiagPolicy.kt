@@ -94,11 +94,10 @@ object SearchCaptureDiagPolicy {
 
     fun formatUploaded(
         engine: String,
-        attempt: Int,
         httpCode: Int = 200,
         disposition: UploadDisposition = UploadDisposition.OK,
     ): String =
-        "search_stage=uploaded engine=${sanitizeToken(engine)} attempt=$attempt code=$httpCode disposition=${disposition.wire}"
+        "search_stage=uploaded engine=${sanitizeToken(engine)} code=$httpCode disposition=${disposition.wire}"
 
     fun formatUploadRefused(engine: String, httpCode: Int): String =
         "search_stage=upload_refused engine=${sanitizeToken(engine)} code=$httpCode"
@@ -120,20 +119,17 @@ object SearchCaptureDiagPolicy {
 
     fun formatUploadFailed(
         engine: String,
-        attempt: Int,
         httpCode: Int? = null,
         errorType: String? = null,
     ): String {
         val sb = StringBuilder()
             .append("search_stage=upload_failed engine=").append(sanitizeToken(engine))
-            .append(" attempt=").append(attempt)
         if (httpCode != null) sb.append(" code=").append(httpCode)
         if (!errorType.isNullOrBlank()) sb.append(" error=").append(sanitizeToken(errorType))
         return sb.toString()
     }
 
-    fun formatUploadExhausted(engine: String, attempts: Int): String =
-        "search_stage=upload_exhausted engine=${sanitizeToken(engine)} attempts=$attempts"
+    fun formatDroppedForRoom(count: Int): String = "search_stage=dropped_for_room count=$count"
 
     fun formatSkipped(
         pkg: String,

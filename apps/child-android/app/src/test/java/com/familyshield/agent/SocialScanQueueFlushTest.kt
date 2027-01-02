@@ -595,6 +595,7 @@ class SocialScanQueueFlushTest {
 
         override suspend fun count(): Int = synchronized(data) { data.size }
 
+        override suspend fun setEventId(id: Long, eventId: String) = Unit
         override suspend fun countForScope(scope: String): Int = synchronized(data) { data.count { it.scanScope == scope } }
 
         override suspend fun deleteOtherScopes(scope: String): Int = synchronized(data) {

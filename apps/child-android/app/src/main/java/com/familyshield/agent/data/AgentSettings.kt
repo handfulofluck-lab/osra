@@ -467,6 +467,9 @@ class AgentSettings internal constructor(
         if (pairingWrites == writesSeen) cachedDecision = decision
     }
 
+    @Volatile private var consentPeriodCache: String? = null
+    @Volatile private var consentPeriodLoaded = false
+
     /** Current Decision 1A pairing classification cached in this process (UNCLASSIFIED until first classify). */
     fun currentDecisionSnapshot(): PairingDecision = cachedDecision
 
@@ -530,6 +533,113 @@ class AgentSettings internal constructor(
         consentCurrent = consentCurrent,
         scopeStillCurrent = scopeStillCurrent,
     ).scanScopeDecision
+
+    /**
+     * Whose a row collected now is, or null when nothing may be collected: no pairing, one that must be repeated, or
+     * one that is being saved or removed. Read it when the thing happens, not when the row is written, so a write that
+     * comes late cannot land in the next pairing.
+     */
+    fun ownerForNewRowSync(): RowOwner? {
+        if (unlinkPendingSync()) return null
+        val decision = cachedDecision.takeIf { it.state != PairingLifecycleState.UNCLASSIFIED }
+            ?: runBlocking { classifyReadOnlySnapshotNoWrites() }
+        if (!decision.hasCollectibleIdentity) return null
+        val scope = (decision.scanScopeDecision as? ScanScopeDecision.Value)?.scope ?: inProcessVerifiedScope
+        return scope?.let { RowOwner(it, consentPeriodSync(), planVersionSync()) }
+    }
+
+    /**
+     * The settings period in the server's own words, or null when the phone does not know it: before the first rules,
+     * and between a pause and the next rules. The server then judges a row by its time.
+     */
+    override fun consentPeriodSync(): String? {
+        if (!consentPeriodLoaded) {
+            synchronized(this) {
+                if (!consentPeriodLoaded) {
+                    consentPeriodCache = runBlocking { read(KEY_CONSENT_PERIOD) }
+                    consentPeriodLoaded = true
+                }
+            }
+        }
+        return consentPeriodCache
+    }
+
+    /** Goes up with every pairing that is saved or cleared. Changes only under [planLock]. */
+    @Volatile private var rulesPairing = 0
+
+    /** To be read before the rules are asked for, and handed over with what they say, see [saveConsentPeriod] and [hearPlan]. */
+    fun rulesPairing(): Int = rulesPairing
+
+    /** Around the write that saves or clears a pairing: the period and the plan of the one before end in memory first. */
+    private suspend fun changePairing(write: suspend () -> Unit) = planLock.withLock {
+        rulesPairing += 1
+        forgetConsentPeriod()
+        planCache = HeardPlan()
+        write()
+    }
+
+    /** Keeps the period that came with the rules, unless the pairing they were asked for is over ([askedIn], null = now). */
+    suspend fun saveConsentPeriod(period: String, askedIn: Int? = null) {
+        val pairing = askedIn ?: rulesPairing
+        planLock.withLock {
+            if (pairing != rulesPairing) return
+            synchronized(this) {
+                consentPeriodCache = period
+                consentPeriodLoaded = true
+            }
+            storeConsentPeriod()
+        }
+    }
+
+    /** Writes what the memory holds: of two changes close together the later one counts, whichever is written last. */
+    suspend fun storeConsentPeriod() {
+        store.edit { prefs ->
+            val newest = consentPeriodCache
+            if (newest == null) prefs.remove(KEY_CONSENT_PERIOD) else prefs[KEY_CONSENT_PERIOD] = newest
+        }
+    }
+
+    /** Forgets the period in memory, at once; [storeConsentPeriod] does it on disk. */
+    fun forgetConsentPeriod() = synchronized(this) {
+        consentPeriodCache = null
+        consentPeriodLoaded = true
+    }
+
+    /** Null until it was read. Guarded by [planLock]. */
+    @Volatile private var planCache: HeardPlan? = null
+    private val planLock = kotlinx.coroutines.sync.Mutex()
+
+    private fun planSync(): HeardPlan = planCache ?: runBlocking {
+        planLock.withLock {
+            planCache ?: HeardPlan(read(KEY_PLAN_PAUSED) == "1", read(KEY_PLAN_PAUSE_VERSION)?.toIntOrNull()).also { planCache = it }
+        }
+    }
+
+    /**
+     * ADR-0099: the number for what the phone collects now, the highest it has heard with "running" in this pairing. Null
+     * before the first one and while the last word was "paused": the server then takes the data only when nothing is paused.
+     */
+    override fun planVersionSync(): Int? = planSync().let { it.version.takeUnless { _ -> it.paused } }
+
+    /** The two fields about the plan that came with the rules, unless the pairing they were asked for is over. */
+    suspend fun hearPlan(service: String?, serviceVersion: Int?, askedIn: Int? = null) {
+        val pairing = askedIn ?: rulesPairing
+        planSync()
+        planLock.withLock {
+            if (pairing != rulesPairing) return
+            val before = planCache ?: return
+            val heard = before.after(service, serviceVersion)
+            if (heard == before) return
+            planCache = heard
+            store.edit {
+                it[KEY_PLAN_PAUSED] = if (heard.paused) "1" else "0"
+                if (heard.version != null) it[KEY_PLAN_PAUSE_VERSION] = heard.version.toString()
+            }
+        }
+    }
+
+    /** When the present pairing was saved, or null when a version did it whose rows did not know their pairing. */
+    suspend fun pairedAtMs(): Long? = read(KEY_PAIRED_AT)?.toLongOrNull()
 
     /** Synchronous capability 1 check (read-only; returns false before classification or outside S1). */
     fun isSignAndUploadAllowedSync(): Boolean {
@@ -896,7 +1006,7 @@ class AgentSettings internal constructor(
                 scanScope = scanScope,
             )
             val finalCommitted = runCatching {
-                store.edit {
+                changePairing { store.edit {
                     it[KEY_BASE_URL] = baseUrl
                     it.remove(KEY_DEVICE_TOKEN)
                     it[KEY_DEVICE_ID] = deviceId
@@ -922,10 +1032,20 @@ class AgentSettings internal constructor(
                     it.remove(KEY_PENDING_USAGE_BATCH)
                     it.remove(KEY_USAGE_REMAINDER_MS)
                     it.remove(KEY_USAGE_REMAINDER_DAY)
+                    it.remove(KEY_CONSENT_PERIOD)
+                    it.remove(KEY_PLAN_PAUSED)
+                    it.remove(KEY_PLAN_PAUSE_VERSION)
+                    // The next scan of new apps only takes note: apps from before this pairing are not its business.
+                    it.remove(stringPreferencesKey(KEY_INSTALL_SCAN_AT))
+                    it.remove(stringPreferencesKey(KEY_INSTALL_SCAN_SEQ))
+                    it.remove(stringPreferencesKey(KEY_INSTALL_SCAN_BOOT))
+                    it.remove(stringPreferencesKey(KEY_INSTALL_SCAN_PERIOD))
+                    it[KEY_PAIRED_AT] = System.currentTimeMillis().toString()
                     // #1865: deferred same-day backfill deltas belong strictly to the enrolment.
                     it.remove(KEY_DEFERRED_BACKFILL_DAY)
                     it.remove(KEY_DEFERRED_BACKFILL)
-                }
+                    it.remove(KEY_DEFERRED_BACKFILL_PERIOD)
+                } }
                 val verified = store.data.first()
                 verified[KEY_DEVICE_ID] == deviceId &&
                     verified[KEY_CHILD_ID] == childId &&
@@ -1032,7 +1152,7 @@ class AgentSettings internal constructor(
             }
             secure.putStringCommitted(SECURE_DEVICE_TOKEN, null)
             secure.putString(KEY_UPDATE_TEST_DEVICE, null)
-            store.edit {
+            changePairing { store.edit {
                 it.remove(KEY_BASE_URL)
                 it.remove(KEY_DEVICE_TOKEN)
                 it.remove(KEY_DEVICE_ID)
@@ -1064,10 +1184,20 @@ class AgentSettings internal constructor(
                 it.remove(KEY_PENDING_USAGE_BATCH)
                 it.remove(KEY_USAGE_REMAINDER_MS)
                 it.remove(KEY_USAGE_REMAINDER_DAY)
+                it.remove(KEY_CONSENT_PERIOD)
+                it.remove(KEY_PLAN_PAUSED)
+                it.remove(KEY_PLAN_PAUSE_VERSION)
+                // The next scan of new apps only takes note: apps from before this pairing are not its business.
+                it.remove(stringPreferencesKey(KEY_INSTALL_SCAN_AT))
+                it.remove(stringPreferencesKey(KEY_INSTALL_SCAN_SEQ))
+                it.remove(stringPreferencesKey(KEY_INSTALL_SCAN_BOOT))
+                it.remove(stringPreferencesKey(KEY_INSTALL_SCAN_PERIOD))
+                it.remove(KEY_PAIRED_AT)
                 // #1865: deferred same-day backfill deltas belong strictly to the enrolment.
                 it.remove(KEY_DEFERRED_BACKFILL_DAY)
                 it.remove(KEY_DEFERRED_BACKFILL)
-            }
+                it.remove(KEY_DEFERRED_BACKFILL_PERIOD)
+            } }
             baseUrlCache = null
             tokenCache = null
             deviceIdCache = null
@@ -1134,8 +1264,11 @@ class AgentSettings internal constructor(
      * none. A null [bootCount] clears the stored boot rather than leaving a stale one: an unknown
      * boot makes the next query start from 0, which is quiet thanks to the seed rule and never lossy.
      */
-    override suspend fun recordInstallScan(scanAtMs: Long, sequence: Long?, bootCount: Int?) {
+    override suspend fun installScanPeriod(): String? = read(stringPreferencesKey(KEY_INSTALL_SCAN_PERIOD))
+
+    override suspend fun recordInstallScan(scanAtMs: Long, sequence: Long?, bootCount: Int?, period: String?) {
         store.edit { prefs ->
+            if (period != null) prefs[stringPreferencesKey(KEY_INSTALL_SCAN_PERIOD)] = period
             prefs[stringPreferencesKey(KEY_INSTALL_SCAN_AT)] = scanAtMs.toString()
             if (sequence != null) prefs[stringPreferencesKey(KEY_INSTALL_SCAN_SEQ)] = sequence.toString()
             if (bootCount != null) {
@@ -1233,9 +1366,28 @@ class AgentSettings internal constructor(
         }
     }
 
-    /** #1865: deferred same-day per-app UsageStats backfill deltas waiting for today's event window. */
+    /** ADR-0094: deletes the usage that waits outside the database: the sealed batch and the parts of a minute left over. */
+    suspend fun forgetWaitingUsage() {
+        store.edit {
+            it.remove(KEY_PENDING_USAGE_BATCH)
+            it.remove(KEY_USAGE_REMAINDER_MS)
+            it.remove(KEY_USAGE_REMAINDER_DAY)
+            it.remove(KEY_DEFERRED_BACKFILL_DAY)
+            it.remove(KEY_DEFERRED_BACKFILL)
+            it.remove(KEY_DEFERRED_BACKFILL_PERIOD)
+        }
+    }
+
+    /** The day of what [deferredBackfillState] holds, whatever its settings period. In a pause the phone knows none. */
+    suspend fun deferredBackfillDay(): String? = read(KEY_DEFERRED_BACKFILL_DAY)
+
+    /**
+     * #1865: deferred same-day per-app UsageStats backfill deltas waiting for today's event window. They go up in a
+     * window of the present settings period, so those of an earlier one count as gone: consent was given anew since.
+     */
     suspend fun deferredBackfillState(): Pair<String?, Map<String, Int>> {
         val day = read(KEY_DEFERRED_BACKFILL_DAY) ?: return null to emptyMap()
+        if (read(KEY_DEFERRED_BACKFILL_PERIOD) != read(KEY_CONSENT_PERIOD)) return null to emptyMap()
         val raw = read(KEY_DEFERRED_BACKFILL) ?: return day to emptyMap()
         val parsed = raw.split(';')
             .mapNotNull { entry ->
@@ -1254,27 +1406,13 @@ class AgentSettings internal constructor(
             if (day.isNullOrBlank() || clean.isEmpty()) {
                 it.remove(KEY_DEFERRED_BACKFILL_DAY)
                 it.remove(KEY_DEFERRED_BACKFILL)
+                it.remove(KEY_DEFERRED_BACKFILL_PERIOD)
             } else {
+                val period = it[KEY_CONSENT_PERIOD]
+                if (period == null) it.remove(KEY_DEFERRED_BACKFILL_PERIOD) else it[KEY_DEFERRED_BACKFILL_PERIOD] = period
                 it[KEY_DEFERRED_BACKFILL_DAY] = day
                 it[KEY_DEFERRED_BACKFILL] = clean.entries.joinToString(";") { (pkg, mins) -> "$pkg=$mins" }
             }
-        }
-    }
-
-    /**
-     * #1865: atomically clears persisted carry remainders, pending sealed batch, deferred same-day
-     * backfill, and any stale UsageStats snapshot in one `store.edit` transaction during consent
-     * reset so an interrupted reset or unavailable UsageStats baseline can never re-introduce
-     * pre-grant usage state.
-     */
-    suspend fun resetUsageStateForConsent() {
-        store.edit { prefs ->
-            prefs.remove(KEY_USAGE_REMAINDER_MS)
-            prefs.remove(KEY_USAGE_REMAINDER_DAY)
-            prefs.remove(KEY_PENDING_USAGE_BATCH)
-            prefs.remove(KEY_DEFERRED_BACKFILL_DAY)
-            prefs.remove(KEY_DEFERRED_BACKFILL)
-            prefs.remove(KEY_USAGE_STATS_SNAPSHOT)
         }
     }
 
@@ -1305,7 +1443,10 @@ class AgentSettings internal constructor(
                 if (deferredDay.isNullOrBlank() || clean.isEmpty()) {
                     prefs.remove(KEY_DEFERRED_BACKFILL_DAY)
                     prefs.remove(KEY_DEFERRED_BACKFILL)
+                    prefs.remove(KEY_DEFERRED_BACKFILL_PERIOD)
                 } else {
+                    val period = prefs[KEY_CONSENT_PERIOD]
+                    if (period == null) prefs.remove(KEY_DEFERRED_BACKFILL_PERIOD) else prefs[KEY_DEFERRED_BACKFILL_PERIOD] = period
                     prefs[KEY_DEFERRED_BACKFILL_DAY] = deferredDay
                     prefs[KEY_DEFERRED_BACKFILL] = clean.entries.joinToString(";") { (pkg, mins) -> "$pkg=$mins" }
                 }
@@ -1690,6 +1831,7 @@ class AgentSettings internal constructor(
         private const val KEY_LAST_LOCATION_FIX_AT = "location_last_fix_at"
         private const val KEY_INSTALL_SCAN_AT = "install_scan_at" // #1066 A
         private const val KEY_INSTALL_SCAN_SEQ = "install_scan_seq" // #1066 A
+        private const val KEY_INSTALL_SCAN_PERIOD = "install_scan_period"
         private const val KEY_INSTALL_SCAN_BOOT = "install_scan_boot" // #1066 A / #1638
         private val KEY_BLOCKLIST_JSON = stringPreferencesKey("blocklist_json")
         private val KEY_BLOCKLIST_DOMAINS_JSON = stringPreferencesKey("blocklist_domains_json")
@@ -1706,10 +1848,15 @@ class AgentSettings internal constructor(
         // #1729: child local date owning KEY_USAGE_REMAINDER_MS so carry resets at local midnight.
         private val KEY_USAGE_REMAINDER_DAY = stringPreferencesKey("usage_remainder_day")
         // #1729: persisted outgoing sealed telemetry batch replayed verbatim until 2xx.
+        private val KEY_CONSENT_PERIOD = stringPreferencesKey("consent_period")
+        private val KEY_PLAN_PAUSED = stringPreferencesKey("plan_paused")
+        private val KEY_PLAN_PAUSE_VERSION = stringPreferencesKey("plan_pause_version")
+        private val KEY_PAIRED_AT = stringPreferencesKey("paired_at")
         private val KEY_PENDING_USAGE_BATCH = stringPreferencesKey("pending_usage_batch")
         // #1865: deferred same-day UsageStats per-app backfill waiting for an eligible event window.
         private val KEY_DEFERRED_BACKFILL_DAY = stringPreferencesKey("deferred_backfill_day")
         private val KEY_DEFERRED_BACKFILL = stringPreferencesKey("deferred_backfill")
+        private val KEY_DEFERRED_BACKFILL_PERIOD = stringPreferencesKey("deferred_backfill_period")
         private val KEY_CONSENT_PAUSED = stringPreferencesKey("consent_paused")
         private val KEY_PROTECTION_END = stringPreferencesKey("protection_end")
         // Issue #257 review: observed-withdrawal counter and the re-grant time, so the comms

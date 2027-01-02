@@ -465,7 +465,7 @@ class LocationService : Service() {
      * Uploads everything that waits ([PositionUploads.flush]).
      *
      * Issue #231 review: returns **true only when all of it is on the server**, so the batch with the caller's point
-     * too. It returns false when consent is paused (the pings are discarded, never uploaded), when there was nothing
+     * too. It returns false when consent is paused (the pings wait, ADR-0094), when there was nothing
      * to upload, and when the upload failed (the rest waits in Room). `locateNowOnce` uses this to withhold the `ok`
      * ack; [uploadWhileAwake] ignores it, because Room is the durable retry for that path.
      */

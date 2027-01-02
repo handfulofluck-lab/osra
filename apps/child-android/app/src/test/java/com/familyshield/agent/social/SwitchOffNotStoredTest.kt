@@ -55,7 +55,7 @@ class SwitchOffNotStoredTest {
     @Volatile private var readsFail = false
     private val firstReadFails = AtomicBoolean(false)
 
-    private var fromServer = RuleSetDto()
+    private var fromServer = allOn()
     private lateinit var marks: SwitchOffMarks
     private lateinit var rules: RuleRepository
     private lateinit var queue: SocialScanQueue
@@ -126,6 +126,11 @@ class SwitchOffNotStoredTest {
         }
     }
 
+    private fun allOn(vararg except: String) = RuleSetDto(
+        childId = "child",
+        socialMonitoring = mapOf("sms" to true, RuleRepository.IN_APP_SEARCH_KEY to true) + except.associateWith { false },
+    )
+
     private fun restart() {
         file.reopen()
         now += 60_000
@@ -138,7 +143,7 @@ class SwitchOffNotStoredTest {
     }
 
     private suspend fun rulesCome(vararg off: String) {
-        fromServer = RuleSetDto(childId = "child", socialMonitoring = mapOf("sms" to true) + off.associateWith { false })
+        fromServer = allOn(*off)
         rules.refresh()
     }
 
@@ -282,6 +287,15 @@ class SwitchOffNotStoredTest {
         rules.refresh()
         assertFalse(storedRules!!.contains("switchOffMarks"))
         assertTrue(marks.toDelete().isEmpty())
+    }
+
+    @Test
+    fun `the marks of searches go with the rules too`() = runBlocking {
+        marksFail = true
+        rulesCome("web_search")
+        restart()
+        rules.currentRules()
+        assertEquals(setOf(SwitchOffMarks.searchesOf("web_search")), marks.searchesToDelete().keys)
     }
 
     @Test
