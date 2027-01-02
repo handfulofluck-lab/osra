@@ -18,44 +18,89 @@
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="stylesheet" href="/style.css">
+<style>
+@keyframes route-d { 0% { transform: translate(72.6cqw, -1.17cqw) scale(1.028); } 6.25% { transform: translate(68.32cqw, -1.09cqw) scale(1.026); } 12.5% { transform: translate(63.12cqw, -1.02cqw) scale(1.024); } 18.75% { transform: translate(58.53cqw, -0.96cqw) scale(1.022); } 25% { transform: translate(53.57cqw, -0.92cqw) scale(1.019); } 31.25% { transform: translate(49.31cqw, -0.9cqw) scale(1.016); } 37.5% { transform: translate(44.35cqw, -0.92cqw) scale(1.012); } 43.75% { transform: translate(39.79cqw, -0.97cqw) scale(1.007); } 50% { transform: translate(35.5cqw, -1.04cqw) scale(1.002); } 56.25% { transform: translate(31.33cqw, -1.1cqw) scale(0.997); } 62.5% { transform: translate(26.27cqw, -1.15cqw) scale(0.993); } 68.75% { transform: translate(21.83cqw, -1.13cqw) scale(0.99); } 75% { transform: translate(18.02cqw, -1.07cqw) scale(0.988); } 81.25% { transform: translate(13.38cqw, -0.93cqw) scale(0.988); } 87.5% { transform: translate(8.71cqw, -0.66cqw) scale(0.991); } 93.75% { transform: translate(4.39cqw, -0.33cqw) scale(0.995); } 100% { transform: translate(0cqw, 0cqw) scale(1); } }
+@keyframes route-m { 0% { transform: translate(33.52cqw, -12.83cqw) scale(0.916); } 6.25% { transform: translate(35.87cqw, -11.59cqw) scale(0.924); } 12.5% { transform: translate(37.39cqw, -10.1cqw) scale(0.935); } 18.75% { transform: translate(37.87cqw, -8.45cqw) scale(0.947); } 25% { transform: translate(37.05cqw, -6.69cqw) scale(0.96); } 31.25% { transform: translate(35.55cqw, -5.33cqw) scale(0.97); } 37.5% { transform: translate(33.23cqw, -3.92cqw) scale(0.98); } 43.75% { transform: translate(30.51cqw, -2.82cqw) scale(0.988); } 50% { transform: translate(27.62cqw, -2.13cqw) scale(0.992); } 56.25% { transform: translate(23.98cqw, -1.7cqw) scale(0.994); } 62.5% { transform: translate(20.8cqw, -1.54cqw) scale(0.994); } 68.75% { transform: translate(16.82cqw, -1.42cqw) scale(0.994); } 75% { transform: translate(13.35cqw, -1.24cqw) scale(0.994); } 81.25% { transform: translate(10.45cqw, -0.95cqw) scale(0.996); } 87.5% { transform: translate(6.68cqw, -0.45cqw) scale(0.999); } 93.75% { transform: translate(3.67cqw, -0.19cqw) scale(1); } 100% { transform: translate(0cqw, 0cqw) scale(1); } }
+.s-route { aspect-ratio: 2400 / 1200; } .s-route .ball { --x: 31.69cqw; --y: 34.27cqw; width: 16.97cqw; transform-origin: 49.97% 32%; animation-name: route-d; }
+@media (max-width: 899px) {
+.s-route { aspect-ratio: 1000 / 1150; } .s-route .ball { --x: 26.22cqw; --y: 57.19cqw; width: 22.91cqw; transform-origin: 50.02% 32%; animation-name: route-m; }
+}
+</style>
 </head>
-<body class="mk home inner">
+<body class="mk home run">
 <a class="skip" href="#content">انتقل إلى المحتوى</a>
 <header class="top">
 <a class="brand" href="/ar/" aria-label="OSRA"><img src="/icon.svg" alt="" width="32" height="32">OSRA <span lang="ar" dir="rtl">أسرة</span></a>
 <nav aria-label="أقسام الموقع"><a class="wide" href="/ar/#features">المزايا</a><a class="wide" href="/ar/guide/">الدليل</a><a class="wide" href="/ar/help/">المساعدة</a><a class="wide" href="/ar/pricing/">الأسعار</a><a class="wide" href="/ar/download/" aria-current="page">التنزيل</a><a href="/download/" hreflang="en" lang="en">English</a><a class="cta" href="mailto:support@osratech.com?subject=OSRA%20beta">انضم إلى النسخة التجريبية</a></nav>
 </header>
 <main id="content">
-<section class="open sub plain"><svg class="ring" viewBox="16 16 68 68" aria-hidden="true"><path pathLength="1" d="M76 50 A26 26 0 1 1 50 24" fill="none" stroke-width="12" stroke-linecap="round"/><circle cx="68.4" cy="31.6" r="7.5" fill="#FFB454"/></svg><div class="wrap">
-<div class="say">
+<section class="stop dawn dl-open" id="top"><div class="wrap"><div class="say">
 <h1>نزّل تطبيق أسرة</h1>
-<p class="lede">تطبيقان يعملان معًا: تطبيق أسرة على هاتفك، وتطبيق أسرة للأطفال على كل جهاز يستخدمه طفلك. تدفع من داخل التطبيق، ونعتزم أن تغطي باقة عائلية واحدة كل الأجهزة عند الإطلاق.</p>
-<p class="fine">نسخة تجريبية مغلقة · قريبًا</p>
-</div>
-</div></section>
+<p class="lede">تطبيقان يعملان معًا: تطبيق أسرة على هاتفك، وتطبيق أسرة للأطفال على كل جهاز يستخدمه طفلك. ابدأ بـ 14 يومًا مجانًا، ثم اختر باقة العائلة المناسبة من داخل التطبيق.</p>
+<p class="fine">قريبًا على أندرويد وآيفون. ويندوز وماك في الربع الأول من 2027.</p>
+</div></div>
+<div class="art s-route"><picture class="set"><source media="(max-width: 899px)" srcset="/art/run/route-m-ar.webp"><img src="/art/run/route-d-ar.webp" alt="" width="2400" height="1200"></picture><picture class="ball"><source media="(max-width: 899px)" srcset="/art/run/route-m-ar-ball.webp"><img src="/art/run/route-d-ar-ball.webp" alt="" width="2400" height="1200"></picture></div>
+</section>
 
-<section class="band"><div class="wrap gets">
+<section class="band" id="apps"><div class="wrap gets">
 <article class="get"><div><h2>أسرة</h2><p class="req">تطبيق الوالدين، لهاتفك</p>
 <p>ضع القواعد، واعرف مكان طفلك، وتلقَّ التنبيهات.</p>
-<span class="status">يتوفر مع النسخة التجريبية</span>
-<div class="actions"><span class="store" aria-disabled="true"><span><small>احصل عليه من</small>Google Play</span></span><span class="store" aria-disabled="true"><span><small>تنزيل من</small>App Store</span></span></div></div><span class="dev"><img src="/art/parent-home-ar.webp" alt="تطبيق أسرة على هاتف وليّ الأمر: طلب من مايا لفتح لعبة، وتنبيه سلامة ينتظر المراجعة، وبطاقة مايا تُظهر أنها في المدرسة." width="720" height="1440" loading="lazy"></span></article>
+<p class="get-req">أندرويد 8.0 أو أحدث · آيفون</p>
+<span class="status">قريبًا</span>
+<div class="actions"><span class="store" aria-disabled="true"><span><small>احصل عليه من</small>Google Play</span></span><span class="store" aria-disabled="true"><span><small>تنزيل من</small>App Store</span></span></div></div><span class="dev"><img src="/art/parent-home-ar.webp" alt="تطبيق أسرة على هاتف وليّ الأمر: طلب من مايا لفتح لعبة، وتنبيه سلامة ينتظر المراجعة، وبطاقة مايا تُظهر أنها في المدرسة." width="720" height="1440"></span></article>
 <article class="get"><div><h2>أسرة للأطفال</h2><p class="req">لكل هاتف أو جهاز لوحي يستخدمه طفلك</p>
 <p>يطبّق قواعدك على الجهاز، وهو ظاهر دائمًا.</p>
-<span class="status">يتوفر مع النسخة التجريبية</span>
-<div class="actions"><span class="store" aria-disabled="true"><span><small>احصل عليه من</small>Google Play</span></span><span class="store" aria-disabled="true"><span><small>تنزيل من</small>App Store</span></span></div></div><span class="dev"><img src="/art/kids-home-ar.webp" alt="تطبيق أسرة للأطفال على هاتف الطفل: بقيت 50 دقيقة اليوم، وزر لطلب وقت إضافي، وما يُعرض على الأهل." width="720" height="1560" loading="lazy"></span></article>
+<p class="get-req">أندرويد 8.0 أو أحدث · آيفون وآيباد</p>
+<span class="status">قريبًا</span>
+<div class="actions"><span class="store" aria-disabled="true"><span><small>احصل عليه من</small>Google Play</span></span><span class="store" aria-disabled="true"><span><small>تنزيل من</small>App Store</span></span></div></div><span class="dev"><img src="/art/kids-home-ar.webp" alt="تطبيق أسرة للأطفال على هاتف الطفل: بقيت 50 دقيقة اليوم، وزر لطلب وقت إضافي، وما يُعرض على الأهل." width="720" height="1560"></span></article>
 </div></section>
 
-<section class="band alt"><div class="wrap">
-<div class="section-head"><h2>أجهزة الكمبيوتر</h2><p>تطبيق أسرة للأطفال لكمبيوتر طفلك، يُنزَّل من هذا الموقع.</p></div>
-<div class="dl">
-<article class="card plat"><div class="head"><span class="tile"><svg class="icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 5.5 10.5 4.5v7h-7zM13 4.2l7.5-1v8.3H13zM3.5 13h7v7l-7-1zM13 13h7.5v7.8L13 19.8z"/></svg></span><h3>أسرة للأطفال لنظام ويندوز</h3></div><span class="status later">قريبًا في الربع الأول من 2027</span><p>قواعدك على كمبيوتر طفلك.</p></article>
-<article class="card plat"><div class="head"><span class="tile"><svg class="icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M3 18.5h18"/></svg></span><h3>أسرة للأطفال لأجهزة ماك</h3></div><span class="status later">قريبًا في الربع الأول من 2027</span><p>تطبيق أسرة للأطفال على جهاز ماك الخاص بطفلك، عند توفّر هذه النسخة.</p></article>
+<section class="band kids" id="platforms"><div class="wrap">
+<h2>ما الذي يسمح به كل هاتف؟</h2>
+<p class="lede">يضع كل نظام تشغيل قواعده الخاصة. هذا ما يعمل على جهاز طفلك عند الإطلاق.</p>
+<div class="plat-split">
+<section class="plat-col"><div class="plat-head"><span class="tile"><svg class="icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 10h12v7.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 17.5z"/><path d="M6 9a6 6 0 0 1 12 0zM8 4.5 9.2 6.5M16 4.5l-1.2 2M9.5 21v-2M14.5 21v-2"/></svg></span><div><h3>أندرويد</h3><p class="req">أندرويد 8.0 أو أحدث</p></div></div>
+<ul class="plat-list"><li>الحد اليومي وحد عطلة نهاية الأسبوع ووقت النوم والساعات المدرسية والروتين</li><li>حظر التطبيقات، وحدود لكل تطبيق، والتطبيقات المسموح بها دائمًا، وتنبيهات التطبيقات الجديدة</li><li>13 فئة في تصفية المواقع، ومواقع بعينها، والبحث الآمن، و«وضع تقييد المحتوى» في يوتيوب</li><li>الأماكن المحفوظة، ومعرفة الموقع الآن، وزر الاستغاثة</li><li>قفل الهاتف، وإيقاف الإنترنت مؤقتًا، ومنح وقت إضافي، وتشغيل الرنين</li><li>تنبيهات سلامة المحادثات في التطبيقات المدعومة وبموافقتك (ليست متاحة في كل بلد بعد)</li></ul></section>
+<section class="plat-col"><div class="plat-head"><span class="tile"><svg class="icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg></span><div><h3>آيفون وآيباد</h3><p class="req">«مدة استخدام الجهاز» من آبل · الحدود اليومية تتطلب iOS 17.4 أو أحدث · الرنين يتطلب iOS 26 أو أحدث</p></div></div>
+<ul class="plat-list"><li>حظر التطبيقات ووقت النوم من خلال «مدة استخدام الجهاز» من آبل</li><li>تصفية المحتوى الإباحي، مع إمكانية حظر حتى 50 موقعًا والسماح حتى 50 موقعًا</li><li>الأماكن المحفوظة، ومعرفة الموقع الآن، وزر الاستغاثة</li><li>قفل الهاتف (يُفتح تلقائيًا بعد 24 ساعة للأمان)، وإيقاف التطبيقات والمواقع مؤقتًا، ومنح وقت إضافي، وتشغيل الرنين</li><li>لا تتوفر تنبيهات سلامة المحادثات على آيفون طفلك</li></ul></section>
 </div>
 </div></section>
 
-<section class="band"><div class="wrap grid two">
-<article class="card"><span class="tile"><svg class="icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="m4 7 8 6 8-6"/></svg></span><h3>هل تريد أن تكون من الأوائل؟</h3><p>راسلنا للانضمام إلى النسخة التجريبية، وأخبرنا بالهواتف وأجهزة الكمبيوتر التي تستخدمها عائلتك.</p><p class="more"><a class="button" href="mailto:support@osratech.com?subject=OSRA%20beta">انضم إلى النسخة التجريبية</a></p></article>
-<article class="card"><span class="tile"><svg class="icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v5.5c0 4.4 3 8 7 9.5 4-1.5 7-5.1 7-9.5V6z"/><path d="m9 12 2 2 4-4"/></svg></span><h3>نزّل تطبيق أسرة من هنا فقط</h3><p>النسخ الأصلية من تطبيق أسرة وتطبيق أسرة للأطفال تأتي من جوجل بلاي وآب ستور وموقع osratech.com فقط. لا تثبّت تطبيق أسرة أبدًا من رابط يرسله إليك أحد.</p></article>
+<section class="band dusk" id="computers"><div class="wrap">
+<h2>أجهزة الكمبيوتر</h2>
+<p class="lede">تطبيق أسرة للأطفال لكمبيوتر طفلك، يُنزَّل من هذا الموقع.</p>
+<p class="comp-note">مشمول في باقة العائلة نفسها من دون شراء منفصل. يعمل بأفضل شكل عندما يكون وليّ الأمر مسؤولًا (Administrator) ويستخدم الطفل حسابًا قياسيًا.</p>
+<dl class="fixes dl-comp">
+<div><dt>أسرة للأطفال لنظام ويندوز <span class="status later">قريبًا في الربع الأول من 2027</span></dt><dd><strong>ويندوز 10 (22H2) وويندوز 11</strong><br>قواعدك على كمبيوتر طفلك.</dd></div>
+<div><dt>أسرة للأطفال لأجهزة ماك <span class="status later">قريبًا في الربع الأول من 2027</span></dt><dd><strong>ماك (Apple Silicon وIntel)</strong><br>تطبيق أسرة للأطفال على جهاز ماك الخاص بطفلك، عند توفّر هذه النسخة.</dd></div>
+</dl>
+</div></section>
+
+<section class="band sand" id="setup"><div class="wrap side">
+<div>
+<h2>بعد التنزيل</h2>
+<p class="lede">أعدّ تطبيق أسرة مع طفلك ليعرف ما يفعله ولماذا.</p>
+<ol class="route">
+<li><b>ثبّت التطبيقين</b>تطبيق أسرة على هاتفك، وتطبيق أسرة للأطفال على كل هاتف أو جهاز لوحي يستخدمه طفلك.</li>
+<li><b>أقرن الجهاز برمز</b>امسح بهاتف طفلك الرمز الظاهر على هاتفك، ثم اضغط «السماح» على هاتفك أنت.</li>
+<li><b>اتفقوا على القواعد</b>اختر الحدود ووقت النوم وتصفية المواقع، فتسري على كل جهاز من أجهزة طفلك، بالقدر الذي يسمح به كل جهاز.</li>
+</ol>
+<p class="more dl-more"><a href="/ar/guide/">اقرأ الدليل كاملًا</a><a href="/ar/pricing/">اطّلع على الأسعار والأيام الـ 14 المجانية</a></p>
+</div>
+<div class="dl-pic"><span class="dev"><img src="/art/kids-see-ar.webp" alt="شاشة في تطبيق أسرة للأطفال تعرض للطفل ما يُشارك مع الأهل." width="720" height="1560" loading="lazy"></span></div>
+</div></section>
+
+<section class="band dark" id="authentic"><div class="wrap dl-safe">
+<div>
+<span class="safe-ic"><svg class="icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v5.5c0 4.4 3 8 7 9.5 4-1.5 7-5.1 7-9.5V6z"/><path d="m9 12 2 2 4-4"/></svg></span>
+<h2>نزّل تطبيق أسرة من هنا فقط</h2>
+<p class="lede">النسخ الأصلية من تطبيق أسرة وتطبيق أسرة للأطفال تأتي من جوجل بلاي وآب ستور وموقع osratech.com فقط. لا تثبّت تطبيق أسرة أبدًا من رابط يرسله إليك أحد.</p>
+</div>
+<div class="dl-beta">
+<h3>هل تريد أن تكون من الأوائل؟</h3>
+<p>راسلنا للانضمام إلى النسخة التجريبية، وأخبرنا بالهواتف وأجهزة الكمبيوتر التي تستخدمها عائلتك.</p>
+<div class="actions"><a class="button" href="mailto:support@osratech.com?subject=OSRA%20beta">انضم إلى النسخة التجريبية</a></div>
+</div>
 </div></section>
 </main>
 <footer>

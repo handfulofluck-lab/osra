@@ -18,44 +18,89 @@
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="stylesheet" href="/style.css">
+<style>
+@keyframes route-d { 0% { transform: translate(-72.6cqw, -1.17cqw) scale(1.028); } 6.25% { transform: translate(-68.32cqw, -1.09cqw) scale(1.026); } 12.5% { transform: translate(-63.12cqw, -1.02cqw) scale(1.024); } 18.75% { transform: translate(-58.53cqw, -0.96cqw) scale(1.022); } 25% { transform: translate(-53.57cqw, -0.92cqw) scale(1.019); } 31.25% { transform: translate(-49.31cqw, -0.9cqw) scale(1.016); } 37.5% { transform: translate(-44.35cqw, -0.92cqw) scale(1.012); } 43.75% { transform: translate(-39.79cqw, -0.97cqw) scale(1.007); } 50% { transform: translate(-35.5cqw, -1.04cqw) scale(1.002); } 56.25% { transform: translate(-31.33cqw, -1.1cqw) scale(0.997); } 62.5% { transform: translate(-26.27cqw, -1.15cqw) scale(0.993); } 68.75% { transform: translate(-21.83cqw, -1.13cqw) scale(0.99); } 75% { transform: translate(-18.02cqw, -1.07cqw) scale(0.988); } 81.25% { transform: translate(-13.38cqw, -0.93cqw) scale(0.988); } 87.5% { transform: translate(-8.71cqw, -0.66cqw) scale(0.991); } 93.75% { transform: translate(-4.39cqw, -0.33cqw) scale(0.995); } 100% { transform: translate(0cqw, 0cqw) scale(1); } }
+@keyframes route-m { 0% { transform: translate(-33.52cqw, -12.83cqw) scale(0.916); } 6.25% { transform: translate(-35.87cqw, -11.59cqw) scale(0.924); } 12.5% { transform: translate(-37.39cqw, -10.1cqw) scale(0.935); } 18.75% { transform: translate(-37.87cqw, -8.45cqw) scale(0.947); } 25% { transform: translate(-37.05cqw, -6.69cqw) scale(0.96); } 31.25% { transform: translate(-35.55cqw, -5.33cqw) scale(0.97); } 37.5% { transform: translate(-33.23cqw, -3.92cqw) scale(0.98); } 43.75% { transform: translate(-30.51cqw, -2.82cqw) scale(0.988); } 50% { transform: translate(-27.62cqw, -2.13cqw) scale(0.992); } 56.25% { transform: translate(-23.98cqw, -1.7cqw) scale(0.994); } 62.5% { transform: translate(-20.8cqw, -1.54cqw) scale(0.994); } 68.75% { transform: translate(-16.82cqw, -1.42cqw) scale(0.994); } 75% { transform: translate(-13.35cqw, -1.24cqw) scale(0.994); } 81.25% { transform: translate(-10.45cqw, -0.95cqw) scale(0.996); } 87.5% { transform: translate(-6.68cqw, -0.45cqw) scale(0.999); } 93.75% { transform: translate(-3.67cqw, -0.19cqw) scale(1); } 100% { transform: translate(0cqw, 0cqw) scale(1); } }
+.s-route { aspect-ratio: 2400 / 1200; } .s-route .ball { --x: 51.34cqw; --y: 34.27cqw; width: 16.97cqw; transform-origin: 50.03% 32%; animation-name: route-d; }
+@media (max-width: 899px) {
+.s-route { aspect-ratio: 1000 / 1150; } .s-route .ball { --x: 50.87cqw; --y: 57.19cqw; width: 22.91cqw; transform-origin: 49.98% 32%; animation-name: route-m; }
+}
+</style>
 </head>
-<body class="mk home inner">
+<body class="mk home run">
 <a class="skip" href="#content">Skip to content</a>
 <header class="top">
 <a class="brand" href="/" aria-label="OSRA"><img src="/icon.svg" alt="" width="32" height="32">OSRA <span lang="ar" dir="rtl">أسرة</span></a>
 <nav aria-label="Site"><a class="wide" href="/#features">Features</a><a class="wide" href="/guide/">Guide</a><a class="wide" href="/help/">Help</a><a class="wide" href="/pricing/">Prices</a><a class="wide" href="/download/" aria-current="page">Download</a><a href="/ar/download/" hreflang="ar" lang="ar">العربية</a><a class="cta" href="mailto:support@osratech.com?subject=OSRA%20beta">Join the beta</a></nav>
 </header>
 <main id="content">
-<section class="open sub plain"><svg class="ring" viewBox="16 16 68 68" aria-hidden="true"><path pathLength="1" d="M76 50 A26 26 0 1 1 50 24" fill="none" stroke-width="12" stroke-linecap="round"/><circle cx="68.4" cy="31.6" r="7.5" fill="#FFB454"/></svg><div class="wrap">
-<div class="say">
+<section class="stop dawn dl-open" id="top"><div class="wrap"><div class="say">
 <h1>Download OSRA</h1>
-<p class="lede">Two apps work together: OSRA on your phone, and OSRA Kids on each device your child uses. You pay inside the app, and at launch one family plan is planned to cover every device.</p>
-<p class="fine">Closed beta · Coming soon</p>
-</div>
-</div></section>
+<p class="lede">Two apps work together: OSRA on your phone, and OSRA Kids on each device your child uses. Start with 14 free days, then choose a family plan inside the app.</p>
+<p class="fine">Coming soon for Android and iPhone. Windows and Mac coming soon in Q1 2027.</p>
+</div></div>
+<div class="art s-route"><picture class="set"><source media="(max-width: 899px)" srcset="/art/run/route-m-en.webp"><img src="/art/run/route-d-en.webp" alt="" width="2400" height="1200"></picture><picture class="ball"><source media="(max-width: 899px)" srcset="/art/run/route-m-en-ball.webp"><img src="/art/run/route-d-en-ball.webp" alt="" width="2400" height="1200"></picture></div>
+</section>
 
-<section class="band"><div class="wrap gets">
+<section class="band" id="apps"><div class="wrap gets">
 <article class="get"><div><h2>OSRA</h2><p class="req">The parent app, for your phone</p>
 <p>Set rules, see where your child is, and get alerts.</p>
-<span class="status">Coming with the beta</span>
-<div class="actions"><span class="store" aria-disabled="true"><span><small>Get it on</small>Google Play</span></span><span class="store" aria-disabled="true"><span><small>Download on the</small>App Store</span></span></div></div><span class="dev"><img src="/art/parent-home-en.webp" alt="OSRA on a parent's phone: Maya asks to open a game, one safety alert is waiting, and Maya's card says she is at school." width="720" height="1440" loading="lazy"></span></article>
+<p class="get-req">Android 8.0 or later · iPhone</p>
+<span class="status">Coming soon</span>
+<div class="actions"><span class="store" aria-disabled="true"><span><small>Get it on</small>Google Play</span></span><span class="store" aria-disabled="true"><span><small>Download on the</small>App Store</span></span></div></div><span class="dev"><img src="/art/parent-home-en.webp" alt="OSRA on a parent's phone: Maya asks to open a game, one safety alert is waiting, and Maya's card says she is at school." width="720" height="1440"></span></article>
 <article class="get"><div><h2>OSRA Kids</h2><p class="req">For each phone or tablet your child uses</p>
 <p>Applies your rules on the device, always visibly.</p>
-<span class="status">Coming with the beta</span>
-<div class="actions"><span class="store" aria-disabled="true"><span><small>Get it on</small>Google Play</span></span><span class="store" aria-disabled="true"><span><small>Download on the</small>App Store</span></span></div></div><span class="dev"><img src="/art/kids-home-en.webp" alt="OSRA Kids on Maya's phone: 50 minutes left today, a button to ask for more time, and what her parents can see." width="720" height="1560" loading="lazy"></span></article>
+<p class="get-req">Android 8.0 or later · iPhone and iPad</p>
+<span class="status">Coming soon</span>
+<div class="actions"><span class="store" aria-disabled="true"><span><small>Get it on</small>Google Play</span></span><span class="store" aria-disabled="true"><span><small>Download on the</small>App Store</span></span></div></div><span class="dev"><img src="/art/kids-home-en.webp" alt="OSRA Kids on Maya's phone: 50 minutes left today, a button to ask for more time, and what her parents can see." width="720" height="1560"></span></article>
 </div></section>
 
-<section class="band alt"><div class="wrap">
-<div class="section-head"><h2>Computers</h2><p>OSRA Kids for your child's computer, downloaded from this site.</p></div>
-<div class="dl">
-<article class="card plat"><div class="head"><span class="tile"><svg class="icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 5.5 10.5 4.5v7h-7zM13 4.2l7.5-1v8.3H13zM3.5 13h7v7l-7-1zM13 13h7.5v7.8L13 19.8z"/></svg></span><h3>OSRA Kids for Windows</h3></div><span class="status later">Coming soon in Q1 2027</span><p>Your rules on your child's PC.</p></article>
-<article class="card plat"><div class="head"><span class="tile"><svg class="icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M3 18.5h18"/></svg></span><h3>OSRA Kids for Mac</h3></div><span class="status later">Coming soon in Q1 2027</span><p>Your rules on your child's Mac.</p></article>
+<section class="band kids" id="platforms"><div class="wrap">
+<h2>What each phone allows</h2>
+<p class="lede">Each operating system sets its own rules. Here is what works on your child's device at launch.</p>
+<div class="plat-split">
+<section class="plat-col"><div class="plat-head"><span class="tile"><svg class="icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 10h12v7.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 17.5z"/><path d="M6 9a6 6 0 0 1 12 0zM8 4.5 9.2 6.5M16 4.5l-1.2 2M9.5 21v-2M14.5 21v-2"/></svg></span><div><h3>Android</h3><p class="req">Android 8.0 or later</p></div></div>
+<ul class="plat-list"><li>Daily and weekend limits, bedtime, school hours and routines</li><li>App blocking, per-app limits, always-allowed apps and new-app alerts</li><li>13 web filter categories, single sites, SafeSearch and YouTube Restricted Mode</li><li>Saved places, Locate now and one-tap SOS</li><li>Lock, Pause internet, Extra time and Ring</li><li>Chat safety alerts in supported apps with your consent (not available in every country yet)</li></ul></section>
+<section class="plat-col"><div class="plat-head"><span class="tile"><svg class="icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg></span><div><h3>iPhone and iPad</h3><p class="req">Apple Screen Time · Daily limits need iOS 17.4+ · Ring needs iOS 26+</p></div></div>
+<ul class="plat-list"><li>App blocking and bedtime through Apple's Screen Time</li><li>Adult content filter plus up to 50 blocked and 50 allowed sites</li><li>Saved places, Locate now and one-tap SOS</li><li>Lock (24-hour safety release), Pause apps and sites, Extra time and Ring</li><li>No chat safety alerts on a child's iPhone</li></ul></section>
 </div>
 </div></section>
 
-<section class="band"><div class="wrap grid two">
-<article class="card"><span class="tile"><svg class="icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="m4 7 8 6 8-6"/></svg></span><h3>Want to be first?</h3><p>Email us to join the beta. Tell us which phones and computers your family uses.</p><p class="more"><a class="button" href="mailto:support@osratech.com?subject=OSRA%20beta">Join the beta</a></p></article>
-<article class="card"><span class="tile"><svg class="icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v5.5c0 4.4 3 8 7 9.5 4-1.5 7-5.1 7-9.5V6z"/><path d="m9 12 2 2 4-4"/></svg></span><h3>Only download OSRA from here</h3><p>Genuine OSRA apps come only from Google Play, the App Store and osratech.com. Never install OSRA from a link someone sends you.</p></article>
+<section class="band dusk" id="computers"><div class="wrap">
+<h2>Computers</h2>
+<p class="lede">OSRA Kids for your child's computer, downloaded from this site.</p>
+<p class="comp-note">Covered by the same family plan — no separate purchase. Works best when the parent is an administrator and the child uses a Standard account.</p>
+<dl class="fixes dl-comp">
+<div><dt>OSRA Kids for Windows <span class="status later">Coming soon in Q1 2027</span></dt><dd><strong>Windows 10 (22H2) and Windows 11</strong><br>Your rules on your child's PC.</dd></div>
+<div><dt>OSRA Kids for Mac <span class="status later">Coming soon in Q1 2027</span></dt><dd><strong>macOS (Apple Silicon and Intel)</strong><br>Your rules on your child's Mac.</dd></div>
+</dl>
+</div></section>
+
+<section class="band sand" id="setup"><div class="wrap side">
+<div>
+<h2>After you download</h2>
+<p class="lede">Set up OSRA together with your child so they know what it does and why.</p>
+<ol class="route">
+<li><b>Install two apps</b>OSRA on your phone. OSRA Kids on each phone or tablet your child uses.</li>
+<li><b>Pair with a code</b>Scan the code on your phone with your child's phone, then tap Allow on yours.</li>
+<li><b>Agree on the rules</b>Choose limits, bedtime and web filter. They follow your child to each of their devices, as far as each device allows.</li>
+</ol>
+<p class="more dl-more"><a href="/guide/">Read the full guide</a><a href="/pricing/">See pricing and the 14 free days</a></p>
+</div>
+<div class="dl-pic"><span class="dev"><img src="/art/kids-see-en.webp" alt="OSRA Kids screen showing the child what is shared with parents." width="720" height="1560" loading="lazy"></span></div>
+</div></section>
+
+<section class="band dark" id="authentic"><div class="wrap dl-safe">
+<div>
+<span class="safe-ic"><svg class="icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v5.5c0 4.4 3 8 7 9.5 4-1.5 7-5.1 7-9.5V6z"/><path d="m9 12 2 2 4-4"/></svg></span>
+<h2>Only download OSRA from here</h2>
+<p class="lede">Genuine OSRA apps come only from Google Play, the App Store and osratech.com. Never install OSRA from a link someone sends you.</p>
+</div>
+<div class="dl-beta">
+<h3>Want to be first?</h3>
+<p>Email us to join the beta. Tell us which phones and computers your family uses.</p>
+<div class="actions"><a class="button" href="mailto:support@osratech.com?subject=OSRA%20beta">Join the beta</a></div>
+</div>
 </div></section>
 </main>
 <footer>
