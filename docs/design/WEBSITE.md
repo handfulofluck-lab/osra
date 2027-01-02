@@ -127,6 +127,7 @@ page differs from its sources.
 - **Help videos** (#2658) stand in the guide, each language with its own. `videos.mjs` holds their YouTube ids; without
   an id the page shows nothing. The frame first holds our own still and a play link. Nothing is asked of YouTube before
   the reader presses play, and the line under the video says what Google receives then. No script is needed for this.
+  Setup and problems show the film of the phone the reader chose; family and tips show both phones' films side by side.
 
 ## 8. A child's day (2027-01-02)
 
