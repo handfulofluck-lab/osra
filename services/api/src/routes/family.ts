@@ -16,6 +16,7 @@ import { awaitingRestart } from "../lib/deviceRestart.js";
 import { withComputerZoneQuestion } from "../lib/computerZone.js";
 import { enqueueDeviceCommand, expireCommandsBeforeNewStart, expireEndedCommands } from "../lib/deviceCommands.js";
 import { consentDueAt } from "../lib/unconfirmedChild.js";
+import { withdrawUsConsent } from "../lib/usChildConsent.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { messagePreviewStatuses } from "../lib/incomingPreviews.js";
 import { familyAppliedVersion } from "../lib/rulesApplied.js";
@@ -539,6 +540,7 @@ export async function familyRoutes(app: FastifyInstance) {
     // by locking the Child row before revoking ConsentRecord rows.
     const updated = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "Child" WHERE "id" = ${id} FOR UPDATE`;
+      await withdrawUsConsent(tx, id, now);
       return tx.consentRecord.updateMany({
         where: { childId: id, revokedAt: null },
         data: { revokedAt: now },
