@@ -22,7 +22,7 @@ export function installPurchaseTables(accountId: string): PurchaseTables {
   });
   purchase.findMany.mockImplementation(async ({ where }: Row) => t.rows.filter((r) => r.familyId === where.familyId));
   purchase.findFirst.mockImplementation(async ({ where }: Row) =>
-    t.rows.find((r) => r.familyId === where.familyId && r.source !== where.source.not && where.status.in.includes(r.status)
+    t.rows.find((r) => r.familyId === where.familyId && !where.source.notIn.includes(r.source) && where.status.in.includes(r.status)
       && r.expiresAt > where.expiresAt.gt && !(r.source === where.NOT.source && r.storeRefHash === where.NOT.storeRefHash)) ?? null);
   purchase.create.mockImplementation(async ({ data }: Row) => { t.rows.push({ ...data }); return data; });
   purchase.update.mockImplementation(async ({ where, data }: Row) => Object.assign(byKey(t.rows, where)!, data));

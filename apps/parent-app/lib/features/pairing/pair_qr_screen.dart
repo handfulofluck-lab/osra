@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../api/permission_errors.dart';
@@ -16,6 +17,7 @@ import '../../providers/pairing_session_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/fitting_text.dart';
 import '../../widgets/play_protect_update_card.dart';
+import '../plan/family_plan.dart';
 import 'child_not_available_notice.dart';
 import 'pair_p05_screen.dart';
 import 'pair_qr_payload.dart';
@@ -79,7 +81,7 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
   Map<String, dynamic>? _claim;
   Timer? _claimTimer;
   bool _deciding = false;
-  bool _decisionFailed = false;
+  String? _decisionError;
 
   /// Wizard-only: the result of the last "my child has finished" check.
   bool _checking = false;
@@ -129,7 +131,7 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
       _checkFailed = false;
       _claim = null;
       _deciding = false;
-      _decisionFailed = false;
+      _decisionError = null;
     });
     try {
       final res = await ref.read(apiClientProvider).raw.post(
@@ -158,7 +160,7 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
         _expiresAt = expiresAt;
         _claim = null;
         _deciding = false;
-        _decisionFailed = false;
+        _decisionError = null;
         _loading = false;
       });
       ref.read(activePairingSessionProvider.notifier).state = ActivePairingSession(code: code, childId: widget.childId, expiresAt: expiresAt);
@@ -168,8 +170,13 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
       if (!mounted || generation != _generation) return;
       setState(() {
         _loading = false;
-        _unavailableText = childNotAvailableText(context.l10n, e);
-        _errorKind = e.response?.statusCode == 428 ? 'consent' : 'network';
+        final planNeeded = planNeededText(context.l10n, e);
+        _unavailableText = planNeeded ?? childNotAvailableText(context.l10n, e);
+        _errorKind = planNeeded != null
+            ? 'plan'
+            : e.response?.statusCode == 428
+                ? 'consent'
+                : 'network';
       });
     } on FormatException {
       if (!mounted || generation != _generation) return;
@@ -202,6 +209,14 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
       (_) => _readClaim(expectedGeneration: generation),
     );
   }
+
+  /// Null when the plan screen is off in this build. Back from it, the parent may have a plan: ask again.
+  VoidCallback? get _openPlan => _errorKind != 'plan' || !ref.watch(planEnabledProvider)
+      ? null
+      : () async {
+          await context.push('/settings/plan');
+          if (mounted) await _generate();
+        };
 
   /// One read of the claim on the shown code. A failed read (including the 404 of an expired or used
   /// code) is a missed tick, not an answer; the next tick tries again.
@@ -263,7 +278,7 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
     if (code == null || claimId == null || _expired) return;
     setState(() {
       _deciding = true;
-      _decisionFailed = false;
+      _decisionError = null;
     });
     try {
       await ref
@@ -286,7 +301,7 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
           ref.read(activePairingSessionProvider.notifier).state = null;
         }
       }
-    } catch (_) {
+    } catch (e) {
       if (!mounted ||
           generation != _generation ||
           code != _code ||
@@ -295,7 +310,7 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
       }
       setState(() {
         _deciding = false;
-        _decisionFailed = true;
+        _decisionError = planNeededText(context.l10n, e) ?? context.l10n.pairClaimError;
       });
     }
   }
@@ -419,7 +434,11 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
                 child: Center(child: CircularProgressIndicator()),
               )
             else if (_unavailableText case final text?)
-              ChildNotAvailableNotice(text: text, onBack: widget.onboarding ? widget.onBack : null)
+              ChildNotAvailableNotice(
+                text: text,
+                onBack: widget.onboarding ? widget.onBack : null,
+                onOpenPlan: _openPlan,
+              )
             else if (_errorKind != null) ...[
               Text(
                 switch (_errorKind) {
@@ -523,10 +542,10 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
                 style: TextStyle(color: context.tokens.danger),
               ),
             ],
-            if (_decisionFailed) ...[
+            if (_decisionError case final error?) ...[
               const SizedBox(height: AppSpace.xs),
               Text(
-                l10n.pairClaimError,
+                error,
                 key: const ValueKey('pairClaimError'),
                 style: TextStyle(color: context.tokens.danger),
               ),

@@ -587,7 +587,7 @@ describeDatabase("a paused family's devices (real Postgres)", () => {
       expect([await shown(), pushed.mock.calls.length]).toEqual([1, 1]);
     });
 
-    it.each(["protection_removed_for_uninstall", "battery_setting_opened", "parent_pin_locked", "battery_exemption_lost", "precise_location_off", "tray_pipe_create_failed"])(
+    it.each(["protection_removed_for_uninstall", "battery_setting_opened", "parent_pin_locked", "battery_exemption_lost", "precise_location_off", "protection_stopped_repeatedly", "tray_pipe_create_failed"])(
       "take from the device what it says only once: %s", async (type) => {
         await pause();
         expect((await alert("tamper", { metadata: { type } })).status).toBe(201);
