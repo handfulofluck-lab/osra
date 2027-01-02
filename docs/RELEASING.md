@@ -365,7 +365,8 @@ pairing page doesn't show that help.
 **Family plan screen in the Parent app (#620).** The Android store bundle from CI has it only while the repository
 variable `OSRA_PLAN` is `true`. Not set or `false` means off, and any other value stops the build. The build's log says
 which one it was. Nobody sets it without Karim's yes, and not before a test purchase in Google Play has passed. A
-bundle signed for the store with the screen on must use `https://api.osratech.com`; Gradle refuses every other server.
+bundle signed for the store with the screen on must be given `https://api.osratech.com` as its only server address;
+Gradle refuses none, another one, or two. An iPhone `ipa` is held to the same rule (`ios/build-with-maps.sh`).
 Setting the variable back takes the screen out of the next bundle, not out of an app that is already installed. The
 debug APK, the staging APK and the iPhone build never have it.
 

@@ -292,9 +292,15 @@ jobs:
           MAPS_API_KEY=made-up refused "OSRA_FULL_CHILD_HELP is for test APKs only" "-Pdart-defines=$configured,$full"
           plan=$(define OSRA_PLAN=true)
           production=$(define API_BASE=https://api.osratech.com)
-          staging=$(define API_BASE=https://api.staging.osratech.com)
-          MAPS_API_KEY=made-up refused "OSRA_PLAN needs the production server" "-Pdart-defines=$configured,$plan"
-          MAPS_API_KEY=made-up refused "OSRA_PLAN needs the production server" "-Pdart-defines=$configured,$plan,$staging"
+          # With the plan on: exactly one address, the live one. No address, another host, a longer name, http, or two.
+          one="OSRA_PLAN needs the production server"
+          other=$(define API_BASE=https://api.example.com)
+          longer=$(define API_BASE=https://api.osratech.com.example.com)
+          http=$(define API_BASE=http://api.osratech.com)
+          MAPS_API_KEY=made-up refused "$one" "-Pdart-defines=$configured,$plan"
+          for wrong in "$other" "$longer" "$http" "$production,$other" "$other,$production" "$production,$production"; do
+            MAPS_API_KEY=made-up refused "$one" "-Pdart-defines=$configured,$plan,$wrong"
+          done
           if ! MAPS_API_KEY=made-up ./gradlew -q :app:bundleRelease --dry-run "-Pdart-defines=$configured,$plan,$production" \
             > "$RUNNER_TEMP/plan-guard.log" 2>&1; then
             cat "$RUNNER_TEMP/plan-guard.log"

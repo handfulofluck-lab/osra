@@ -13,6 +13,10 @@ cat > "$work/bin/flutter" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 if [[ -n "${FLUTTER_RAN:-}" ]]; then touch "$FLUTTER_RAN"; fi
+if [[ -n "${EXPECT_PLAN:-}" ]]; then
+  [[ "$1 $2 $3 $4 $5" == "build ipa --release --dart-define=API_BASE=https://api.osratech.com --dart-define=OSRA_PLAN=true" ]]
+  exit 0
+fi
 if [[ -n "${EXPECT_IPA:-}" ]]; then
   [[ "$#" == 5 && "$1 $2 $3 $4" == "build ipa --release --dart-define=API_BASE=https://api.example.com" ]]
   grep -Fxq '{"MAPS_API_KEY":"fake-ios-maps-key"}' "${5#*=}"
@@ -101,6 +105,20 @@ fi
 for wrong in '' http://api.example.com https:// api.example.com 'https://a b' https://user@api.example.com; do
   refused 'must be https://' "--dart-define=API_BASE=$wrong"
 done
+# With the Family plan screen on it takes the live address only: not none, another host, a longer name, http, or two.
+live=--dart-define=API_BASE=https://api.osratech.com
+plan=--dart-define=OSRA_PLAN=true
+printf '{"OSRA_PLAN":"true"}\n' > "$work/plan.json"
+refused 'needs one --dart-define=API_BASE' "$plan"
+refused 'OSRA_PLAN needs the production server' "$address" "$plan"
+refused 'OSRA_PLAN needs the production server' "$address" --dart-define OSRA_PLAN=true
+refused 'OSRA_PLAN needs the production server' "$address" --dart-define-from-file="$work/plan.json"
+refused 'OSRA_PLAN needs the production server' "$live.example.com" "$plan"
+refused 'must be https://' --dart-define=API_BASE=http://api.osratech.com "$plan"
+refused 'needs one --dart-define=API_BASE' "$live" "$address" "$plan"
+refused 'needs one --dart-define=API_BASE' "$address" "$live" "$plan"
+FLUTTER_RAN="$work/plan-ran" EXPECT_PLAN=1 bash "$build_script" ipa --release "$live" "$plan" > "$work/plan.log"
+[[ -e "$work/plan-ran" ]]
 EXPECT_IPA=1 bash "$build_script" ipa --release "$address" > "$work/ipa.log"
 grep -Fxq 'Server address in this build: https://api.example.com' "$work/ipa.log"
 unset MAPS_IOS_API_KEY

@@ -22,6 +22,7 @@ if [[ "${1:-}" == ipa ]]; then
   # lets anyone type one in on the sign-in page. Flutter lets a later value replace an earlier one, so one only.
   addresses=0
   api_base=
+  plan=
   previous=
   for arg in "$@"; do
     # The rejected value is never printed: these lines end up in build logs.
@@ -32,6 +33,7 @@ if [[ "${1:-}" == ipa ]]; then
       echo "Give the server address only as --dart-define=API_BASE=https://..., nothing else named like it" >&2
       exit 1
     fi
+    if [[ "$arg" == *OSRA_PLAN=* && "$arg" != *OSRA_PLAN=false ]]; then plan=on; fi
     defines_file=
     case "$arg" in
       *OSRA_TEST_OSM_MAPS=*) refuse_test_switch OSRA_TEST_OSM_MAPS ;;
@@ -46,6 +48,7 @@ if [[ "${1:-}" == ipa ]]; then
       echo "Give a store build its server address as --dart-define=API_BASE=https://..., not in a file" >&2
       exit 1
     fi
+    if [[ -n "$defines_file" ]] && grep -q 'OSRA_PLAN' "$defines_file"; then plan=on; fi
     previous=$arg
   done
   if [[ "$addresses" != 1 ]]; then
@@ -55,6 +58,12 @@ if [[ "${1:-}" == ipa ]]; then
   https_server='^https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?/?$'
   if [[ ! "$api_base" =~ $https_server ]]; then
     echo "API_BASE must be https:// and a server name, and nothing else" >&2
+    exit 1
+  fi
+  # The Family plan screen takes real money, and only production may confirm it (the same rule as in
+  # android/app/build.gradle.kts).
+  if [[ -n "$plan" && "$api_base" != https://api.osratech.com ]]; then
+    echo "OSRA_PLAN needs the production server: --dart-define=API_BASE=https://api.osratech.com" >&2
     exit 1
   fi
   echo "Server address in this build: $api_base"

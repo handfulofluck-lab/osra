@@ -36,13 +36,29 @@ if (anyCiTestEnv && !hasCiTestKey) {
     throw GradleException("CI test signing is half configured; missing or unusable: ${missing.joinToString()}")
 }
 
+// Flutter hands its --dart-define values over as a comma-separated list of base64 "NAME=value" entries.
+val dartDefines = (findProperty("dart-defines") as String?).orEmpty().split(",")
+    .filter { it.isNotBlank() }
+    .map { String(Base64.getDecoder().decode(it)) }
+
+// The Family plan screen takes real money (lib/features/plan/family_plan.dart). Only production may confirm it: a
+// purchase that another server hears of gives the family nothing, and Google refunds it after three days. So a
+// store build with the plan on needs the live address and no second one beside it. A test build may use another server:
+// the free days and the pause are tried out on the test server first.
+if (releaseStoreFile != null && dartDefines.any { it.startsWith("OSRA_PLAN=") && it != "OSRA_PLAN=false" }) {
+    val addresses = dartDefines.filter { it.startsWith("API_BASE=") }
+    if (addresses != listOf("API_BASE=https://api.osratech.com")) {
+        // The rejected value is not printed: these lines end up in build logs.
+        throw GradleException(
+            "OSRA_PLAN needs the production server: exactly one --dart-define=API_BASE=https://api.osratech.com " +
+                "(this build gives ${addresses.size}).",
+        )
+    }
+}
+
 // The signed privacy text names Google Maps only. A build signed with the upload key therefore needs Google's
 // map key, and may not carry the OpenStreetMap switch of the test builds (lib/features/map/map_engine.dart).
-// Flutter hands its --dart-define values over as a comma-separated list of base64 "NAME=value" entries.
 if (releaseStoreFile != null) {
-    val dartDefines = (findProperty("dart-defines") as String?).orEmpty().split(",")
-        .filter { it.isNotBlank() }
-        .map { String(Base64.getDecoder().decode(it)) }
     if (dartDefines.any { it.startsWith("OSRA_TEST_OSM_MAPS=") && it != "OSRA_TEST_OSM_MAPS=false" }) {
         throw GradleException(
             "OSRA_TEST_OSM_MAPS is for test builds only; this is a store build (OSRA_UPLOAD_KEYSTORE is set).",
@@ -55,15 +71,6 @@ if (releaseStoreFile != null) {
     if (!onlyApks && dartDefines.any { it.startsWith("OSRA_FULL_CHILD_HELP=") && it != "OSRA_FULL_CHILD_HELP=false" }) {
         throw GradleException(
             "OSRA_FULL_CHILD_HELP is for test APKs only; this is a store build (OSRA_UPLOAD_KEYSTORE is set).",
-        )
-    }
-    // The Family plan screen takes real money (lib/features/plan/family_plan.dart). Only production may confirm it: a
-    // purchase that another server hears of gives the family nothing, and Google refunds it after three days.
-    if (dartDefines.any { it.startsWith("OSRA_PLAN=") && it != "OSRA_PLAN=false" } &&
-        "API_BASE=https://api.osratech.com" !in dartDefines
-    ) {
-        throw GradleException(
-            "OSRA_PLAN needs the production server; this is a store build (OSRA_UPLOAD_KEYSTORE is set).",
         )
     }
     if (mapsApiKey.isBlank() || "MAPS_API_KEY_CONFIGURED=true" !in dartDefines) {
