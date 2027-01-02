@@ -3000,6 +3000,20 @@ button, `full_update_guide_continue`; if that button's text changes, change the 
 app and `vitest run test/update-blocked-1704.test.ts` in the API; the API file also covers closing
 `update_blocked` and `update_overdue` alerts once the phone reports the build.
 
+## Free access for test families (#2484)
+
+`PAIRING_NEEDS_PLAN=true` asks a family for a plan before its first device. Families that test today, and the accounts of
+the stores' reviewers, get a grant first, with a one-off ECS task from the API image (AWS IAM decides who may):
+
+1. `["node","dist/ops/plan-grant-cli.js","--connected","--until","2027-03-31"]` counts the families that have a connected
+   device and no plan. It changes nothing.
+2. The same with `"--apply","<families>"` and the number from step 1 gives them the plan to the end of that day, UTC. With
+   another number it changes nothing.
+3. One family: `["node","dist/ops/plan-grant-cli.js","--family","<familyId>","--until","2027-03-31"]`. Again with another
+   day moves the end.
+
+A grant ends on its day without a warning, so write the day down.
+
 ## Which build is a device on (ADR-0060, #1683)
 
 The server keeps each device's current build, the previous one, when it changed, and the last 50 builds
@@ -3102,3 +3116,11 @@ again, no stored choice, a damaged map or value, both names of X, and a batch wi
 
 On a real phone: open a chat of a watched app, take the phone offline, switch the app off in the Parent app, write a
 test message, and go online again. No alert comes.
+
+### Website illustrations for Maya’s day (#2659)
+
+Run `python3 scripts/site/art/check_recipes.py` from the repository root.
+All 100 combinations of scene, supported layout, language and draft or final
+settings must pass. This uses stand-ins for the Blender drawing functions.
+Follow the [artwork instructions](../scripts/site/art/README.md) for the
+separate visual review of the renders with the English and Arabic pages.

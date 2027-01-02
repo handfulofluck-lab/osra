@@ -10,7 +10,7 @@ import { serializable } from "../lib/entitlement.js";
 import { nextEnforcementAt } from "../lib/planGate.js";
 import { notifyParentsOfAlert } from "../lib/push/notify.js";
 import { announceService } from "../lib/pausedDevices.js";
-import { beginPause, holdOf, planPause, resumeService, servicePauseEnabled } from "../lib/servicePause.js";
+import { beginPause, holdOf, planPause, resumeService, servicePauseEnabled, WITHOUT_STORE } from "../lib/servicePause.js";
 import { askAgain, recheckStoresFromEnv, type RecheckStores } from "./billingRecheck.js";
 
 /**
@@ -82,7 +82,7 @@ async function pauseFamilies(run: Run): Promise<void> {
     return;
   }
   const [held, planned] = await Promise.all([
-    prisma.familyPurchase.findMany({ where: { status: { in: ["on_hold", "paused"] }, source: { not: "grant" } }, select: { familyId: true }, distinct: ["familyId"] }),
+    prisma.familyPurchase.findMany({ where: { status: { in: ["on_hold", "paused"] }, source: { notIn: [...WITHOUT_STORE] } }, select: { familyId: true }, distinct: ["familyId"] }),
     prisma.servicePause.findMany({ where: { pausesAt: { not: null } }, select: { familyId: true } }),
   ]);
   const due: { pause: ServicePause; hold: FamilyPurchase }[] = [];
@@ -102,7 +102,7 @@ async function pauseFamilies(run: Run): Promise<void> {
   const day = new Date(Math.max(now.getTime() - DAY_MS, released.getTime()));
   const [begun, paying] = await Promise.all([
     prisma.servicePause.count({ where: { lastPausedAt: { gt: day } } }),
-    prisma.familyPurchase.findMany({ where: { status: { in: ["active", "grace", "on_hold", "paused"] }, source: { not: "grant" } }, select: { familyId: true }, distinct: ["familyId"] }),
+    prisma.familyPurchase.findMany({ where: { status: { in: ["active", "grace", "on_hold", "paused"] }, source: { notIn: [...WITHOUT_STORE] } }, select: { familyId: true }, distinct: ["familyId"] }),
   ]);
   // A person has looked at the ones that were due when the job was released.
   const wouldPause = begun + due.filter(({ pause }) => pause.pausesAt! > released).length;

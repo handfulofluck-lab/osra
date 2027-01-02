@@ -188,9 +188,9 @@ describeDatabase("pausing protection when a payment failed (real Postgres)", () 
       expect([await stateOf(id), mails, asked]).toEqual(["running", [], []]);
     });
 
-    it("but a grant that has run out keeps nobody running", async () => {
+    it.each(["grant", "trial"])("but a %s that has run out keeps nobody running", async (source) => {
       const id = await heldFamily();
-      await bought(id, "active", { source: "grant", storeRef: `g-${id}` });
+      await bought(id, "active", { source, storeRef: `g-${id}` });
       await run();
       expect(mails).toHaveLength(1);
     });
