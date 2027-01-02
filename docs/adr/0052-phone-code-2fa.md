@@ -78,3 +78,15 @@ An only parent who lost the phone with the authenticator, and has no recovery co
 - Emails and text messages at the start, in the middle and a day before. The first one already says that the authenticator is passed over and how to stop it. The text message goes to the stored number and only warns.
 - The owner can cancel with the link in every email, and support can stop it.
 - It only deletes. It never opens a session, and it never changes the password or the second step.
+
+## Amendment 2026-12-30: a code for a new authenticator and new recovery codes (#894)
+
+A parent who signs in with text-message codes adds an authenticator, or makes new recovery codes, with the password and one of two things: a code sent to the phone they sign in with, or one unused recovery code.
+
+- `purpose` gains `change_authenticator`. `POST /v1/auth/mfa/change-code` sends it, only after the right password. It signs nobody in and proves no phone number, and no other code counts here. The message says what it is for.
+- It belongs to the session that asked, lives 10 minutes and works once. A new one ends the open one. It ends too when the account's sessions end or the number changes.
+- A phone number verified less than 24 hours ago gets no code. The recovery code works at once.
+- No new limit: the send limits, the five tries for each code and the budget of ten wrong codes in 15 minutes are the ones above. Wrong proofs count together with those for an authenticator (#894).
+- An account with an authenticator still needs its code. A text message or a recovery code never replaces it there.
+- After a recovery or a reset nothing is asked twice: those have their own token.
+- The API goes out before the Parent app. An older Parent app sends the password alone and gets `401 reauth_required` for these two steps until it is updated. The new app sends the password alone to an API that doesn't know the route yet.

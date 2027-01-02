@@ -21,8 +21,11 @@ import { maskPhoneNumber, normalizeE164Phone } from "./sms/index.js";
  *   at `PHONE_MFA_FALLBACK_MAX_ENTRIES` so unexpired caps/cooldowns/attempt budgets are never wiped.
  */
 
-/** `delete_account` is the web deletion page's own code (#2379): it signs nobody in and proves no phone. */
-export type PhoneChallengePurpose = "link_phone" | "change_phone" | "login" | "delete_account";
+/**
+ * `delete_account` is the web deletion page's own code (#2379), `change_authenticator` the one for a new authenticator
+ * or new recovery codes (#894). Both sign nobody in and prove no phone.
+ */
+export type PhoneChallengePurpose = "link_phone" | "change_phone" | "login" | "delete_account" | "change_authenticator";
 
 export const PHONE_CHALLENGE_MAX_ATTEMPTS = 5;
 export const LINK_CHALLENGE_TTL_MS = 10 * 60 * 1000;
@@ -184,6 +187,9 @@ export function buildPhoneVerificationSmsBody(code: string, purpose: PhoneChalle
   if (purpose === "delete_account") {
     return `OSRA code to DELETE your account: ${code}. Expires in 10 minutes. If you did not ask for this, never share it and change your password. | رمز حذف حسابك في تطبيق أسرة: ${code}. ينتهي خلال 10 دقائق. إذا لم تطلب ذلك، فلا تشاركه مع أحد وغيّر كلمة المرور.`;
   }
+  if (purpose === "change_authenticator") {
+    return `OSRA code to CHANGE your authenticator or recovery codes: ${code}. Expires in 10 minutes. If you did not ask for this, never share it and change your password. | رمز تغيير تطبيق المصادقة أو رموز الاسترداد في تطبيق أسرة: ${code}. ينتهي خلال 10 دقائق. إذا لم تطلب ذلك، فلا تشاركه مع أحد وغيّر كلمة المرور.`;
+  }
   return `OSRA phone verification code: ${code}. Expires in 10 minutes. Never share this code. | رمز التحقق من رقم هاتفك في تطبيق أسرة: ${code}. ينتهي خلال 10 دقائق. لا تشاركه مع أحد.`;
 }
 
@@ -342,7 +348,7 @@ export async function recordAccountFailedAttempt(
  * Enforce all outbound OTP-pumping guards before creating/sending a challenge:
  * 1. Account-wide failed-attempt budget (refuse issuing fresh codes while locked out).
  * 2. Per-parent 60 s resend cooldown.
- * 3. Per-parent daily send cap (counts link_phone, change_phone, login AND delete_account challenges).
+ * 3. Per-parent daily send cap (counts the challenges of every purpose).
  * 4. Global daily send cap.
  * 5. Cross-account per-target-phone 60 s owner lock + daily cap (`link_phone` / `change_phone` ONLY,
  *    HMAC-keyed, #1645 / osra-security#137). Skipped on `login` and `delete_account` so third-party accounts cannot lock

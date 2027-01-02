@@ -15,6 +15,7 @@ import '../auth/mfa_reset_messages.dart';
 import '../auth/mfa_reset_request_screen.dart';
 import 'authenticator_needed.dart';
 import 'mfa_enroll_screen.dart';
+import 'message_code_dialog.dart';
 import 'mfa_messages.dart';
 import 'reauth_dialog.dart';
 import 'recovery_codes_screen.dart';
@@ -57,8 +58,8 @@ class _MfaSettingsScreenState extends ConsumerState<MfaSettingsScreen> {
       return;
     }
     final passwordOnly = ask == ReauthAsk.password;
-    final proof = await showReauthDialog(context,
-        ask: ask, explanation: passwordOnly ? context.l10n.mfaReauthPasswordExplanation : null);
+    final proof = await showMfaChangeProof(context,
+        ask: ask, explanation: ask != ReauthAsk.both ? context.l10n.mfaReauthPasswordExplanation : null);
     if (proof == null) return;
     if (!mounted) return;
     setState(() {
@@ -70,6 +71,7 @@ class _MfaSettingsScreenState extends ConsumerState<MfaSettingsScreen> {
       final batch = await ref.read(mfaApiProvider).regenerate(
             password: proof.password,
             code: proof.code,
+            recoveryCode: proof.recoveryCode,
           );
       if (!mounted) return;
       if (batch.isEmpty) {

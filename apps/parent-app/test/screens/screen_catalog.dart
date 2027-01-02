@@ -900,6 +900,7 @@ Map<String, FakeRoute> _textOnly(GalleryFamily f) => {
             'maskedPhone': '+971 •• ••• ••12',
             'otpChannel': 'whatsapp',
           },
+      'POST /v1/auth/mfa/change-code': (_) => {'maskedPhone': '***12', 'channel': 'whatsapp', 'resendAfterSeconds': 60},
     };
 Map<String, FakeRoute> _textCodesOnly(GalleryFamily f) => _twoStepOn(f, authenticator: false);
 
@@ -915,12 +916,29 @@ final _twoStep = [
   ScreenCase('settings-mfa.confirm-dialog-password-only',
       route: '/settings/mfa', routes: _textOnly, open: (d) => d.tap('mfaRegenerateButton')),
   ScreenCase('mfa-set-up.confirm-dialog', screen: (_) => const MfaEnrollScreen(), routes: _textOnly),
+  ScreenCase('mfa-set-up.message-code',
+      screen: (_) => const MfaEnrollScreen(),
+      routes: _textOnly,
+      open: (d) async {
+        await d.type('reauthPassword', 'a-made-up-password');
+        await d.tap('reauthConfirm');
+      }),
+  ScreenCase('mfa-set-up.message-recovery-code',
+      screen: (_) => const MfaEnrollScreen(),
+      routes: _textOnly,
+      open: (d) async {
+        await d.type('reauthPassword', 'a-made-up-password');
+        await d.tap('reauthConfirm');
+        await d.tap('changeCodeSwitch');
+      }),
   ScreenCase('mfa-set-up',
       screen: (_) => const MfaEnrollScreen(),
       routes: _textOnly,
       open: (d) async {
         await d.type('reauthPassword', 'a-made-up-password');
         await d.tap('reauthConfirm');
+        await d.type('changeCode', '123456');
+        await d.tap('changeCodeConfirm');
       }),
   ScreenCase('mfa-set-up.no-longer-works',
       screen: (_) => const MfaEnrollScreen(),
@@ -928,6 +946,8 @@ final _twoStep = [
       open: (d) async {
         await d.type('reauthPassword', 'a-made-up-password');
         await d.tap('reauthConfirm');
+        await d.type('changeCode', '123456');
+        await d.tap('changeCodeConfirm');
         await d.type('mfaEnrollCode', '123456');
         await d.tap('mfaVerifyButton');
       }),

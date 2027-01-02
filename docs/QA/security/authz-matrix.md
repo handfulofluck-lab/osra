@@ -428,7 +428,8 @@ which credential the route accepts and what it must refuse.
 |---|---|---|---|
 | `POST /v1/auth/register` | 193 | anyone (rate-limited, 20/min) | a taken email (no account detail leaked) |
 | `POST /v1/auth/login` | 218 | email and password, plus a TOTP code when MFA is on | wrong password and unknown email with the same `401 invalid_credentials`; MFA on with no code: `401 mfa_required`; MFA on with no bound secret: `401 mfa_reenroll_required`, with no token minted (`:234-239`) |
-| `POST /v1/auth/mfa/enroll` | 405 | a live parent session, or an `mfa_recovery` token whose `jti` is live in Redis (`:372-396`) | other purposes; a replacement without the password or a current code (#139) |
+| `POST /v1/auth/mfa/enroll` | 405 | a live parent session, or an `mfa_recovery` token whose `jti` is live in Redis (`:372-396`) | other purposes; a session without the proof of `docs/SPEC.md`, "MFA and account recovery" (#894) |
+| `POST /v1/auth/mfa/change-code` | | a live parent session and the password, only with two steps and no authenticator | every purpose token; a session alone; a number verified less than 24 hours ago |
 | `POST /v1/auth/mfa/verify` | 444 | same as enroll | same |
 | `POST /v1/auth/mfa/recovery-codes` | 489 | a live parent session (`requireJwt`, `:293-310`) **and** the account password or a current authenticator code, for every batch (hardening, osra-security#150; `test/mfa-recovery.test.ts`) | every purpose token; a session alone |
 | `POST /v1/auth/mfa/recover` | 524 | password plus an unused recovery code | a used code; a wrong password |

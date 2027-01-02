@@ -2375,6 +2375,21 @@ class AppLocalizationsUr extends AppLocalizations {
   String get mfaReauthPasswordFailed => 'یہ پاس ورڈ قبول نہیں کیا گیا۔';
 
   @override
+  String get mfaMessageUseRecovery => 'اس کے بجائے بازیافتی کوڈ استعمال کریں';
+
+  @override
+  String get mfaMessageUseMessage =>
+      'اس کے بجائے پیغام میں آیا کوڈ استعمال کریں';
+
+  @override
+  String get mfaMessageRecoveryBody =>
+      'ایک غیر استعمال شدہ بازیافتی کوڈ درج کریں۔ ہر کوڈ صرف ایک بار کام کرتا ہے۔';
+
+  @override
+  String get mfaPhoneTooNew =>
+      'یہ فون نمبر 24 گھنٹے سے کم پہلے شامل کیا گیا تھا، اس لیے ابھی یہاں استعمال نہیں ہو سکتا۔ بازیافتی کوڈ استعمال کریں، یا بعد میں دوبارہ کوشش کریں۔';
+
+  @override
   String get mfaEnrollTitle => 'دو مرحلہ توثیق سیٹ اپ کریں';
 
   @override

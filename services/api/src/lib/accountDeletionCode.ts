@@ -33,6 +33,19 @@ import { normalizeE164Phone } from "./sms/index.js";
  *    security changes (`recentSecurityChange`). Until then only a recovery code works.
  */
 
+/**
+ * #894: the same code, with its own purpose, is the second proof for a new authenticator and for new recovery codes when
+ * the account has none to ask a code from. There it belongs to the session that asked (`routes/auth.ts`, `provesOwner`).
+ */
+export interface CodeUse {
+  purpose: "delete_account" | "change_authenticator";
+  /** The mailed link or the session the code belongs to. */
+  boundTo: string;
+  /** Never longer than this, when it is set. */
+  until?: Date;
+}
+const forLink = (link: LiveDeletionLink): CodeUse => ({ purpose: "delete_account", boundTo: link.id, until: link.expiresAt });
+
 /** The parent fields these checks read. */
 export interface DeletionCodeParent {
   id: string;
@@ -72,16 +85,20 @@ export type SendDeletionCodeResult =
   | { ok: false; reason: "wait_a_minute" | "too_many_attempts" | "not_sent" };
 
 /** Send a code for this link. Call it only after the link and the password are right. */
-export async function sendDeletionCode(
+export const sendDeletionCode = (req: FastifyRequest, parent: DeletionCodeParent, link: LiveDeletionLink, now = new Date()) =>
+  sendAccountCode(req, parent, forLink(link), now);
+
+/** Call it only after the password is right. */
+export async function sendAccountCode(
   req: FastifyRequest,
   parent: DeletionCodeParent,
-  link: LiveDeletionLink,
+  use: CodeUse,
   now = new Date(),
 ): Promise<SendDeletionCodeResult> {
   const target = deletionPhone(parent, now);
   if (!target.ok) return target;
 
-  const quota = await claimSmsSendQuotas(parent.id, "delete_account");
+  const quota = await claimSmsSendQuotas(parent.id, use.purpose);
   if (!quota.ok) {
     if (quota.reason === "sms_cooldown_active") return { ok: false, reason: "wait_a_minute" };
     return { ok: false, reason: quota.reason === "too_many_attempts" ? "too_many_attempts" : "not_sent" };
@@ -91,24 +108,24 @@ export async function sendDeletionCode(
   const code = generateSixDigitCode();
   await prisma.$transaction([
     prisma.phoneVerificationChallenge.updateMany({
-      where: { parentId: parent.id, purpose: "delete_account", usedAt: null, invalidatedAt: null },
+      where: { parentId: parent.id, purpose: use.purpose, usedAt: null, invalidatedAt: null },
       data: { invalidatedAt: now },
     }),
     prisma.phoneVerificationChallenge.create({
       data: {
         id: challengeId,
         parentId: parent.id,
-        purpose: "delete_account",
+        purpose: use.purpose,
         targetPhone: target.phone,
         codeDigest: computePhoneChallengeDigest({
-          challengeId: `${challengeId}:${link.id}`,
+          challengeId: `${challengeId}:${use.boundTo}`,
           parentId: parent.id,
-          purpose: "delete_account",
+          purpose: use.purpose,
           targetPhone: target.phone,
           code,
         }),
         // Never longer than the link it belongs to.
-        expiresAt: new Date(Math.min(now.getTime() + LINK_CHALLENGE_TTL_MS, link.expiresAt.getTime())),
+        expiresAt: new Date(Math.min(now.getTime() + LINK_CHALLENGE_TTL_MS, use.until?.getTime() ?? Infinity)),
         // The account whose password was just checked; a password or phone change since then refuses the code.
         parentSessionVersion: parent.sessionVersion ?? 0,
         createdAt: now,
@@ -118,13 +135,13 @@ export async function sendDeletionCode(
 
   const sender = getOtpSender();
   const status = await sender
-    .sendOtp({ to: target.phone, code, purpose: "delete_account", locale: await otpLocaleFor(req, parent.id, sender.channel) })
+    .sendOtp({ to: target.phone, code, purpose: use.purpose, locale: await otpLocaleFor(req, parent.id, sender.channel) })
     .then((r) => r.status, () => "temporarily_failed" as const);
   if (status === "accepted") return { ok: true, phone: target.phone };
   await prisma.phoneVerificationChallenge
     .updateMany({ where: { id: challengeId }, data: { invalidatedAt: new Date() } })
     .catch(() => undefined);
-  if (status === "temporarily_failed") await releaseSmsCooldown(parent.id, "delete_account");
+  if (status === "temporarily_failed") await releaseSmsCooldown(parent.id, use.purpose);
   return { ok: false, reason: "not_sent" };
 }
 
@@ -140,23 +157,26 @@ export async function openDeletionCodePhone(parentId: string, now = new Date()):
 export type DeletionProofRefusal = "wrong_code" | "code_ended" | "too_many_attempts";
 
 /** Check and spend the code from the message. Null when it proves this parent, for this link, now. */
-export async function checkDeletionCode(
+export const checkDeletionCode = (parentId: string, link: LiveDeletionLink, code: string, now = new Date()) =>
+  checkAccountCode(parentId, forLink(link), code, now);
+
+export async function checkAccountCode(
   parentId: string,
-  link: LiveDeletionLink,
+  use: CodeUse,
   code: string,
   now = new Date(),
 ): Promise<DeletionProofRefusal | null> {
   const open = await prisma.phoneVerificationChallenge.findFirst({
-    where: { parentId, purpose: "delete_account", usedAt: null, invalidatedAt: null },
+    where: { parentId, purpose: use.purpose, usedAt: null, invalidatedAt: null },
     orderBy: { createdAt: "desc" },
   });
   if (!open) return "code_ended";
   const result = await verifyAndSpendPhoneChallenge({
     challengeId: open.id,
     expectedParentId: parentId,
-    allowedPurposes: ["delete_account"],
+    allowedPurposes: [use.purpose],
     code,
-    boundTo: link.id,
+    boundTo: use.boundTo,
   });
   if (!result.ok) {
     if (result.error === "invalid_code") return "wrong_code";

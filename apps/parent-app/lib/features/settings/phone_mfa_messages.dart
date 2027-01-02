@@ -38,6 +38,8 @@ String phoneMfaErrorText(
     case 'too_many_attempts':
     case 'challenge_locked':
       return l10n.phoneErrTooManyWrong;
+    case 'phone_too_new':
+      return l10n.mfaPhoneTooNew;
     case 'phone_not_verified':
       return l10n.phoneErrNotVerified;
     case 'mfa_sms_unavailable':
@@ -73,6 +75,7 @@ const kPhoneMfaErrorCodes = <String>[
   'invalid_or_expired_challenge',
   'too_many_attempts',
   'challenge_locked',
+  'phone_too_new',
   'phone_not_verified',
   'mfa_sms_unavailable',
   'mfa_required',

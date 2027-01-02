@@ -62,12 +62,13 @@ class MfaApi {
 
   final ApiClient _client;
 
-  Future<MfaEnrollment> enroll({String? password, String? code, String? bearerToken}) async {
+  Future<MfaEnrollment> enroll({String? password, String? code, String? recoveryCode, String? bearerToken}) async {
     final data = await _post(
       '/v1/auth/mfa/enroll',
       {
         if (password != null && password.isNotEmpty) 'password': password,
         if (code != null && code.isNotEmpty) 'code': code,
+        if (recoveryCode != null && recoveryCode.isNotEmpty) 'recoveryCode': recoveryCode,
       },
       bearerToken: bearerToken,
     );
@@ -112,10 +113,11 @@ class MfaApi {
   /// Issues a replacement batch (generation and regeneration are the same
   /// operation). Replacing an existing list invalidates it, so the API asks for
   /// the same proof as a new authenticator (#894).
-  Future<RecoveryCodeBatch> regenerate({String? password, String? code}) async {
+  Future<RecoveryCodeBatch> regenerate({String? password, String? code, String? recoveryCode}) async {
     final data = await _post('/v1/auth/mfa/recovery-codes', {
       if (password != null && password.isNotEmpty) 'password': password,
       if (code != null && code.isNotEmpty) 'code': code,
+      if (recoveryCode != null && recoveryCode.isNotEmpty) 'recoveryCode': recoveryCode,
     });
     return RecoveryCodeBatch.fromJson(data);
   }

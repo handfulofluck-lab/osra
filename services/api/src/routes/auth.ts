@@ -100,6 +100,7 @@ import {
   takeProofAttempt,
 } from "../lib/pendingAuthenticator.js";
 import { startSecurityChangeNotice } from "../lib/securityNotices.js";
+import { checkAccountCode, checkDeletionRecoveryCode, needsDeletionCode, sendAccountCode, type CodeUse } from "../lib/accountDeletionCode.js";
 import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
 import { digitsSchema, normalizeDigits } from "../lib/digits.js";
 import { signupAllowed } from "../lib/signupList.js";
@@ -151,6 +152,8 @@ const MfaEnrollSchema = z.object({
 const MfaChangeSchema = MfaEnrollSchema.extend({
   // The same bound as change-password: argon2 never runs on an unbounded string from a session holder.
   password: z.string().min(1).max(256).optional(),
+  // For an account with two steps and no authenticator: an unused recovery code in place of the code from the message.
+  recoveryCode: z.string().min(1).max(64).optional(),
 });
 
 /**
@@ -629,24 +632,36 @@ export async function authRoutes(app: FastifyInstance) {
 
   /**
    * #894: the proof for a new authenticator and for new recovery codes. The password, and a current code as well when
-   * the account has an authenticator. The refusal never says which of the two was wrong, and wrong ones count for both
-   * routes together. Returns the refusal, or null.
+   * the account has an authenticator. With two steps and no authenticator it is the password and a code from
+   * `/mfa/change-code`, asked for by this session, or one unused recovery code. The refusal never says which of the two
+   * was wrong, and wrong ones count for all these routes together. Returns the refusal, or null.
    */
   const provesOwner = async (
     parent: { id: string; passwordHash: string; mfaEnabled: boolean; mfaSecret: string | null },
-    data: { password?: string; code?: string },
+    data: { password?: string; code?: string; recoveryCode?: string },
+    jti: string | undefined,
   ): Promise<{ status: 401 | 429; error: string } | null> => {
     const refused = { status: 401, error: "reauth_required" } as const;
-    if (!data.password && !data.code) return refused;
+    if (!data.password && !data.code && !data.recoveryCode) return refused;
     if (!(await takeProofAttempt(parent.id))) return { status: 429, error: "too_many_attempts" };
-    const proven =
-      Boolean(data.password) &&
-      (await argon2.verify(parent.passwordHash, data.password!).catch(() => false)) &&
-      (!hasAuthenticator(parent) || (Boolean(data.code) && (await verifyTotpFresh(parent.id, parent.mfaSecret, data.code!))));
-    if (!proven) return refused;
+    // The password first: a wrong one never uses up a code.
+    const passwordOk = Boolean(data.password) && (await argon2.verify(parent.passwordHash, data.password!).catch(() => false));
+    if (!passwordOk) return refused;
+    if (needsDeletionCode(parent)) {
+      const wrong = data.code
+        ? await checkAccountCode(parent.id, changeCode(jti), data.code)
+        : data.recoveryCode ? await checkDeletionRecoveryCode(parent.id, data.recoveryCode) : "wrong_code";
+      if (wrong === "too_many_attempts") return { status: 429, error: "too_many_attempts" };
+      if (wrong) return refused;
+    } else if (hasAuthenticator(parent) && !(data.code && (await verifyTotpFresh(parent.id, parent.mfaSecret, data.code)))) {
+      return refused;
+    }
     await returnProofAttempt(parent.id);
     return null;
   };
+
+  /** The code of `/mfa/change-code`: another session, a sign-in code or a deletion code proves nothing here. */
+  const changeCode = (jti: string | undefined): CodeUse => ({ purpose: "change_authenticator", boundTo: `session:${jti ?? ""}` });
 
   /** A secret without `mfaEnabled` is from a set-up that was never finished before #894. It protects nothing. */
   const hasAuthenticator = (parent: { mfaEnabled: boolean; mfaSecret: string | null }) => Boolean(parent.mfaEnabled && parent.mfaSecret);
@@ -687,6 +702,40 @@ export async function authRoutes(app: FastifyInstance) {
   };
 
   /**
+   * #894: send the code that `provesOwner` asks from a parent with two steps and no authenticator. The password comes
+   * first, so a session alone sends no message. The code goes only to the phone the parent signs in with, and only when
+   * that number is older than 24 hours.
+   */
+  app.post("/mfa/change-code", { preHandler: requireJwt, config: RL }, async (req, reply) => {
+    const parsed = z.object({ password: z.string().min(1).max(256) }).safeParse(req.body ?? {});
+    if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
+    const user = req.user as { sub: string; jti?: string };
+    const parent = await prisma.parent.findUnique({ where: { id: user.sub } });
+    if (!parent) return reply.code(404).send({ error: "parent_not_found" });
+    if (!needsDeletionCode(parent)) return reply.code(409).send({ error: "code_not_needed" });
+    if (!(await takeProofAttempt(parent.id))) return reply.code(429).send({ error: "too_many_attempts" });
+    if (!(await argon2.verify(parent.passwordHash, parsed.data.password).catch(() => false))) {
+      return reply.code(401).send({ error: "reauth_required" });
+    }
+    await returnProofAttempt(parent.id);
+    const sent = await sendAccountCode(req, parent, changeCode(user.jti));
+    if (sent.ok) {
+      return {
+        maskedPhone: safeMaskedPhone(sent.phone),
+        channel: getOtpSender().channel,
+        resendAfterSeconds: RESEND_COOLDOWN_SECONDS,
+      };
+    }
+    switch (sent.reason) {
+      case "no_phone": return reply.code(409).send({ error: "phone_not_verified" });
+      case "new_phone": return reply.code(409).send({ error: "phone_too_new", availableAt: sent.from.toISOString() });
+      case "wait_a_minute": return reply.code(429).send({ error: "sms_cooldown_active" });
+      case "too_many_attempts": return reply.code(429).send({ error: "too_many_attempts" });
+      default: return reply.code(503).send({ error: "sms_temporarily_unavailable", channel: getOtpSender().channel });
+    }
+  });
+
+  /**
    * Generate a TOTP secret for the authenticated parent and return an otpauth URL.
    *
    * A session needs the proof of `provesOwner` (#894). A recovery token has already proved the password and a one-time
@@ -711,7 +760,7 @@ export async function authRoutes(app: FastifyInstance) {
     if (user.purpose !== "mfa_recovery") {
       const parsed = MfaChangeSchema.safeParse(req.body ?? {});
       if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
-      const refusal = await provesOwner(parent, parsed.data);
+      const refusal = await provesOwner(parent, parsed.data, user.jti);
       if (refusal) return reply.code(refusal.status).send({ error: refusal.error });
     }
 
@@ -829,12 +878,12 @@ export async function authRoutes(app: FastifyInstance) {
    * when an authenticator is set up. A parent who lost it uses a recovery code or the reset, as at sign-in.
    */
   app.post("/mfa/recovery-codes", { preHandler: requireJwt, config: RL }, async (req, reply) => {
-    const user = req.user as { sub: string };
+    const user = req.user as { sub: string; jti?: string };
     const parent = await prisma.parent.findUnique({ where: { id: user.sub } });
     if (!parent) return reply.code(404).send({ error: "parent_not_found" });
     const parsed = MfaChangeSchema.safeParse(req.body ?? {});
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
-    const refusal = await provesOwner(parent, parsed.data);
+    const refusal = await provesOwner(parent, parsed.data, user.jti);
     if (refusal) return reply.code(refusal.status).send({ error: refusal.error });
     const issuedAt = new Date();
     const { codes, rows } = newRecoveryCodeRows(parent.id, issuedAt);

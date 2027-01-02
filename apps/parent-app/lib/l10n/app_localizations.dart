@@ -3894,6 +3894,30 @@ abstract class AppLocalizations {
   /// **'That password was not accepted.'**
   String get mfaReauthPasswordFailed;
 
+  /// No description provided for @mfaMessageUseRecovery.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a recovery code instead'**
+  String get mfaMessageUseRecovery;
+
+  /// No description provided for @mfaMessageUseMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a code from a message instead'**
+  String get mfaMessageUseMessage;
+
+  /// No description provided for @mfaMessageRecoveryBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter one unused recovery code. Each code works once.'**
+  String get mfaMessageRecoveryBody;
+
+  /// No description provided for @mfaPhoneTooNew.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone number was added less than 24 hours ago, so it can\'t be used for this yet. Use a recovery code, or try again later.'**
+  String get mfaPhoneTooNew;
+
   /// No description provided for @mfaEnrollTitle.
   ///
   /// In en, this message translates to:

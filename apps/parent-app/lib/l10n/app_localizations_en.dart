@@ -2341,6 +2341,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mfaReauthPasswordFailed => 'That password was not accepted.';
 
   @override
+  String get mfaMessageUseRecovery => 'Use a recovery code instead';
+
+  @override
+  String get mfaMessageUseMessage => 'Use a code from a message instead';
+
+  @override
+  String get mfaMessageRecoveryBody =>
+      'Enter one unused recovery code. Each code works once.';
+
+  @override
+  String get mfaPhoneTooNew =>
+      'This phone number was added less than 24 hours ago, so it can\'t be used for this yet. Use a recovery code, or try again later.';
+
+  @override
   String get mfaEnrollTitle => 'Set up two-step verification';
 
   @override

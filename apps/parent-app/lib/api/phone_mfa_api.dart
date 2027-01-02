@@ -73,6 +73,16 @@ class PhoneChallenge {
   }
 }
 
+/// What `POST /mfa/change-code` reports: where the code for a new authenticator or new recovery codes went (#894).
+class ChangeCodeSent {
+  final String? maskedPhone;
+  final String channel;
+  final int resendAfterSeconds;
+  const ChangeCodeSent({this.maskedPhone, this.channel = 'sms', this.resendAfterSeconds = 60});
+
+  bool get isWhatsApp => channel == 'whatsapp';
+}
+
 /// What `POST /phone/confirm` reports. When [sessionsRevoked] is true (a changed number), every session ended,
 /// this one included, and the app signs the parent out.
 class PhoneConfirmResult {
@@ -136,6 +146,17 @@ class PhoneMfaApi {
     return PhoneConfirmResult(
       maskedPhone: data['maskedPhone'] is String ? data['maskedPhone'] as String : null,
       sessionsRevoked: data['sessionsRevoked'] == true,
+    );
+  }
+
+  /// Sends the code that a new authenticator and new recovery codes ask for when the account has no authenticator.
+  Future<ChangeCodeSent> sendChangeCode(String password) async {
+    final data = await _post('/v1/auth/mfa/change-code', {'password': password});
+    final resend = data['resendAfterSeconds'];
+    return ChangeCodeSent(
+      maskedPhone: data['maskedPhone'] is String ? data['maskedPhone'] as String : null,
+      channel: data['channel'] == 'whatsapp' ? 'whatsapp' : 'sms',
+      resendAfterSeconds: resend is int && resend >= 0 ? resend : 60,
     );
   }
 
