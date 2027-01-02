@@ -16,6 +16,7 @@ import '../../providers/family_provider.dart';
 import '../../providers/onboarding_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/layout_helpers.dart';
+import '../../widgets/time_entry.dart' show showPhoneTimePicker;
 import '../rules/rules_editor_screen.dart' show formatTime, kNoLimitMinutes, parseTime;
 import '../rules/screen_time_today.dart';
 import 'setup_way_home.dart';
@@ -281,7 +282,7 @@ class _SetupRoutineScreenState extends ConsumerState<SetupRoutineScreen> {
       });
 
   Future<TimeOfDay?> _pick(TimeOfDay initial) =>
-      widget.pickTime?.call(context, initial) ?? showTimePicker(context: context, initialTime: initial);
+      widget.pickTime?.call(context, initial) ?? showPhoneTimePicker(context, initial);
 
   Future<void> _finish(ScreenTimeRule chosen) async {
     final saved = _saved;

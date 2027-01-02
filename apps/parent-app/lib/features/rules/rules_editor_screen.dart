@@ -1430,7 +1430,7 @@ class _RoutineDialogState extends ConsumerState<_RoutineDialog> {
   }
 
   Future<void> _pick(bool isStart) async {
-    final t = await showTimePicker(context: context, initialTime: isStart ? _start : _end);
+    final t = await showPhoneTimePicker(context, isStart ? _start : _end);
     if (t != null) setState(() => isStart ? _start = t : _end = t);
   }
 

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'digits.dart';
@@ -16,7 +17,15 @@ const kPhoneUses24HourKey = 'phone_uses_24_hour_clock';
 /// A time as [MaterialLocalizations] wrote it, ready for a sentence: Western digits, never broken before AM/PM, and
 /// in its own reading direction.
 String isolateClock(String time) =>
-    firstStrongIsolate(normalizeDigits(time).replaceAll(' ', '\u00A0'));
+    firstStrongIsolate(normalizeDigits(phoneMeridiem(time)).replaceAll(' ', '\u00A0'));
+
+/// [text] with AM and PM as the phone itself writes them.
+///
+/// Flutter's Malay texts say "P/M" for the afternoon, which no Malay phone shows. The date texts, from the same list
+/// that phones use (CLDR), have the right word, "PTG" (Indonesian and Malay Language Bureau, 25 Dec 2026, #2265).
+String phoneMeridiem(String text) => text.contains('P/M')
+    ? text.replaceAll('P/M', DateFormat('a', 'ms').format(DateTime(2026, 1, 1, 12)))
+    : text;
 
 /// The time of [at] in the phone's own clock (#1613), for text that is written without a `BuildContext`, such as a
 /// notification. [at] is used as it is, so convert it to the zone to show first. A widget calls `phoneClockLabel`.
