@@ -28,15 +28,21 @@ And for the app and each .appex, built and in the source tree:
   7. Info.plist lists en and ar in CFBundleLocalizations, and the bundle carries en.lproj and ar.lproj (#654: an
      extension that declares only English gets English from iOS, so the block screen stayed English on an
      Arabic phone).
+  8. the bundle carries a valid PrivacyInfo.xcprivacy that says "no tracking" and names every kind of protected
+     interface its program uses. App Store Connect refuses an upload that uses one without a reason
+     (docs/store/apple/privacy-manifest-kids.md).
 
 It prints what it found, so the CI log shows the bundle list, and exits 1 on any mismatch.
 """
+import contextlib
+import io
 import os
 import plistlib
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 
 APP_GROUP = "group.com.osratech.child"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -137,7 +143,115 @@ def check_app(app):
             fail(f"{name}: NSExtensionPrincipalClass = {got_principal!r}, expected {principal!r}")
         check_principal_linked(appex, name, module, cls)
         check_localizations(appex, name)
+        check_privacy(appex, name)
     check_localizations(app, "app")
+    check_privacy(app, "app")
+
+
+# Apple's kinds of interface that need a reason, and the names a built program carries when it uses one.
+# https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api
+REASON_APIS = {
+    "UserDefaults": ["_OBJC_CLASS_$_NSUserDefaults"],
+    "SystemBootTime": ["systemUptime", "_mach_absolute_time"],
+    "FileTimestamp": [
+        "_NSFileCreationDate", "_NSFileModificationDate", "_NSURLCreationDateKey", "_NSURLContentModificationDateKey",
+        "fileCreationDate", "fileModificationDate", "_stat", "_fstat", "_lstat", "_fstatat", "_getattrlist",
+        "_fgetattrlist", "_getattrlistat", "_getattrlistbulk"],
+    "DiskSpace": [
+        "_NSFileSystemFreeSize", "_NSFileSystemSize", "_NSURLVolumeAvailableCapacityKey",
+        "_NSURLVolumeAvailableCapacityForImportantUsageKey", "_NSURLVolumeAvailableCapacityForOpportunisticUsageKey",
+        "_NSURLVolumeTotalCapacityKey", "_statfs", "_statvfs", "_fstatfs", "_fstatvfs"],
+    "ActiveKeyboards": ["activeInputModes"],
+}
+
+
+def used_reason_apis(program):
+    """{kind: [names]} found in a program's bytes. Imported symbols and selectors stand there between zero bytes."""
+    words = set(re.findall(rb"(?<=\0)[\x21-\x7e]+(?=\0)", program))
+    found = {kind: [n for n in names if n.encode() in words] for kind, names in REASON_APIS.items()}
+    return {kind: names for kind, names in found.items() if names}
+
+
+def are_reasons(value):
+    """A list of Apple's codes, such as 1C8F.1, and nothing else in it."""
+    return isinstance(value, list) and bool(value) and all(
+        isinstance(code, str) and re.fullmatch(r"[0-9A-F]{4}\.[0-9]", code) for code in value)
+
+
+def check_privacy(bundle, name):
+    """Apple's privacy manifest: there, valid, no tracking, and a reason for every protected interface in use."""
+    path = os.path.join(bundle, "PrivacyInfo.xcprivacy")
+    if not os.path.isfile(path):
+        fail(f"{name}: no PrivacyInfo.xcprivacy")
+        return
+    try:
+        manifest = read_plist(path)
+    except Exception as error:
+        fail(f"{name}: PrivacyInfo.xcprivacy can't be read ({error})")
+        return
+    if manifest.get("NSPrivacyTracking") is not False or manifest.get("NSPrivacyTrackingDomains"):
+        fail(f"{name}: PrivacyInfo.xcprivacy must say that the app does not track")
+    prefix = "NSPrivacyAccessedAPICategory"
+    declared = {str(entry.get("NSPrivacyAccessedAPIType", "")).replace(prefix, "", 1)
+                for entry in manifest.get("NSPrivacyAccessedAPITypes", [])
+                if are_reasons(entry.get("NSPrivacyAccessedAPITypeReasons"))}
+    program = os.path.join(bundle, os.path.splitext(os.path.basename(bundle))[0])
+    if not os.path.isfile(program):
+        fail(f"{name}: no executable at {program}")
+        return
+    with open(program, "rb") as f:
+        used = used_reason_apis(f.read())
+    # The app surely uses UserDefaults, so finding none there means that this check reads the program wrongly.
+    if name == "app" and "UserDefaults" not in used:
+        fail("app: no UserDefaults found in the program; the privacy check can't read it")
+    missing = {kind: names for kind, names in used.items() if kind not in declared}
+    if missing:
+        fail(f"{name}: PrivacyInfo.xcprivacy gives no reason for {missing}")
+    else:
+        ok(f"{name}: PrivacyInfo.xcprivacy covers {used or 'no protected interface'}")
+    unused = sorted(declared - set(used))
+    if unused:
+        print(f"note  {name}: PrivacyInfo.xcprivacy also names {unused}, not found in the program")
+
+
+def check_the_privacy_check():
+    """Made-up bundles, so that a check which accepts anything can't pass. Runs with every build."""
+    print("\nthe privacy check itself")
+    defaults, uptime, file_time = b"\0_OBJC_CLASS_$_NSUserDefaults\0", b"systemUptime\0", b"_NSFileModificationDate\0"
+    good = {"UserDefaults": ["1C8F.1", "CA92.1"], "SystemBootTime": ["35F9.1"]}
+    cases = [  # what, reasons (None: no file), tracking, program, accepted
+        ("a complete file", good, False, defaults + uptime, True),
+        ("no file", None, False, defaults + uptime, False),
+        ("tracking", good, True, defaults + uptime, False),
+        ("an interface that isn't named", good, False, defaults + file_time, False),
+        ("a program without any known name", good, False, b"\0other\0", False),
+        ("no reason", {**good, "UserDefaults": []}, False, defaults, False),
+        ("a text instead of a list", {**good, "UserDefaults": "1C8F.1"}, False, defaults, False),
+        ("an empty text as the reason", {**good, "UserDefaults": [""]}, False, defaults, False),
+        ("a good and an empty reason", {**good, "UserDefaults": ["1C8F.1", " "]}, False, defaults, False),
+    ]
+    before = list(failures)
+    wrong = []
+    for what, reasons, tracking, program, accepted in cases:
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()):
+            bundle = os.path.join(folder, "Made.app")
+            os.mkdir(bundle)
+            with open(os.path.join(bundle, "Made"), "wb") as f:
+                f.write(program)
+            if reasons is not None:
+                with open(os.path.join(bundle, "PrivacyInfo.xcprivacy"), "wb") as f:
+                    plistlib.dump({"NSPrivacyTracking": tracking, "NSPrivacyAccessedAPITypes": [
+                        {"NSPrivacyAccessedAPIType": f"NSPrivacyAccessedAPICategory{kind}",
+                         "NSPrivacyAccessedAPITypeReasons": codes} for kind, codes in reasons.items()]}, f)
+            failures.clear()
+            check_privacy(bundle, "app")
+            if (not failures) != accepted:
+                wrong.append(what)
+    failures[:] = before
+    if wrong:
+        fail(f"the privacy check judged wrongly: {wrong}")
+    else:
+        ok(f"{len(cases)} made-up bundles judged rightly")
 
 
 def check_icon(app):
@@ -349,6 +463,7 @@ def main(argv):
     if len(argv) < 2:
         print(__doc__)
         return 2
+    check_the_privacy_check()
     for app in argv[1:]:
         check_app(app)
     check_entitlements()
