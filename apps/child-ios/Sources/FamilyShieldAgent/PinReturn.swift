@@ -196,14 +196,25 @@ enum PinReturn {
     /// The one rule for every shield that is back: iOS knows its end, or it is lifted.
     private static func liftWithoutEnd(now: Date) {
         guard var opening = load() else { return }
+        var lifted: [String] = []
         for item in opening.items where item.isBack {
             guard let set = ShieldSet(rawValue: item.name),
                   !isScheduled(opening.activity(item.name), until: item.end, now: now) else { continue }
             logger.error("a shield without an end is lifted")
             platform.clear(set)
             opening.items.removeAll { $0 == item }
+            lifted.append(item.name)
         }
         opening.items.isEmpty && opening.isOver ? clear() : save(opening)
+        reportEnd(of: lifted, in: opening, now: now)
+    }
+
+    /// The parents read "locked" or "internet paused" until the server hears that it is over.
+    private static func reportEnd(of names: [String], in opening: Opening, now: Date) {
+        let screen = names.contains(ShieldSet.lock.rawValue), internet = names.contains(ShieldSet.internet.rawValue)
+        guard screen || internet else { return }
+        PinReports.addState(of: opening.id, screen: screen ? false : nil, internet: internet ? false : nil, at: now)
+        PinReports.sendSoon()
     }
 
     /// True while the PIN keeps this store open for a time.
@@ -238,6 +249,7 @@ enum PinReturn {
         over.compactMap { ShieldSet(rawValue: $0.name) }.forEach(platform.clear)
         opening.items.removeAll(where: over.contains)
         opening.items.isEmpty && opening.isOver ? clear() : save(opening)
+        reportEnd(of: over.map(\.name), in: opening, now: now)
     }
 
     private static func lockAgain(now: Date, clock: SosClock?, calendar: Calendar) {
@@ -267,7 +279,9 @@ enum PinReturn {
         opening.isOver = true
         // iOS ends bedtime and routines by their own schedules.
         opening.items.removeAll { !$0.isBack || ShieldSet(rawValue: $0.name) == nil }
-        PinReports.addReturn(of: opening.id, locked: locked, at: now, clock: clock)
+        let back = opening.items.map(\.name)
+        PinReports.addReturn(of: opening.id, locked: locked, screen: back.contains(ShieldSet.lock.rawValue),
+                             internet: back.contains(ShieldSet.internet.rawValue), at: now, clock: clock)
         opening.items.isEmpty ? clear() : save(opening)
         PinReports.sendSoon()
     }
@@ -317,6 +331,7 @@ enum PinReturn {
             platform.clear(set)
             opening.items.removeAll { $0.name == name }
             opening.items.isEmpty ? clear() : save(opening)
+            reportEnd(of: [name], in: opening, now: now)
         }
         return true
     }
@@ -355,6 +370,11 @@ enum PinReturn {
         // Its store counts as well: the app may have been stopped between the shield and the note that it is back.
         guard var item = opening.items.first(where: { $0.name == name }), item.isBack || PinUnlock.isShielded(name) else {
             return clear()
+        }
+        // The return was never reported, and now it never will be: the server still reads "internet on".
+        if !opening.isOver {
+            PinReports.addState(of: opening.id, internet: true, at: now)
+            PinReports.sendSoon()
         }
         item.isBack = true
         opening.items = [item]

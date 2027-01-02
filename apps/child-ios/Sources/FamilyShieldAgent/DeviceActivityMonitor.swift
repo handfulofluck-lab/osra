@@ -267,7 +267,10 @@ open class FamilyShieldDeviceActivityMonitor: DeviceActivityMonitor {
     /// Does NOT clear `parentRules` or other overlapping routines.
     public override func intervalDidEnd(for activity: DeviceActivityName) {
         super.intervalDidEnd(for: activity)
-        if PinReturn.intervalEnded(activity.rawValue) { return }
+        if PinReturn.intervalEnded(activity.rawValue) {
+            PinReports.sendFromExtension()
+            return
+        }
         if #available(iOS 17.4, *), activity == DailyScreenTimeMonitor.activity {
             DailyScreenTimeMonitor.intervalChanged()
             return

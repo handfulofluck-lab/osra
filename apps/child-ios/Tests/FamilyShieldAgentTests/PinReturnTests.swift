@@ -108,6 +108,9 @@ final class PinReturnTests: XCTestCase {
         await PinUnlock.unlock(for: minutes, id: id, shield: shield, now: now, clock: tap, calendar: calendar)
     }
 
+    /// What the reports after the return say is on, in their order.
+    private var told: [[Bool?]] { PinReports.load().filter { $0.returnOf == id }.map { [$0.locked, $0.screen, $0.internet] } }
+
     private func check(_ now: Date, _ clock: SosClock?) { PinReturn.check(now: now, clock: clock, calendar: calendar) }
 
     /// Mutant: start a new 24 hours at the return -> the PIN makes a Lock longer.
@@ -124,7 +127,7 @@ final class PinReturnTests: XCTestCase {
         XCTAssertTrue(PinReturn.intervalEnded("osraReturn.osraLock", now: at(6, 12), clock: clock(1200), calendar: calendar))
         XCTAssertNil(shielded["osraLock"])
         XCTAssertNil(PinReturn.load())
-        XCTAssertEqual(PinReports.load().compactMap(\.locked), [true], "told once")
+        XCTAssertEqual(told, [[true, true, false], [nil, false, nil]], "each told once")
     }
 
     func testEverythingThePinEndedComesBackWithItsWebFilter() async {
@@ -288,6 +291,9 @@ final class PinReturnTests: XCTestCase {
             }
             XCTAssertEqual(Array(shielded.keys), ["osraPauseInternet"])
             XCTAssertEqual(PinReturn.load()?.items.map(\.name), ["osraPauseInternet"])
+            // Mutant: lift it in silence -> the parents read "locked" for a phone that is open.
+            XCTAssertEqual(told, [[true, true, true], [nil, false, nil]])
+            PinReports.clear()
             refusesSchedule = false
             shielded = [:]
             PinReturn.clear()
@@ -381,6 +387,15 @@ final class PinReturnTests: XCTestCase {
         XCTAssertTrue(shielded.isEmpty)
         XCTAssertNil(PinReturn.load())
         XCTAssertEqual(PinReports.load().compactMap(\.locked), [false])
+        // Mutant: only say "locked" -> the server puts the Lock back as well.
+        PinReports.clear()
+        lock(until: at(5, 18))
+        shielded["osraPauseInternet"] = [.apps, .websites, .webFilter]
+        ends[.internet] = at(6, 12)
+        await open(15, at: at(5, 16))
+        check(at(5, 19), nil)
+        XCTAssertEqual(Array(shielded.keys), ["osraPauseInternet"])
+        XCTAssertEqual(told, [[true, false, true]])
     }
 
     // MARK: - The parent's last word
@@ -447,8 +462,12 @@ final class PinReturnTests: XCTestCase {
                 XCTAssertNotNil(shielded["osraPauseInternet"], name)
                 refusedShield = nil
                 refusesSchedule = true // the one it has must stay
+                PinReports.clear()
                 await drain(type)
                 refusesSchedule = false
+                // Mutant: say nothing -> no return follows, and the parents read "internet on".
+                XCTAssertEqual(told, lockIsBack ? [] : [[nil, nil, true]], name)
+                PinReports.clear()
                 let isLocked = ["lock", "pause"].contains(type)
                 XCTAssertEqual(shielded["osraLock"] != nil, isLocked, name)
                 XCTAssertEqual(PinReturn.load()?.items.map(\.name), ["osraPauseInternet"], name)
@@ -463,6 +482,8 @@ final class PinReturnTests: XCTestCase {
                     PinReturn.check(now: end, clock: nil)
                 }
                 XCTAssertNil(shielded["osraPauseInternet"], name)
+                XCTAssertEqual(told, [[nil, nil, false]], name)
+                PinReports.clear()
                 XCTAssertEqual(shielded["osraLock"] != nil, isLocked, name)
                 XCTAssertNil(PinReturn.load(), name)
                 XCTAssertTrue(schedules.isEmpty, name)
@@ -554,6 +575,16 @@ final class PinReturnTests: XCTestCase {
         XCTAssertTrue(PinReturn.intervalEnded(lockReturn, now: at(6, 10), clock: clock(1080), calendar: calendar))
         XCTAssertNil(shielded["osraLock"])
         XCTAssertNil(PinReturn.load())
+        XCTAssertEqual(told, [[true, true, false], [nil, false, nil]])
+        // iOS calls a little early: this is the end. Mutant: lift it in silence.
+        refusesSchedule = false
+        PinReports.clear()
+        lock(until: at(6, 12))
+        await open(15, at: at(5, 16))
+        check(at(5, 16, 15), clock(15))
+        XCTAssertTrue(PinReturn.intervalEnded(lockReturn, now: at(6, 12).addingTimeInterval(-30), clock: clock(1199), calendar: calendar))
+        XCTAssertNil(shielded["osraLock"])
+        XCTAssertEqual(told, [[true, true, false], [nil, false, nil]])
     }
 
     func testTheBedtimeFollowsTheParentsLastWord() async {
@@ -767,7 +798,8 @@ final class PinReturnTests: XCTestCase {
     /// Mutant: send the return first -> the server doesn't know the opening, and the phone drops the report.
     func testTheServerHearsTheTimeAndThenTheReturn() async throws {
         PinReports.addUnlock(id: id, openMinutes: 15, clock: tap)
-        PinReports.addReturn(of: id, locked: true, at: Date(), clock: clock(15))
+        PinReports.addReturn(of: id, locked: true, screen: true, internet: false, at: Date(), clock: clock(15))
+        PinReports.addState(of: id, screen: false, at: Date(), clock: clock(15.5))
         let identity = try XCTUnwrap(AgentIdentityStore.load())
         let client = CommandClient(session: StubProtocol.session)
         StubProtocol.responder = { _ in (500, Data()) }
@@ -779,14 +811,18 @@ final class PinReturnTests: XCTestCase {
         let waiting = await PinReports.flush(identity, client: client, clock: clock(16))
         XCTAssertFalse(waiting, "a return never holds back a Lock")
         let requests = StubProtocol.requests
-        XCTAssertEqual(requests.map { $0.request.url?.path }, ["/v1/devices/dev-1/pin-unlock", "/v1/devices/dev-1/pin-relock"])
+        XCTAssertEqual(requests.map { $0.request.url?.path }, ["/v1/devices/dev-1/pin-unlock", "/v1/devices/dev-1/pin-relock",
+                                                                  "/v1/devices/dev-1/pin-state"])
         let bodies = try requests.map { try XCTUnwrap(JSONSerialization.jsonObject(with: $0.body) as? [String: Any]) }
-        XCTAssertEqual(bodies.map { $0["id"] as? String }, [id.uuidString.lowercased(), id.uuidString.lowercased()])
+        XCTAssertEqual(bodies.map { $0["id"] as? String }, Array(repeating: id.uuidString.lowercased(), count: 3))
         XCTAssertEqual(bodies[0]["openMinutes"] as? Int, 15)
         XCTAssertNil(bodies[0]["locked"])
         XCTAssertEqual(bodies[1]["locked"] as? Bool, true)
         XCTAssertEqual(bodies[1]["waitedMs"] as? Int, 60_000)
-        XCTAssertEqual(PinReports.load().map(\.returnOf), [id], "kept until the server has it")
+        XCTAssertEqual(bodies.map { $0["screen"] as? Bool }, [nil, true, false])
+        XCTAssertEqual(bodies.map { $0["internet"] as? Bool }, [nil, false, nil])
+        XCTAssertNil(bodies[2]["locked"])
+        XCTAssertEqual(PinReports.load().map(\.returnOf), [id, id], "kept until the server has it")
     }
 
     /// Mutant: report before anything opened -> the parents read that a locked phone is open.

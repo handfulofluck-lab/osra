@@ -72,7 +72,7 @@ import { checkReauth, ReauthSchema } from "../lib/accountDeletion.js";
 import { cleanDeviceText, decideClaim, markPaired, pollSecretMatches, readClaim, readClaimForCode, recordPollMiss, releaseClaim, reserveClaim, takeApprovedClaim } from "../lib/pairApproval.js";
 import { raiseAlertOnce } from "../lib/alerts.js";
 import { answerComputerZone, recordComputerZone, type ZoneDevice } from "../lib/computerZone.js";
-import { recordPinRelock, recordPinUnlock, type PinUnlockDevice } from "../lib/pinUnlock.js";
+import { recordPinRelock, recordPinState, recordPinUnlock, type PinUnlockDevice } from "../lib/pinUnlock.js";
 import { bootReportBody, decideBootReport, zonedUtcOffsetMinutes } from "../lib/bootReport.js";
 import { deviceDisplayName, validateDeviceDisplayName } from "../lib/deviceDisplayName.js";
 import {
@@ -156,7 +156,11 @@ const PinReport = z.object({
  * taken, because a phone drops a refused report for good and would then read as locked while it is open.
  */
 const PinUnlockSchema = PinReport.extend({ openMinutes: z.number().int().min(1).max(24 * 60).optional() });
-const PinRelockSchema = PinReport.extend({ locked: z.boolean() });
+/** What is on now: the screen (Lock or Pause) and the paused internet. */
+const PinShields = PinReport.extend({ screen: z.boolean().optional(), internet: z.boolean().optional() });
+const PinRelockSchema = PinShields.extend({ locked: z.boolean() });
+const PinStateSchema = PinShields
+  .refine((state) => state.screen !== undefined || state.internet !== undefined);
 
 // The parent reads these on the Allow / Deny screen and the phone chose them: cleaned and capped
 // (`cleanDeviceText`), and a `model` or `osVersion` with nothing left is refused.
@@ -850,6 +854,19 @@ export async function deviceRoutes(app: FastifyInstance) {
     const device = (req as unknown as { device: PinUnlockDevice }).device;
     if (!(await assertProcessingAllowed(device.childId, reply))) return;
     await recordPinRelock(device, parsed.data);
+    return reply.code(204).send();
+  });
+
+  /**
+   * #2248: what came back after the PIN's time has changed once more (`recordPinState`). `id` as above; 204 also for a
+   * repeat and for an opening that is no longer the newest.
+   */
+  app.post("/:id/pin-state", { preHandler: [requireFamily({ model: "device" }), requireDeviceRole, requireOwnDevice()] }, async (req, reply) => {
+    const parsed = PinStateSchema.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
+    const device = (req as unknown as { device: PinUnlockDevice }).device;
+    if (!(await assertProcessingAllowed(device.childId, reply))) return;
+    await recordPinState(device, parsed.data);
     return reply.code(204).send();
   });
 

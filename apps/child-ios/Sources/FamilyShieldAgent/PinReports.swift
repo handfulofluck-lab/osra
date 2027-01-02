@@ -17,6 +17,9 @@ public enum PinReports {
         /// #2248: that time is over. The id of the unlock it belongs to, and whether anything came back.
         var returnOf: UUID?
         var locked: Bool?
+        /// What is on now. Without `locked`: it changed by itself after the return. Nil says nothing.
+        var screen: Bool?
+        var internet: Bool?
 
         var isUnlock: Bool { failures == nil && returnOf == nil }
     }
@@ -45,10 +48,17 @@ public enum PinReports {
 
     static func remove(id: UUID) { save(load().filter { $0.id != id }) }
 
-    static func addReturn(of id: UUID, locked: Bool, at: Date, clock: SosClock?) {
+    static func addReturn(of id: UUID, locked: Bool, screen: Bool, internet: Bool, at: Date, clock: SosClock?) {
         guard let identity = AgentIdentityStore.load() else { return }
         save(load() + [Report(id: UUID(), deviceId: identity.deviceId, childId: identity.childId, at: at, clock: clock,
-                              failures: nil, returnOf: id, locked: locked)])
+                              failures: nil, returnOf: id, locked: locked, screen: screen, internet: internet)])
+    }
+
+    /// What came back has changed without a command. The server knows nothing of it otherwise.
+    static func addState(of id: UUID, screen: Bool? = nil, internet: Bool? = nil, at: Date, clock: SosClock? = .now()) {
+        guard let identity = AgentIdentityStore.load() else { return }
+        save(load() + [Report(id: UUID(), deviceId: identity.deviceId, childId: identity.childId, at: at, clock: clock,
+                              failures: nil, returnOf: id, screen: screen, internet: internet)])
     }
 
     static func load() -> [Report] {
@@ -116,13 +126,15 @@ public enum PinReports {
         } else {
             request = URLRequest(url: identity.apiBaseURL.appendingPathComponent("v1/devices")
                 .appendingPathComponent(identity.deviceId)
-                .appendingPathComponent(report.isUnlock ? "pin-unlock" : "pin-relock"))
+                .appendingPathComponent(report.isUnlock ? "pin-unlock" : report.locked == nil ? "pin-state" : "pin-relock"))
             request.httpMethod = "POST"
             request.setValue("Bearer \(identity.deviceToken)", forHTTPHeaderField: "Authorization")
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             var body: [String: Any] = ["id": (report.returnOf ?? report.id).uuidString.lowercased()]
             if let minutes = report.openMinutes { body["openMinutes"] = minutes }
             if let locked = report.locked { body["locked"] = locked }
+            if let screen = report.screen { body["screen"] = screen }
+            if let internet = report.internet { body["internet"] = internet }
             // Nil after a restart; the server then counts from its last contact with this phone.
             if let tap = report.clock, let waited = clock?.waitedMs(since: tap) { body["waitedMs"] = waited }
             request.httpBody = try? JSONSerialization.data(withJSONObject: body)
