@@ -114,13 +114,32 @@ class SosRetryWiringTest {
     }
 
     @Test
-    fun `a second SOS launch starts a fresh countdown and shows the current delivery status`() {
+    fun `a second SOS launch never auto-starts a countdown and follows SosReopenPolicy`() {
         val resumed = source.substringAfter("override fun onNewIntent").substringBefore("private fun sendSos")
-        assertTrue(resumed.contains("finish()"))
-        assertTrue(resumed.contains("progress = SosDeliveryProgress()"))
-        assertTrue(resumed.contains("machine.restart(SystemClock.elapsedRealtime())"))
+        assertTrue("EXTRA_DISMISS still closes the SOS screen", resumed.contains("finish()"))
+        assertTrue("onNewIntent consults SosReopenPolicy.decide", resumed.contains("SosReopenPolicy.decide("))
+        assertTrue("onNewIntent resets on RESET_TO_READY", resumed.contains("SosReopenPolicy.Action.RESET_TO_READY"))
+        assertTrue("onNewIntent restarts a fresh countdown on RESTART_COUNTDOWN so a started countdown is never lost", resumed.contains("SosReopenPolicy.Action.RESTART_COUNTDOWN"))
+        assertFalse("onNewIntent must never auto-start a countdown via machine.restart", resumed.contains("machine.restart("))
+        assertTrue("resetToReady resets the state machine to Idle", source.contains("machine.reset()"))
         assertTrue(source.contains("sosWordsFor(delivery)"))
         assertTrue(deliver.indexOf("post(alert)") < deliver.indexOf("delivery.delivered()"))
+        val progressSrc = sourceFile("app/src/main/java/com/familyshield/agent/sos/SosDeliveryProgress.kt")
+        assertTrue("delivery timestamp uses the running clock", progressSrc.contains("SystemClock.elapsedRealtime()"))
+        assertFalse("delivery timestamp never uses wall clock", progressSrc.contains("currentTimeMillis"))
+
+        val entryFiles = listOf(
+            "app/src/main/java/com/familyshield/agent/setup/PairingActivity.kt",
+            "app/src/main/java/com/familyshield/agent/commands/LockActivity.kt",
+            "app/src/main/java/com/familyshield/agent/enforcement/BlockActivity.kt",
+            "app/src/main/java/com/familyshield/agent/location/LocationOffBlockActivity.kt",
+            "app/src/main/java/com/familyshield/agent/sos/SosTileService.kt",
+        )
+        for (rel in entryFiles) {
+            val entrySrc = sourceFile(rel)
+            assertTrue("$rel must launch SosActivity", entrySrc.contains("SosActivity::class.java"))
+            assertFalse("$rel must never pass EXTRA_DISMISS", entrySrc.contains("EXTRA_DISMISS"))
+        }
     }
 
     @Test
