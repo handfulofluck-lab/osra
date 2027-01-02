@@ -51,6 +51,7 @@ grep -Fq 'FULL_UPDATE_M1 = "";' "$full_release"
 grep -Fq 'FULL_UPDATE_M2 = "";' "$full_release"
 grep -Fq 'FULL_UPDATE_CHANNEL = "";' "$full_debug"
 grep -Fq 'FULL_UPDATE_STAGING_KEY = "";' "$full_debug"
+grep -Fq 'PERMISSION_GUIDE_ENABLED = false;' "$play_release"
 if grep -Fq 'FULL_UPDATE_' "$play_release"; then
     echo "Play release BuildConfig has Full updater fields" >&2
     exit 1
@@ -62,6 +63,8 @@ grep -Fq 'FULL_UPDATE_CHANNEL = "production";' "$full_release"
 grep -Fq "FULL_UPDATE_M1 = \"$OSRA_FULL_UPDATE_M1\";" "$full_release"
 grep -Fq "FULL_UPDATE_M2 = \"$OSRA_FULL_UPDATE_M2\";" "$full_release"
 grep -Fq 'STAGING_UPDATE_ROUTING = false;' "$full_release"
+# The family build shows the same guide for the permission pages as the builds our phones are tested with.
+grep -Fq 'PERMISSION_GUIDE_ENABLED = true;' "$full_release"
 for suffix in KEY KEY_ID RELEASE ASSET_HOST TEST_APK; do
     grep -Fq "FULL_UPDATE_STAGING_$suffix = \"\";" "$full_release"
 done

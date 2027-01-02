@@ -351,7 +351,8 @@ androidComponents {
         )
         variant.buildConfigFields.put(
             "PERMISSION_GUIDE_ENABLED",
-            BuildConfigField("boolean", (channel == "staging" || variant.buildType == "debug").toString(), null),
+            // Also on in the family build: every phone test of the setup ran with the guide (osra#586).
+            BuildConfigField("boolean", (channel != "" || variant.buildType == "debug").toString(), null),
         )
         setting("production", "M1", manifestKey)
         setting("production", "M2", manifestKey)

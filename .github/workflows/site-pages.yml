@@ -5,8 +5,9 @@ name: site-pages
 # site; this is the route the maintainer chose instead. It runs ONLY when someone starts it by hand:
 # a merge to main never publishes. The site moves back to CloudFront if AWS ever verifies the account.
 #
-# What goes out is exactly `site/` on main, after the design gate passes, minus `site/android/`
-# (the Full app's download page), which must not be public before its release security gate is signed,
+# What goes out is exactly `site/` on main, after the design gate passes. The download page of OSRA Kids Full and its
+# privacy notice, in both languages, go out only when .github/child-full-public-release.json names a signed build, and then together with that
+# build. It must not be public before its release security gate (osra#631) is signed.
 # Arabic pages (site/ar/) go out with the English ones; any new Arabic needs the Arabic Language Bureau's line.
 on:
   workflow_dispatch:
@@ -17,23 +18,22 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: site-pages
   cancel-in-progress: false
 
 jobs:
-  publish:
+  assemble:
     if: github.ref == 'refs/heads/main' && inputs.confirm == 'publish'
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+    permissions:
+      contents: write # GitHub shows a draft release only to somebody who may write; nothing is written here
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
       - name: The site matches the design tokens
@@ -41,11 +41,20 @@ jobs:
           set -o pipefail
           node scripts/check-site-design.mjs | tee /dev/stderr | grep -q '^site design: .* match docs/design/tokens.json'
       - name: Assemble what is published
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           mkdir -p _site
           cp -R site/. _site/
-          rm -rf _site/android
-          test ! -e _site/android
+          node scripts/child-full-release.mjs publish _site "$RUNNER_TEMP/full"
+          if [ ! -e .github/child-full-public-release.json ]; then
+            test ! -e _site/android && test ! -e _site/ar/android && test ! -e _site/privacy/kids-full && test ! -e _site/ar/privacy/kids-full
+            # A held page must not be named by a page that goes out. The script above also finds relative links.
+            if grep -rlE '(href|src)="/(ar/)?(android|privacy/kids-full)' _site --include='*.html'; then exit 1; fi
+          fi
+          # A notice goes out only with its real date.
+          if grep -rlF -e '[day of publication]' -e '[يوم النشر]' _site --include='*.html'; then exit 1; fi
           # The Arabic marketing pages are signed by the Arabic Language Bureau (#670) and published with the rest.
           test -f _site/ar/index.html
           test -f _site/privacy/index.html
@@ -54,9 +63,20 @@ jobs:
           printf 'osratech.com\n' > _site/CNAME
           touch _site/.nojekyll
           find _site -type f | sort
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         with:
           path: _site
+
+  publish:
+    needs: assemble
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v5
       - id: deploy
         uses: actions/deploy-pages@v4

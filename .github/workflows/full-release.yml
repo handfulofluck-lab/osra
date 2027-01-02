@@ -1,0 +1,93 @@
+name: full-release
+
+# Builds OSRA Kids Full for families, signed with its own real key (ADR-0039 D2 and D4, osra#586). Run by hand only.
+# The result is a DRAFT release: only people who may write to this repository see it, and no phone asks for it.
+#
+# This file puts nothing on a phone. It writes an unsigned update file. The signature is made on our own PC with a key
+# that must never be on GitHub (amendment S1), and only site-pages.yml puts the app on osratech.com, after a reviewed
+# change names the exact build. docs/RELEASING.md, "OSRA Kids Full for families", has the steps.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type "build" to make a family build of OSRA Kids Full from main'
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: full-release
+  cancel-in-progress: false
+
+jobs:
+  full-release:
+    # A second attempt would meet the first one's draft with another file, so it needs a new run.
+    if: github.ref == 'refs/heads/main' && inputs.confirm == 'build' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    # Holds the real signing key. The environment belongs to main only.
+    environment: full-release
+    permissions:
+      contents: write # the draft release
+      checks: read # did the Android checks pass on this commit
+    steps:
+      # Everything here runs beside the signing key, so each action is fixed to a commit, not to a tag that can move.
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - name: The Android checks passed on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/child-full-release.mjs tested
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Build and sign
+        working-directory: apps/child-android
+        env:
+          GOOGLE_SERVICES_B64: ${{ secrets.CHILD_GOOGLE_SERVICES_JSON_B64 }}
+          KEYSTORE_B64: ${{ secrets.OSRA_FULL_KEYSTORE_B64 }}
+          OSRA_FULL_KEYSTORE_PASSWORD: ${{ secrets.OSRA_FULL_KEYSTORE_PASSWORD }}
+          OSRA_FULL_KEY_ALIAS: ${{ secrets.OSRA_FULL_KEY_ALIAS }}
+          OSRA_FULL_KEY_PASSWORD: ${{ secrets.OSRA_FULL_KEY_PASSWORD }}
+          OSRA_API_BASE: https://api.osratech.com
+          OSRA_FULL_UPDATE_CHANNEL: production
+          # The public halves of the two update-file keys; check-child-full-release.mjs compares them with the script.
+          OSRA_FULL_UPDATE_M1: ccb88838217cd86d076a9c96d1da10d5fcaed1e9db1f73e0d10d9739736a225b
+          OSRA_FULL_UPDATE_M2: 3b8fd1ce1273967e01023b7dfe66f0cb97e078f66845a708e9daff75925ac555
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          for NAME in GOOGLE_SERVICES_B64 KEYSTORE_B64 OSRA_FULL_KEYSTORE_PASSWORD OSRA_FULL_KEY_ALIAS OSRA_FULL_KEY_PASSWORD; do
+            [ -n "${!NAME}" ] || { echo "::error::$NAME is empty"; exit 1; }
+          done
+          trap 'rm -f "$RUNNER_TEMP/full.p12"' EXIT
+          (umask 077; base64 -d <<< "$KEYSTORE_B64" > "$RUNNER_TEMP/full.p12")
+          base64 -d <<< "$GOOGLE_SERVICES_B64" > app/google-services.json
+          unset KEYSTORE_B64 GOOGLE_SERVICES_B64
+          export OSRA_FULL_KEYSTORE="$RUNNER_TEMP/full.p12"
+          # Well above every test build's number, so "older than" comparisons hold across the two.
+          export OSRA_VERSION_CODE=$((100000 + RUN_NUMBER))
+          ./gradlew --no-daemon --no-build-cache assembleFullRelease --console=plain
+      - name: Check the app and write the unsigned update file
+        run: |
+          set -euo pipefail
+          TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          APK=apps/child-android/app/build/outputs/apk/full/release/app-full-release.apk
+          mkdir "$RUNNER_TEMP/release"
+          "${TOOLS}aapt2" dump badging "$APK" > "$RUNNER_TEMP/badging.txt"
+          "${TOOLS}apksigner" verify --print-certs "$APK" > "$RUNNER_TEMP/signers.txt"
+          node scripts/child-full-release.mjs describe "$APK" "$RUNNER_TEMP/badging.txt" "$RUNNER_TEMP/signers.txt" "$RUNNER_TEMP/release"
+      - name: Keep it as a draft that families cannot see
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          gh release create "child-full-$((100000 + RUN_NUMBER))" "$RUNNER_TEMP"/release/* --repo "$GITHUB_REPOSITORY" \
+            --draft --latest=false --target "$GITHUB_SHA" --title "OSRA Kids Full $((100000 + RUN_NUMBER)) (draft)" \
+            --notes "Family build from $GITHUB_SHA. Leave this a draft: osratech.com is the only public place for the file."
