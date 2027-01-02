@@ -7,5 +7,9 @@
 	     token and the parent iPhone receives no alerts. CI (parent-app.yml) fails if it goes missing. -->
 	<key>aps-environment</key>
 	<string>development</string>
+	<!-- The server marks an SOS push "time-sensitive" (services/api/src/lib/push/messages.ts), so that it sounds during
+	     a Focus such as Do Not Disturb. iOS allows that only with this key. -->
+	<key>com.apple.developer.usernotifications.time-sensitive</key>
+	<true/>
 </dict>
 </plist>
