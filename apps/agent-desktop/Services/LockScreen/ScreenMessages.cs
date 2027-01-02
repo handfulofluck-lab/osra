@@ -51,6 +51,9 @@ internal enum ScreenMessageKind
     trouble,
 }
 
+/// <summary>One try to take the keys back: what Windows' SendInput and SetForegroundWindow answered.</summary>
+internal sealed record FrontTry(uint Sent, bool Allowed);
+
 internal sealed record ScreenMessage([property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] ScreenMessageKind Kind)
 {
     public string? Id { get; init; }
@@ -59,6 +62,7 @@ internal sealed record ScreenMessage([property: JsonIgnore(Condition = JsonIgnor
     public PinAnswer? Answer { get; init; }
     public int Minutes { get; init; }
     public bool InFront { get; init; }
+    public FrontTry? Try { get; init; }
     public bool WindowsOwn { get; init; }
     public bool Disturbed { get; init; }
     public bool Accepted { get; init; }

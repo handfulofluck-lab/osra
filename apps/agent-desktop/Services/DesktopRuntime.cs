@@ -50,13 +50,15 @@ public static class DesktopRuntime
         {
             services.AddSingleton(transport);
         }
-        services.AddHostedService<WebFilterService>();
         services.AddHostedService<ProcessMonitor>();
         services.AddHostedService<RuleSyncService>();
         services.AddSingleton<WindowsUpdateRunner>();
         services.AddSingleton<IUpdateReporter>(provider => provider.GetRequiredService<WindowsUpdateRunner>());
         services.AddHostedService(provider => provider.GetRequiredService<WindowsUpdateRunner>());
         services.AddHostedService<TelemetryUploader>();
+        // Last, because a host stops its workers one after the other, the last one first. The end of the service has a limit,
+        // and the DNS lists must be back before a slower worker has used it up (#624).
+        services.AddHostedService<WebFilterService>();
         return services;
     }
 

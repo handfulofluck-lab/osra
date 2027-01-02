@@ -122,6 +122,7 @@ public sealed class LockScreenTests : IDisposable
             new(ScreenMessageKind.show) { Reason = PageReason.Paused },
             new(ScreenMessageKind.show) { Reason = PageReason.Locked },
             new(ScreenMessageKind.report) { InFront = true, WindowsOwn = true, Disturbed = true },
+            new(ScreenMessageKind.report) { Try = new FrontTry(1, false) },
             new(ScreenMessageKind.pin) { Id = id, Text = "4821" },
             ScreenMessage.Result(id, new PinReply(PinAnswer.Wait, 3)),
             ScreenMessage.Result(id, PinAnswer.NoAnswer),

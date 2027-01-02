@@ -25,6 +25,8 @@ internal static class Screen
         ["switch", var every, var seconds] => SwitchAway(int.Parse(every), int.Parse(seconds)),
         ["hear", var file, var seconds] => Hear(file, int.Parse(seconds)),
         ["reach-low", .. var rest] => Reach.Start("low", string.Join(' ', rest.Select(part => $"\"{part}\""))),
+        ["ask-box-low", var seconds, var title] => Reach.StartLow($"ask-box {seconds} {title}"),
+        ["ask-box", var seconds, var title] => AskWindowsForBox(int.Parse(seconds), title),
         ["reach-numbers"] => Reach.Numbers(),
         ["reach", var level, var names, var file, var end, var others] => Reach.Run(level, names, file, end, others),
         ["try", var desktop, var page] => Try(desktop, int.Parse(page)),
@@ -92,10 +94,17 @@ internal static class Screen
         ["freeze", var pid] => new { done = NtSuspendProcess(Process.GetProcessById(int.Parse(pid)).Handle) == 0 },
         ["picture", .. var file] => OnInput(() => TakePicture(string.Join(' ', file))),
         ["box", var seconds] => ErrorBox(int.Parse(seconds)),
+        ["box-input", var seconds, var title] => OpenBox(int.Parse(seconds), title, withInput: true),
+        ["box-watch", var page, var title] => OnInput(() => WatchBox(int.Parse(page), title)),
+        ["box-close", .. var title] => OnInput(() => FindWindow(null, string.Join(' ', title)) is var box && box != IntPtr.Zero ? new { there = true, closed = CloseBox(box) } : (object)new { there = false, closed = true }),
+        ["box-click", var page, .. var title] => OnInput(() => ClickBeside(int.Parse(page), string.Join(' ', title))),
+        ["who", var pid] => WhoIs(int.Parse(pid)),
         ["with", var pid, var desktop] => WithRightsOf(int.Parse(pid), desktop),
         ["names", .. var file] => WriteNames(string.Join(' ', file)),
         ["thread", var pid] => new { list = ListOfFirstThread(int.Parse(pid)) },
         ["click", .. var name] => OnInput(() => ClickOn(string.Join(' ', name))),
+        ["seen"] => OnInput(() => PageIsSeen(click: false)),
+        ["field"] => OnInput(() => PageIsSeen(click: true)),
         ["focus"] => OnInput(Focus),
         ["watch"] => WatchForNote(),
         ["watched"] => Watched(),
@@ -124,7 +133,7 @@ internal static class Screen
             GetWindowRect(window, out var box);
             if (!IsWindowVisible(window) || box.Right - box.Left < 20 || box.Bottom - box.Top < 20) return true;
             GetWindowThreadProcessId(window, out var pid);
-            var parts = new List<(string Kind, string Text, bool On, bool Enabled)>();
+            var parts = new List<(string Kind, string? Text, bool On, bool Enabled)>();
             EnumChildWindows(window, (part, _) =>
             {
                 var kind = new StringBuilder(256);
@@ -132,7 +141,7 @@ internal static class Screen
                 parts.Add((kind.ToString().ToUpperInvariant(), Read(part), IsWindowVisible(part), IsWindowEnabled(part)));
                 return true;
             }, IntPtr.Zero);
-            string[] Of(string kind, bool visible) =>
+            string?[] Of(string kind, bool visible) =>
                 [.. parts.Where(p => p.Kind.Contains($".{kind}.") && (p.On || !visible)).Select(p => p.Text)];
             windows.Add(new
             {
@@ -212,13 +221,7 @@ internal static class Screen
     /// <summary>A box like Windows' own for an error, on the desktop in front and above everything there. It ends by itself.</summary>
     private static object ErrorBox(int seconds)
     {
-        var desktop = OpenInputDesktop(0, false, All);
-        Check(desktop != IntPtr.Zero, "the desktop");
-        new Thread(() =>
-        {
-            if (SetThreadDesktop(desktop)) _ = MessageBoxTimeout(IntPtr.Zero, "A made-up error.", "OSRA test box", 0x00051010, 0, seconds * 1000);
-            CloseDesktop(desktop);
-        }) { IsBackground = true }.Start();
+        OpenBox(seconds, "OSRA test box", withInput: false);
         var watch = Stopwatch.StartNew();
         while (watch.Elapsed.TotalSeconds < 5)
         {
@@ -226,6 +229,118 @@ internal static class Screen
             Thread.Sleep(20);
         }
         return new { came = false };
+    }
+
+    private static object OpenBox(int seconds, string title, bool withInput)
+    {
+        var desktop = OpenInputDesktop(0, false, All);
+        Check(desktop != IntPtr.Zero, "the desktop");
+        new Thread(() =>
+        {
+            if (SetThreadDesktop(desktop))
+            {
+                if (withInput) mouse_event(1, 0, 0, 0, UIntPtr.Zero); // a movement by nothing: only the program with the latest input may come to the front
+                _ = MessageBoxTimeout(IntPtr.Zero, "A made-up error.", title, 0x00051010, 0, seconds * 1000);
+            }
+            CloseDesktop(desktop);
+        }) { IsBackground = true }.Start();
+        return new { title };
+    }
+
+    /// <summary>
+    /// For a program with the rights of ordinary ones. It can't open our desktop, but any program may ask Windows to show an error,
+    /// and then Windows itself makes the box, on the desktop that is in front.
+    /// </summary>
+    private static int AskWindowsForBox(int seconds, string title) =>
+        MessageBoxTimeout(IntPtr.Zero, "A made-up error.", title, 0x00240010, 0, seconds * 1000) == 0 ? Math.Max(1, Marshal.GetLastWin32Error()) : 0;
+
+    /// <summary>
+    /// Whose box it is, which program was in front at each change, and when the page's own program was again while the box was open
+    /// (-1: not within ten seconds from the moment the box was in front). Then the box is closed, so that the next one doesn't come beside it, and "after" says when the
+    /// page was in front after that. Only "back" is a return without help.
+    /// </summary>
+    private static object WatchBox(int page, string title)
+    {
+        var watch = Stopwatch.StartNew();
+        var seen = new List<string>();
+        var box = IntPtr.Zero;
+        long? had = null;
+        long came = -1, back = -1, after = -1;
+        var last = "";
+        object? owner = null;
+        // Five seconds to come, one more to be in front, and then ten seconds in which the page can come back.
+        while (had is { } from ? watch.ElapsedMilliseconds - from < 10_000 : came < 0 ? watch.ElapsedMilliseconds < 5000 : watch.ElapsedMilliseconds - came < 1000)
+        {
+            if (box == IntPtr.Zero && (box = FindWindow(null, title)) != IntPtr.Zero) (came, owner) = (watch.ElapsedMilliseconds, WhoIs(PidOf(box)));
+            var front = GetForegroundWindow();
+            var who = front == IntPtr.Zero ? "none" : front == box ? "the box" : PidOf(front) == page ? "the page" : ProgramOf(PidOf(front));
+            if (who != last && seen.Count < 60) seen.Add($"{watch.ElapsedMilliseconds} ms {who}");
+            last = who;
+            if (who == "the box") had ??= watch.ElapsedMilliseconds;
+            if (had is { } since && who == "the page") { back = watch.ElapsedMilliseconds - since; break; }
+            Thread.Sleep(2);
+        }
+        // A box that ended by itself before its time was watched to the end is no measurement.
+        var stayed = came < 0 || IsWindow(box);
+        var closed = came < 0 || CloseBox(box);
+        for (var end = Stopwatch.StartNew(); after < 0 && end.ElapsedMilliseconds < 5000; Thread.Sleep(2))
+            if (page == 0 || PidOf(GetForegroundWindow()) == page) after = end.ElapsedMilliseconds;
+        return new { came = came >= 0, had = had is not null, back, owner, stayed, closed, after, seen };
+    }
+
+    /// <summary>
+    /// One real click into the PIN field while a box is open. "before" is who was in front directly before the mouse button went
+    /// down, and "digits" how many the field had then (-1: it didn't answer). Only with the box in front it says what a click does.
+    /// </summary>
+    private static object ClickBeside(int page, string title)
+    {
+        var box = IntPtr.Zero;
+        for (var watch = Stopwatch.StartNew(); watch.ElapsedMilliseconds < 3000; Thread.Sleep(2))
+        {
+            if (box == IntPtr.Zero) box = FindWindow(null, title);
+            if (box != IntPtr.Zero && GetForegroundWindow() == box) break;
+        }
+        string Who() => GetForegroundWindow() is var front && front == IntPtr.Zero ? "none" : front == box ? "the box" : PidOf(front) == page ? "the page" : ProgramOf(PidOf(front));
+        var (before, digits) = ("not clicked", -1);
+        PageIsSeen(click: true, field => (digits, before) = (Read(field)?.Length ?? -1, Who()));
+        return new { there = box != IntPtr.Zero && IsWindow(box), before, digits, after = Who() };
+    }
+
+    /// <summary>The account, the session and the level of a program. Some of Windows' own don't tell everything, and nothing ends because of that.</summary>
+    private static object WhoIs(int pid)
+    {
+        var (program, session, user, mark) = ("not readable", -1, "not readable", "not readable");
+        IntPtr handle = IntPtr.Zero, token = IntPtr.Zero, buffer = Marshal.AllocHGlobal(256);
+        try
+        {
+            using var process = Process.GetProcessById(pid);
+            (program, session) = (process.ProcessName, process.SessionId);
+            handle = OpenProcess(0x1000, false, pid);
+            if (handle != IntPtr.Zero && OpenProcessToken(handle, 8, out token))
+            {
+                if (GetTokenInformation(token, 25, buffer, 256, out _)) mark = new SecurityIdentifier(Marshal.ReadIntPtr(buffer)).Value;
+                using var identity = new WindowsIdentity(token);
+                user = identity.Name;
+            }
+        }
+        catch (Exception)
+        {
+            // What was read until then is the answer.
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buffer);
+            if (token != IntPtr.Zero) CloseHandle(token);
+            if (handle != IntPtr.Zero) CloseHandle(handle);
+        }
+        return new { program, session, user, mark };
+    }
+
+    private static bool CloseBox(IntPtr box)
+    {
+        for (var watch = Stopwatch.StartNew(); box != IntPtr.Zero && IsWindow(box) && watch.ElapsedMilliseconds < 5000; Thread.Sleep(20))
+            PostMessage(box, 0x0010, IntPtr.Zero, IntPtr.Zero);
+        return box == IntPtr.Zero || !IsWindow(box);
     }
 
     /// <summary>
@@ -334,6 +449,50 @@ internal static class Screen
         }) { IsBackground = true }.Start();
         return new { done = true };
     }
+
+    /// <summary>
+    /// Whether a person sees the page at its middle, its corners, the middle of its lower edge and its PIN field, and which programs
+    /// are there instead. A click goes to the field only when nothing lies over it.
+    /// </summary>
+    private static object PageIsSeen(bool click, Action<IntPtr>? justBefore = null)
+    {
+        var (page, field) = (IntPtr.Zero, IntPtr.Zero);
+        EnumDesktopWindows(IntPtr.Zero, (window, _) =>
+        {
+            if (page != IntPtr.Zero || !IsWindowVisible(window) || ProgramOf(PidOf(window)) != "OSRA") return true;
+            EnumChildWindows(window, (part, _) =>
+            {
+                var kind = new StringBuilder(256);
+                GetClassName(part, kind, 256);
+                if (!IsWindowVisible(part) || !kind.ToString().Contains(".EDIT.", StringComparison.OrdinalIgnoreCase)) return true;
+                (page, field) = (window, part);
+                return false;
+            }, IntPtr.Zero);
+            return true;
+        }, IntPtr.Zero);
+        if (page == IntPtr.Zero) return new { page = false, all = false, others = Array.Empty<string>(), clicked = false };
+        GetWindowRect(page, out var box);
+        GetWindowRect(field, out var pin);
+        var middle = new Place { X = (pin.Left + pin.Right) / 2, Y = (pin.Top + pin.Bottom) / 2 };
+        int across = (box.Left + box.Right) / 2, down = (box.Top + box.Bottom) / 2;
+        var others = new[] { (across, down), (across, box.Bottom - 10), (box.Left + 10, box.Top + 10), (box.Right - 10, box.Top + 10),
+                (box.Left + 10, box.Bottom - 10), (box.Right - 10, box.Bottom - 10), (middle.X, middle.Y) }
+            .Select(at => PidOf(WindowFromPoint(new Place { X = at.Item1, Y = at.Item2 }))).Where(pid => pid != PidOf(page)).Select(ProgramOf).ToArray();
+        var clicked = click && WindowFromPoint(middle) == field && SetCursorPos(middle.X, middle.Y);
+        if (clicked)
+        {
+            Thread.Sleep(80);
+            justBefore?.Invoke(field);
+            mouse_event(2, 0, 0, 0, UIntPtr.Zero);
+            Thread.Sleep(60);
+            mouse_event(4, 0, 0, 0, UIntPtr.Zero);
+            Thread.Sleep(200);
+        }
+        return new { page = true, all = others.Length == 0, others, clicked };
+    }
+
+    [StructLayout(LayoutKind.Sequential)] private struct Place { public int X, Y; }
+    [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(Place at);
 
     /// <summary>A real click with the mouse, in the middle of the button with these words.</summary>
     private static object ClickOn(string name)
@@ -707,12 +866,11 @@ internal static class Screen
         return kind.ToString().Contains("BUTTON", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static string Read(IntPtr window)
+    private static string? Read(IntPtr window)
     {
-        // With a limit, because a page that hangs must not hang the test.
+        // With a limit, because a page that hangs must not hang the test. No answer is not the same as an empty field.
         var text = new StringBuilder(1000);
-        SendMessageTimeout(window, 0x000D, 1000, text, 2, 1000, out _);
-        return text.ToString();
+        return SendMessageTimeout(window, 0x000D, 1000, text, 2, 1000, out _) == 0 ? null : text.ToString();
     }
 
     private static int PidOf(IntPtr window)
@@ -778,8 +936,9 @@ internal static class Screen
     private static extern bool ConvertStringSecurityDescriptorToSecurityDescriptor(string text, int revision, out IntPtr descriptor, out int size);
     [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "CreateDesktopW")]
     private static extern IntPtr CreateDesktop(string name, IntPtr device, IntPtr mode, uint flags, uint access, ref Security security);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "MessageBoxTimeoutW")]
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "MessageBoxTimeoutW", SetLastError = true)]
     private static extern int MessageBoxTimeout(IntPtr owner, string text, string title, uint kind, short language, int milliseconds);
+    [DllImport("user32.dll")] private static extern bool IsWindow(IntPtr window);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "FindWindowW")] private static extern IntPtr FindWindow(string? kind, string title);
     [DllImport("user32.dll")] private static extern int GetSystemMetrics(int what);
     [DllImport("advapi32.dll", SetLastError = true)] private static extern bool ImpersonateLoggedOnUser(IntPtr token);

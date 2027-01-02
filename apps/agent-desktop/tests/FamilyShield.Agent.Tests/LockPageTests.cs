@@ -247,6 +247,173 @@ public sealed class LockPageTests
         }
     });
 
+    // Another program had the front, so the first digits may be missing. Mutants: send that entry; shut the field; say nothing; refuse
+    // the next one too; do it for a window of our own; take back an entry that was sent already.
+    [Fact]
+    public void AnEntryAfterAnotherProgramHadTheFrontIsNoTry() => OnItsOwnThread(() =>
+    {
+        var asked = new List<string>();
+        var answer = new TaskCompletionSource<PinReply>();
+        using var page = new LockOverlay.OverlayForm(() => { }, entered =>
+        {
+            asked.Add(entered);
+            return answer.Task;
+        }, AgentStrings.OverlayLockedTitle(), AgentStrings.OverlayLockedMessage(), Screen.PrimaryScreen!.Bounds, showPinInput: true);
+        using var ours = new Form();
+        page.Show();
+        try
+        {
+            var box = Assert.Single(All(page).OfType<TextBox>());
+            var unlock = All(page).OfType<Button>().Single(button => button.Text == AgentStrings.OverlayUnlockButton());
+
+            LoseTheFront(page);
+            Assert.False(box.ReadOnly || SaysAgain(page));
+            Type(box, "82137");
+            Assert.Equal("82137", box.Text);
+            unlock.PerformClick();
+            Assert.Empty(asked);
+            Assert.Equal("", box.Text);
+            Assert.True(SaysAgain(page) && !box.ReadOnly);
+
+            Type(box, "482");
+            SendMessage(page.Handle, Activate, 0, ours.Handle);
+            Type(box, "137");
+            unlock.PerformClick();
+            Assert.Equal(["482137"], asked);
+            LoseTheFront(page);
+            Assert.Equal("482137", box.Text);
+            Assert.False(SaysAgain(page));
+        }
+        finally
+        {
+            page.AllowCloseAndClose();
+        }
+    });
+
+    // Mutants: refuse a whole PIN long after such a time; look at the clock only when the PIN is sent.
+    [Theory]
+    [InlineData(10, 0, true)]
+    [InlineData(9, 0, false)]
+    [InlineData(5, 8, false)]
+    public void AWholePinLongAfterAnotherProgramHadTheFrontGoesThroughAtOnce(int before, int meanwhile, bool sent) => OnItsOwnThread(() =>
+    {
+        var asked = new List<string>();
+        long now = 1_000_000;
+        using var page = new LockOverlay.OverlayForm(() => { }, entered =>
+        {
+            asked.Add(entered);
+            return Task.FromResult<PinReply>(PinAnswer.Wrong);
+        }, AgentStrings.OverlayLockedTitle(), AgentStrings.OverlayLockedMessage(), Screen.PrimaryScreen!.Bounds, showPinInput: true)
+        {
+            LostKeys = new LostKeys(() => now),
+        };
+        page.Show();
+        try
+        {
+            LoseTheFront(page);
+            now += before * 1000;
+            Type(Assert.Single(All(page).OfType<TextBox>()), "482");
+            now += meanwhile * 1000;
+            Type(Assert.Single(All(page).OfType<TextBox>()), "137");
+            All(page).OfType<Button>().Single(button => button.Text == AgentStrings.OverlayUnlockButton()).PerformClick();
+            Assert.Equal(sent ? ["482137"] : [], asked);
+            Assert.Equal(!sent, SaysAgain(page));
+        }
+        finally
+        {
+            page.AllowCloseAndClose();
+        }
+    });
+
+    // Mutants: refuse for ever; forget the count in a new window of the same page; keep it for the next lock.
+    [Fact]
+    public void AfterThreeSuchEntriesInARowTheNextOneIsSent()
+    {
+        var asked = 0;
+        Task<PinReply> Check(string _)
+        {
+            asked++;
+            return Task.FromResult<PinReply>(PinAnswer.Wrong);
+        }
+        int Enter() => LockOverlay.OnPages(pages =>
+        {
+            LoseTheFront(pages[0]);
+            Type(Assert.Single(All(pages[0]).OfType<TextBox>()), "82137");
+            All(pages[0]).OfType<Button>().Single().PerformClick();
+            return asked;
+        });
+        try
+        {
+            LockOverlay.Show(LockReason.Parent, "pause", "m", Check);
+            Assert.Equal(0, Enter());
+            Assert.Equal(0, Enter());
+            LockOverlay.Show(LockReason.Parent, "lock", "m", Check);
+            Assert.Equal(0, Enter());
+            Assert.Equal(1, Enter());
+            Assert.Equal(1, Enter()); // three anew
+            Assert.Equal(1, Enter());
+            LockOverlay.HideAll();
+            LockOverlay.Show(LockReason.Parent, "lock", "m", Check);
+            Assert.Equal(1, Enter());
+            Assert.Equal(1, Enter());
+            Assert.Equal(1, Enter());
+            Assert.Equal(2, Enter());
+        }
+        finally
+        {
+            LockOverlay.HideAll();
+        }
+    }
+
+    // Three entries are refused, then one goes out that no service looks at. Mutants: three more after a short one, or without an
+    // answer; use up one of the three for an empty field; say "wrong" there.
+    [Theory]
+    [InlineData("482", PinAnswer.Wrong)]
+    [InlineData("482137", PinAnswer.NoAnswer)]
+    [InlineData("482137", PinAnswer.CannotCheck)]
+    public void AnEntryThatNobodyLookedAtIsNotTheLastOfThree(string fourth, PinAnswer answer) => OnItsOwnThread(() =>
+    {
+        var asked = new List<string>();
+        using var page = new LockOverlay.OverlayForm(() => { }, entered =>
+        {
+            asked.Add(entered);
+            return Task.FromResult<PinReply>(answer);
+        }, AgentStrings.OverlayLockedTitle(), AgentStrings.OverlayLockedMessage(), Screen.PrimaryScreen!.Bounds, showPinInput: true);
+        page.Show();
+        try
+        {
+            void Enter(string digits)
+            {
+                Assert.Single(All(page).OfType<TextBox>()).Clear();
+                LoseTheFront(page);
+                if (digits != "") Type(Assert.Single(All(page).OfType<TextBox>()), digits);
+                All(page).OfType<Button>().Single(button => button.Text == AgentStrings.OverlayUnlockButton()).PerformClick();
+            }
+            Enter("");
+            Assert.True(SaysAgain(page));
+            foreach (var _ in Enumerable.Range(0, 3)) Enter("482137");
+            Assert.Empty(asked);
+            Enter(fourth);
+            Enter("482137");
+            Assert.Equal([fourth, "482137"], asked);
+        }
+        finally
+        {
+            page.AllowCloseAndClose();
+        }
+    });
+
+    private const uint Activate = 0x0006;
+
+    private static bool SaysAgain(Control page) => All(page).OfType<Label>().Any(label => label.Text == AgentStrings.PinTypeAgain());
+
+    // What Windows sends when a window of another program comes to the front, and when ours is there again.
+    private static void LoseTheFront(Form page)
+    {
+        SendMessage(page.Handle, Activate, 0, 0);
+        SendMessage(page.Handle, Activate, 1, 0);
+    }
+
     // Mutant: the new window for other words asks the service with the part that it took over.
     [Fact]
     public void ANewWindowOfTheSamePageKnowsThatAPartIsMissing()
@@ -559,13 +726,7 @@ public sealed class LockPageTests
     private static void Picture(Form page, string name)
     {
         if (Environment.GetEnvironmentVariable("OSRA_PICTURES") is not { Length: > 0 } folder) return;
-        Directory.CreateDirectory(folder);
         page.Refresh();
-        Application.DoEvents();
-        Thread.Sleep(500);
-        // From the screen: DrawToBitmap turns the letters round on a right-to-left page.
-        using var picture = new Bitmap(page.Width, page.Height);
-        using (var graphics = Graphics.FromImage(picture)) graphics.CopyFromScreen(page.Location, Point.Empty, page.Size);
-        picture.Save(Path.Combine(folder, name + ".png"));
+        PagePicturesTests.Take(page.Handle, folder, name);
     }
 }

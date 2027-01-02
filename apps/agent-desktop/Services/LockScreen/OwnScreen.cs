@@ -164,7 +164,7 @@ internal static class LockPageProgram
         {
             if (Interlocked.Exchange(ref _looking, 1) == 1) return;
             var (open, inFront) = LockOverlay.Look();
-            if (open) Say(new ScreenMessage(ScreenMessageKind.report) { InFront = inFront });
+            if (open) Say(new ScreenMessage(ScreenMessageKind.report) { InFront = inFront, Try = LockOverlay.LastTry });
             Volatile.Write(ref _looking, 0);
         }
 

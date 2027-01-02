@@ -56,6 +56,7 @@ internal sealed class LockScreenHelper : IDisposable
     private int _notesLeft = ReadNotesLeft();
     private volatile Page? _page;
     private bool _aidsStarted;
+    private Thread? _watch;
     private int _openings;
     private readonly HashSet<Aid> _ranBefore = [];
     private readonly HashSet<Aid> _ours = [];
@@ -68,6 +69,7 @@ internal sealed class LockScreenHelper : IDisposable
         public volatile bool Ready;
         public volatile bool InFront;
         public volatile bool Heard;
+        public volatile FrontTry? Try;
 
         /// <summary>Counted look by look, so the time in which the computer sleeps doesn't count.</summary>
         public TimeSpan Silent;
@@ -129,6 +131,10 @@ internal sealed class LockScreenHelper : IDisposable
             Trouble("There is no desktop of its own for the lock page", ex);
             return NotPossible;
         }
+
+        _watch = new Thread(() => FrontWatch.Run(_desktop, () => InputDesktop() == _name,
+            () => _page is { Ready: true } page ? (page.Program.ProcessId, page.Try) : null, text => Trouble(text, null), _over)) { IsBackground = true };
+        _watch.Start();
 
         // Asked before the page comes, so it never shows buttons that lead to nothing.
         try
@@ -282,6 +288,7 @@ internal sealed class LockScreenHelper : IDisposable
                 {
                     case ScreenMessageKind.report:
                         page.InFront = message.InFront;
+                        page.Try = message.Try;
                         page.Heard = true;
                         page.Ready = true;
                         break;
@@ -652,6 +659,7 @@ internal sealed class LockScreenHelper : IDisposable
     public void Dispose()
     {
         _over.Set();
+        _watch?.Join(1000); // it belongs to the desktop that is closed below
         lock (_gate)
         {
             foreach (var aid in _aids.Values)

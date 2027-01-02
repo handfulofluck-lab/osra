@@ -25,7 +25,7 @@ public sealed class EnrollmentStartupGate(
         bool allowEnvironmentOverrides)
     {
         if (!string.IsNullOrWhiteSpace(config.LocalEnrollmentId)) return config.LocalEnrollmentId;
-        if (!allowEnvironmentOverrides || File.Exists(Path.Combine(exeDir, AgentConfig.FileName))) return null;
+        if (!allowEnvironmentOverrides || AgentConfig.Exists(exeDir)) return null;
         var identity = System.Text.Encoding.UTF8.GetBytes($"{config.DeviceId}\n{config.ChildId}");
         var hash = System.Security.Cryptography.SHA256.HashData(identity);
         return new Guid(hash[..16]).ToString();

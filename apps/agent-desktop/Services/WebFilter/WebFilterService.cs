@@ -21,6 +21,7 @@ internal sealed class WebFilterService : BackgroundService
     internal Func<TimeSpan> Uptime = () => TimeSpan.FromMilliseconds(Environment.TickCount64);
     private readonly object _updateGate = new();
     private TimeSpan? _updateSince;
+    private bool _ending;
 
     private readonly ILogger<WebFilterService> _log;
     private readonly LocalRuleStore _store;
@@ -91,6 +92,7 @@ internal sealed class WebFilterService : BackgroundService
         {
             _store.FilterChanged -= Wake;
             NetworkChange.NetworkAddressChanged -= onNetwork;
+            lock (_updateGate) _ending = true;
             Quietly(_controller.Suspend);
             _store.FilterRunning = false;
         }
@@ -152,6 +154,8 @@ internal sealed class WebFilterService : BackgroundService
     {
         lock (_updateGate)
         {
+            // The updater stops after the filter (DesktopRuntime.AddService). The rules of a hold would stay with nobody to end them.
+            if (_ending) throw new InvalidOperationException("The web filter has begun to stop");
             _controller.HoldForUpdate();
             _updateSince = Uptime();
         }

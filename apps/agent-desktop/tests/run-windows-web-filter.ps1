@@ -91,6 +91,12 @@ function Get-Settings {
         }
     }
 }
+# Nothing when there is no such policy. In one step: Get-Item looks first and opens then, and a key that goes in between ends with
+# an error of its own. A missing right is still an error.
+function Open-Policy([string]$Path) {
+    if (-not $Path.StartsWith('HKLM:\')) { throw "Not a key of this computer: $Path" }
+    return [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($Path.Substring(6))
+}
 function Read-Settings {
     $lines = foreach ($family in 'Tcpip', 'Tcpip6') {
         foreach ($key in Get-ChildItem "HKLM:\SYSTEM\CurrentControlSet\Services\$family\Parameters\Interfaces") {
@@ -102,14 +108,16 @@ function Read-Settings {
         }
     }
     $lines = @($lines) + @(foreach ($path in $policyPaths) {
-        $key = $null
-        try { $key = Get-Item -LiteralPath $path -ErrorAction Stop } catch [Management.Automation.ItemNotFoundException] { } # there is no such policy
+        $key = Open-Policy $path
         if ($key) {
-            foreach ($name in $key.GetValueNames()) {
-                $value = $key.GetValue($name)
-                if ($null -eq $value) { throw [IO.IOException]::new("$path has changed while it was read") }
-                "$path $name=$value"
+            try {
+                foreach ($name in $key.GetValueNames()) {
+                    $value = $key.GetValue($name)
+                    if ($null -eq $value) { throw [IO.IOException]::new("$path has changed while it was read") }
+                    "$path $name=$value"
+                }
             }
+            finally { $key.Dispose() }
         }
     })
     return (@($lines) | Sort-Object) -join "`n"
@@ -811,10 +819,23 @@ try {
         function Set-Policy([string]$Value) { $key = $hive.CreateSubKey('SOFTWARE\OSRA-self-test'); $key.SetValue('mode', $Value); $key.Dispose() }
         Set-Policy 'one'; $one = Get-Settings; Set-Policy 'two'; $two = Get-Settings; Set-Policy 'one'; $back = Get-Settings
         Assert-Ok 'the check itself: a policy that came, one that changed and one that is as before are told apart' ($one -ne $none -and $two -ne $one -and $two -ne $none -and $back -eq $one)
+        # Mutant: look with Get-Item again. What that says is only written down, because it depends on the moment.
+        $flicker = [PowerShell]::Create().AddScript({
+                $hive = [Microsoft.Win32.Registry]::LocalMachine; $end = [Diagnostics.Stopwatch]::StartNew()
+                while ($end.Elapsed.TotalSeconds -lt 4) { $hive.CreateSubKey('SOFTWARE\OSRA-self-test').Dispose(); $hive.DeleteSubKey('SOFTWARE\OSRA-self-test', $false) } })
+        $running = $flicker.BeginInvoke(); $there = 0; $missing = 0; $wrong = @(); $before = @{}
+        while (-not $running.IsCompleted) {
+            try { $key = Open-Policy $policyPaths[0]; if ($key) { $there++; $key.Dispose() } else { $missing++ } } catch { $wrong += $_.Exception.GetBaseException().GetType().Name }
+            try { $null = Get-Item -LiteralPath $policyPaths[0] -ErrorAction Stop } catch { $before[$_.Exception.GetBaseException().GetType().Name]++ }
+        }
+        $null = $flicker.EndInvoke($running); $flicker.Dispose()
+        Write-Host "  a policy that comes and goes, as Get-Item sees it: $(@($before.Keys | ForEach-Object { "$_ x$($before[$_])" }) -join ', ')"
+        Assert-Ok "the check itself: a policy that comes and goes all the time is there or not, and never an error (there $there, not there $missing, errors: $(@($wrong | Select-Object -Unique) -join ', '))" ($there -gt 0 -and $missing -gt 0 -and $wrong.Count -eq 0)
+        Set-Policy 'one'
         $script:reads = 0
-        function Get-Item {
-            [CmdletBinding()] param([string]$LiteralPath)
-            $script:reads++; $key = Microsoft.PowerShell.Management\Get-Item -LiteralPath $LiteralPath -ErrorAction Stop
+        $real = ${function:Open-Policy}
+        function Open-Policy([string]$Path) {
+            $script:reads++; $key = & $real $Path
             if ($script:reads -eq 1) { $hive.DeleteSubKey('SOFTWARE\OSRA-self-test') }
             return $key
         }
@@ -1297,6 +1318,9 @@ try {
         try {
             $first, $second = @($saved.GetValueNames() | Where-Object { $_ -in "$card|4", "$card|6" })
             if (-not $first -or -not $second) { throw 'The service has not saved both lists' }
+            # A stop that ran out of time leaves old ones here, in front of the first list. Then say that, not only where they are.
+            $left = @($saved.GetValueNames() | Where-Object { $_ -like '{00000624-*' }).Count
+            if ($left -gt 0) { throw "The stop before this left $left old connections. Wrong so far: $($wrong -join ' | ')" }
             foreach ($i in 1..5000) { $saved.SetValue("{00000624-0000-0000-0000-$('{0:x12}' -f $i)}|4", '') }
             $list = $saved.GetValue($second)
             $saved.DeleteValue($second)
@@ -1329,7 +1353,9 @@ try {
         if ((Wait-Until 20 { (Get-Service4).State -eq 'Stopped' }) -eq 0) { throw 'Windows did not notice the end' }
         Start-Service $serviceName
         if ((Wait-Until 60 { Test-Blocked $blocked }) -le 0) { $wrong += "round ${round}: the filter did not come back" }
+        $clock.Restart()
         Stop-Service $serviceName
+        Write-Host "  round ${round}: the normal stop took $($clock.ElapsedMilliseconds) ms"
         $now = Get-DnsPart
         if ($now -ne $ownLists) { $wrong += "round ${round}: $($now -replace "`n", '; ')" }
         Start-Service $serviceName

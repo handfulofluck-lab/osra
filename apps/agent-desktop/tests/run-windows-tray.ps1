@@ -85,12 +85,14 @@ public static class Ui {
     public static uint At(int x, int y) { return OwnerOf(WindowFromPoint(new Place { X = x, Y = y })); }
     [StructLayout(LayoutKind.Sequential)] struct ThreadState { public int Size; public uint Flags; public IntPtr Active, Focus, Capture, MenuOwner, MoveSize, Caret; public Box CaretBox; }
     [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref ThreadState state);
+    // The program's file name only: no window title and no path.
+    static string NameOf(uint owner) { try { using (var p = System.Diagnostics.Process.GetProcessById((int)owner)) return p.ProcessName; } catch { return "gone"; } }
     // Which window is in front, whose it is, and which part of it gets the keys. Never what is in it.
     public static string Front(IntPtr page, IntPtr field) {
         var front = GetForegroundWindow(); uint owner; var thread = GetWindowThreadProcessId(front, out owner);
         var state = new ThreadState(); state.Size = Marshal.SizeOf(typeof(ThreadState));
         var known = GetGUIThreadInfo(thread, ref state); var kind = new StringBuilder(256); GetClassName(state.Focus, kind, 256);
-        return (front == page && page != IntPtr.Zero ? "page" : "window " + front + " of program " + owner) + ", keys go to " +
+        return (front == page && page != IntPtr.Zero ? "page" : "window " + front + " of program " + owner + " (" + NameOf(owner) + ")") + ", keys go to " +
             (!known ? "an unknown part" : state.Focus == IntPtr.Zero ? "no part" : state.Focus == field ? "the field" : kind.ToString());
     }
     [StructLayout(LayoutKind.Sequential)] struct Message { public IntPtr Window; public uint Number; public IntPtr First, Second; public uint Time; public Place At; public uint Private; }
@@ -191,10 +193,16 @@ function Show-Silence($Window, [DateTime]$Since) {
     Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $Since.AddMinutes(-1); Level = 1, 2, 3 } -ErrorAction SilentlyContinue | Sort-Object TimeCreated |
         ForEach-Object { Write-Host "  $($_.TimeCreated.ToUniversalTime().ToString('HH:mm:ss')) $($_.ProviderName): $($_.Message)" }
 }
+# After another program had the front, the lock page asks for the PIN again, at most three times in a row. Then a person types it again.
 function Send-Entry($Window, [string]$Button, [string[]]$Entries) {
-    $boxes = @([Ui]::Parts($Window, 'EDIT'))
-    for ($i = 0; $i -lt $Entries.Count; $i++) { [Ui]::Type($boxes[$i], $Entries[$i]) }
-    [Ui]::Press(@([Ui]::Parts($Window, 'BUTTON') | Where-Object { [Ui]::Read($_) -eq $Button })[0])
+    foreach ($round in 1..4) {
+        $boxes = @([Ui]::Parts($Window, 'EDIT'))
+        for ($i = 0; $i -lt $Entries.Count; $i++) { [Ui]::Type($boxes[$i], $Entries[$i]) }
+        [Ui]::Press(@([Ui]::Parts($Window, 'BUTTON') | Where-Object { [Ui]::Read($_) -eq $Button })[0])
+        Start-Sleep -Milliseconds 300
+        if ((Get-Words $Window) -notlike '*got in the way*') { return }
+        Write-Host "  entry ${round}: the page asked for the PIN again"
+    }
 }
 # "answered" empties the field; without an answer the page says so, and the field stays as it is.
 function Send-WrongPin($Window, [string]$Pin) {
@@ -254,23 +262,93 @@ function Get-Record {
 }
 # Within this time the page has to be in front, and it has to stay there. Where a window of Windows itself is in front, the
 # service has to know that. Mutants: write "in front" for every open page; let another program stay in front.
+# Each sample says when it was taken and why: the first one, a change, the end of the time, and the look one second after a good one.
+# What lies over the page and who has the keys stand apart, as kinds of programs.
+$samples = [Collections.Generic.List[string]]::new()
+function Add-Sample([string]$Kind, [Diagnostics.Stopwatch]$Since, [string]$Over) {
+    $kinds = @{ over = @(); keys = @() }
+    foreach ($part in @($Over -split ', ' | Where-Object { $_ })) {
+        $where, $name = $part -split ': ', 2
+        $what = if (-not $name) { $where } elseif ($name -in $script:windowsOwn) { 'Windows' } elseif ($name -eq 'OSRA') { 'another OSRA' } else { 'another program' }
+        $kinds[$(if ($where -eq 'the keys') { 'keys' } else { 'over' })] += $what
+    }
+    $list = { param($all) if ($all.Count) { ($all | Group-Object | ForEach-Object { "$($_.Name) x$($_.Count)" }) -join ', ' } else { 'ours' } }
+    $script:samples.Add("$Kind at $($Since.ElapsedMilliseconds) ms: points $(& $list $kinds.over); keys $(& $list $kinds.keys)")
+}
+function Add-Record([string]$Kind, [Diagnostics.Stopwatch]$Since) { $script:samples.Add("service, $Kind at $($Since.ElapsedMilliseconds) ms: page $($script:record.page), in front $($script:record.inFront)") }
+function Wait-Record([bool]$InFront, [Diagnostics.Stopwatch]$Since) {
+    $script:reads = 0
+    $known = Wait-Until 5 {
+        $script:record = Get-Record; $script:reads++
+        if ($script:reads -eq 1) { Add-Record 'first read' $Since }
+        $script:record.page -eq 'tray' -and $script:record.inFront -eq $InFront }
+    if ($script:reads -gt 1) { Add-Record 'last read' $Since }
+    return $known
+}
+function Show-Samples([bool]$Good) {
+    if (-not $Good -or $script:samples.Count -gt 3) { $script:samples | Select-Object -First 10 | ForEach-Object { Write-Host "    sample: $_" }; $script:samples | Select-Object -Skip 10 | Select-Object -Last 30 | ForEach-Object { Write-Host "    sample: $_" } }
+}
+# Which program has the keys and who started it, when it isn't ours. Only for the log, which is public: never with what it was started with.
+function Show-KeysOwner {
+    try {
+        $id = [Ui]::HasTheKeys(); if ($id -in @(Get-Trays | ForEach-Object { [uint32]$_.ProcessId })) { return }
+        foreach ($step in 'has the keys', 'started by', 'started by') {
+            $one = Get-CimInstance Win32_Process -Filter "ProcessId=$id" -ErrorAction SilentlyContinue
+            if (-not $one) { Write-Host "    ${step}: $id, which is gone"; return }
+            Write-Host "    ${step}: $($one.Name) $id since $($one.CreationDate)"; $id = $one.ParentProcessId
+        }
+    }
+    catch { Write-Host "    who has the keys can't be read: $_" }
+}
+# The look one second after a good one. It counts like the others, and says so.
+function Get-Recheck([scriptblock]$Look, [Diagnostics.Stopwatch]$Since) {
+    Start-Sleep 1; $over = & $Look
+    Add-Sample 'one-second recheck' $Since $over
+    return $over
+}
 function Assert-InFront([string]$When, [int]$Seconds = 5, [Diagnostics.Stopwatch]$Since = [Diagnostics.Stopwatch]::StartNew()) {
-    $script:inFront = 'not looked'; $covered = [Diagnostics.Stopwatch]::new()
+    $script:inFront = 'not looked'; $covered = [Diagnostics.Stopwatch]::new(); $script:samples.Clear(); $before = $null
     do {
-        $script:inFront = Get-InFrontOfThePage
+        $script:inFront = [string](Get-InFrontOfThePage)
+        if ($null -eq $before) { Add-Sample 'initial' $Since $script:inFront } elseif ($before -ne $script:inFront) { Add-Sample 'change' $Since $script:inFront }
+        $before = $script:inFront
         if (Test-OnlyWindows $script:inFront) { $covered.Start() } else { $covered.Reset() }
         if ($script:inFront) { Start-Sleep -Milliseconds 100 }
     } while ($script:inFront -and $covered.Elapsed.TotalSeconds -lt 4 -and $Since.Elapsed.TotalSeconds -lt $Seconds)
+    if ($script:inFront) { Add-Sample 'timeout' $Since $script:inFront }
+    if ($script:inFront -and -not (Test-OnlyWindows $script:inFront)) { Show-KeysOwner }
     if (Test-OnlyWindows $script:inFront) {
-        $known = Wait-Until 5 { $script:record = Get-Record; $script:record.page -eq 'tray' -and $script:record.inFront -eq $false }
+        $known = Wait-Record $false $Since
+        Show-Samples $known
         Assert-Ok "${When}: a window of Windows is in front ($((@($script:inFront -split ', ' | ForEach-Object { ($_ -split ': ')[-1] }) | Select-Object -Unique) -join ', ')), and the service knows it ($([Math]::Round($Since.Elapsed.TotalSeconds, 1)) seconds; $($script:record | ConvertTo-Json -Compress))" $known
         return
     }
     $took = $Since.Elapsed.TotalSeconds
-    if (-not $script:inFront) { Start-Sleep 1; $script:inFront = Get-InFrontOfThePage }
+    if (-not $script:inFront) { $script:inFront = [string](Get-Recheck { Get-InFrontOfThePage } $Since) }
     Assert-Ok "${When}: the page is in front ($([Math]::Round($took, 1)) seconds; over it: $(if ($script:inFront) { $script:inFront } else { 'nothing' }))" (-not $script:inFront)
-    Assert-Ok "${When}: and the service knows that too" (Wait-Until 5 { $script:record = Get-Record; $script:record.page -eq 'tray' -and $script:record.inFront -eq $true })
+    $known = Wait-Record $true $Since
+    Show-Samples ($known -and -not $script:inFront)
+    Assert-Ok "${When}: and the service knows that too" $known
 }
+# The check on itself, with made-up looks: nothing lies over the page both times, and the keys go away in the second before the
+# last look. Then the same with the keys still there. The names below count only in here, so a real failure stays one.
+# Mutants: judge only the first look; begin the time anew for the second one.
+function Test-Recheck {
+    function Get-Record { return [pscustomobject]@{ session = 1; page = 'tray'; inFront = $true } }
+    function Assert-Ok([string]$What, [bool]$Ok) { $rows.Add($Ok) }
+    function Get-InFrontOfThePage { $looks.Add(1); if ($looks.Count -gt 1) { return $later } else { return '' } }
+    function Get-Rows([string]$later) {
+        $rows = [Collections.Generic.List[bool]]::new(); $looks = [Collections.Generic.List[int]]::new()
+        $since = [Diagnostics.Stopwatch]::StartNew(); Start-Sleep -Milliseconds 240
+        Assert-InFront 'made up' -Since $since 6>$null
+        return "$($rows -join ' ') | $($script:samples[0]) | $($script:samples[1])"
+    }
+    $lost = Get-Rows 'the keys: some-program'; $kept = Get-Rows ''
+    $first = '^{0} True \| initial at (\d+) ms: points ours; keys ours \| one-second recheck at (\d+) ms: points ours; keys {1}$'
+    & $script:assertOk "the check itself: keys that go away in the last second are red, and the sample says when ($lost)" ($lost -match ($first -f 'False', 'another program x1') -and [int]$Matches[1] -ge 200 -and [int]$Matches[2] - [int]$Matches[1] -ge 950)
+    & $script:assertOk "the check itself: keys that stay are green ($kept)" ($kept -match ($first -f 'True', 'ours'))
+}
+$assertOk = ${function:Assert-Ok}
 $opened = [Collections.Generic.List[object]]::new()
 # A window of another program, as $Code makes it, and its console. Hidden, Windows would hide the window as well. It has said that it is there before the row looks.
 function Open-Window([string]$Code, [string]$Program = 'pwsh.exe') {
@@ -333,8 +411,17 @@ function Assert-OnlyTheService([string]$When) {
     Assert-Ok "${When}: only SYSTEM and administrators are on its list ($who)" ($who -eq 'S-1-5-18, S-1-5-32-544' -and $acl.AreAccessRulesProtected)
     Assert-Ok "${When}: an administrator can read it, and it is unchanged" ((Get-FileHash $pairing).Hash -eq $pairingHash)
 }
+# The day's use lies in the service's own store, which isn't encrypted, so its place has to keep other accounts out (osra#635, box 7).
+function Assert-StoreIsClosed([string]$When) {
+    $folder = Split-Path $database; $files = @(Get-ChildItem $folder -File -Force | Where-Object Name -notlike '*-journal')
+    $answers = @(Test-AsChild "`$null = [IO.Directory]::GetFiles('$folder')") + @($files | ForEach-Object { Test-AsChild "[IO.File]::Open('$($_.FullName)', 'Open', 'Read', 'ReadWrite').Dispose()" })
+    Assert-Ok "${When}: a standard account can neither list nor read the service's store: $(@('the folder') + $files.Name -join ', ') ($($answers -join ', '))" ($files.Name -contains 'agent.db' -and @($answers | Where-Object { $_ -ne 'refused' }).Count -eq 0)
+    foreach ($item in @(Get-Item $folder) + $files) { Write-Host "  $($item.Name): $(@((Get-Acl $item.FullName).Access | ForEach-Object { "$($_.IdentityReference) $($_.FileSystemRights)" }) -join '; ')" }
+    try { [IO.File]::Open($database, 'Open', 'Read', 'ReadWrite').Dispose(); $read = 'yes' } catch { $read = $_.Exception.GetType().Name }
+    Write-Host "NOTE: an administrator reads the store: $read"
+}
 $silence = "OSRA Kids isn't answering. Wait a minute, then try again. If that doesn't help, restart the computer."
-$pairing = "$installDir\agent.config.json"; $locks = "$env:ProgramData\OSRA\restrictions.json"; $hosts = "$env:SystemRoot\System32\drivers\etc\hosts"
+$pairing = "$installDir\agent.config.json"; $copy = "$installDir\agent.config.copy.json"; $locks = "$env:ProgramData\OSRA\restrictions.json"; $hosts = "$env:SystemRoot\System32\drivers\etc\hosts"
 $hostsBefore = [IO.File]::ReadAllBytes($hosts); $zone = tzutil.exe /g
 
 $password = ConvertTo-SecureString ('Osra-' + [Guid]::NewGuid().ToString('N').Substring(0, 12) + 'A1!') -AsPlainText -Force
@@ -347,7 +434,8 @@ try {
     & $probe $database 'ci-tray' 'example.org' 'example.com'
     if ($LASTEXITCODE -ne 0) { throw 'The rules were not written' }
     Copy-Item "$env:SystemRoot\System32\PING.EXE" "$other\OSRA.exe"
-    $stranger = Start-Process "$other\OSRA.exe" -ArgumentList '-n', '900', '127.0.0.1' -WindowStyle Hidden -PassThru
+    # A day long, so that it never ends by itself while this test runs. The end of the test stops it.
+    $stranger = Start-Process "$other\OSRA.exe" -ArgumentList '-n', '86400', '127.0.0.1' -WindowStyle Hidden -PassThru
 
     # The web filter test makes the folder itself before one of its installations, and Windows Installer never takes away a
     # folder that it has not made. A family's computer has no such folder, so this test starts without it too.
@@ -414,6 +502,7 @@ try {
 
     # Mutants: protect only a new file; let the update write or delete it.
     Assert-OnlyTheService 'after the update'
+    Assert-StoreIsClosed 'after the update'
     # Mutant: leave it there.
     Assert-Ok "the account's folder has no store any more" (Wait-Until 30 { -not (Test-Path $accountData) })
     # A parent's lock, as the service keeps it, and the PIN from before the update.
@@ -431,6 +520,7 @@ try {
     Assert-Ok 'after the screen time has been checked, the lock page is still the same window' (@(Get-TypingWindows) -contains $page)
 
     # The page stays in front. Mutants: open it without taking the front; take the front only once; look at one point only.
+    Test-Recheck
     Assert-InFront 'when the lock page has come'
     Open-Window "`$f.Text = 'a program'; `$f.WindowState = 'Maximized'"
     Assert-InFront 'after another program was opened'
@@ -531,6 +621,12 @@ try {
         Assert-Ok 'the button keeps the keys while the person is there' ([Ui]::Front($typing, $field) -like 'page, keys go to *BUTTON*')
         Test-Loss 'the button' ([Ui]::PartWithKeys($typing))
         Write-Host '  each change:'; [Ui]::Watched() | ForEach-Object { Write-Host "    $_" }
+        # The page can't know whether a digit went nowhere meanwhile. The button still has the keys. Mutant: send the PIN, which opens the page here.
+        $before = Get-CountedPins
+        Send-Keys Enter
+        Assert-Ok 'a PIN during which the keys went nowhere: the field is empty, and the page asks for it again' (Wait-Until 5 { [Ui]::Read($field) -eq '' -and (Get-Words $typing) -like '*got in the way*' })
+        Start-Sleep 2
+        Assert-Ok "and it is no try (counted before $before, after $(Get-CountedPins))" ((Get-CountedPins) -eq $before -and @(Get-TypingWindows) -contains $typing)
         [Ui]::Type($field, '')
         [Ui]::Keys([byte]0x09) # and back to the field
     }
@@ -561,8 +657,33 @@ try {
         if ($time -eq 2) { Test-Sos 'between two new starts' }
     }
 
-    # The PIN with real keys, at the speed of a person, while another program wants the front all the time.
-    # Mutants: empty the field or open a new window when the page takes the front back.
+    # Another program has the front while the field is empty, and the first digit goes there. Mutants: send the other five as a try;
+    # shut the field; say nothing; refuse the whole PIN after that too.
+    if ($client) {
+        $typing = @(Get-TypingWindows)[0]; $field = @([Ui]::Parts($typing, 'EDIT'))[0]; $before = Get-CountedPins
+        [Ui]::Type($field, ''); [Ui]::Watch($typing, $field)
+        Open-Window ''
+        Close-Windows
+        # Not longer: ten quiet seconds before the first digit would mean that nothing is missing.
+        Assert-Ok 'the check itself: the page has the keys again' (Wait-Until 5 { [Ui]::Front($typing, $field) -eq 'page, keys go to the field' })
+        $changes = @([Ui]::Watched()); $changes | Select-Object -Last 20 | ForEach-Object { Write-Host "    $_" }
+        Assert-Ok 'the check itself: the other program had the keys' (@($changes | Where-Object { $_ -like '*a window of another program*' }).Count -gt 0)
+        foreach ($digit in $digits.Substring(1).ToCharArray()) { [Ui]::Keys([byte][char]$digit); Start-Sleep -Milliseconds 250 }
+        Assert-Ok 'the check itself: five digits are in the field' ([Ui]::Read($field).Length -eq 5)
+        Send-Keys Enter
+        Assert-Ok 'a PIN without its first digit: the field is empty, and the page asks for the PIN again' (Wait-Until 5 { [Ui]::Read($field) -eq '' -and (Get-Words $typing) -like '*got in the way*' })
+        Start-Sleep 2
+        Assert-Ok "and it is no try (counted before $before, after $(Get-CountedPins))" ((Get-CountedPins) -eq $before)
+        foreach ($digit in $digits.ToCharArray()) { [Ui]::Keys([byte][char]$digit); Start-Sleep -Milliseconds 250 }
+        Send-Keys Enter
+        Assert-Ok 'and the whole PIN, typed at once after that, opens the page' (Wait-Until 20 { @(Get-TypingWindows).Count -eq 0 })
+        Stop-Service 'OSRA Service'; Get-Trays | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }; Start-Service 'OSRA Service'
+        Assert-Ok 'the check itself: the lock page is there again' (Wait-Until 60 { @(Get-TypingWindows).Count -ge 1 })
+    }
+
+    # The PIN with real keys, at the speed of a person, while another program wants the front all the time. The page may ask
+    # for the PIN again, at most three times in a row. Then it is typed again, as a person would.
+    # Mutants: empty the field or open a new window when the page takes the front back; ask a fourth time; count what wasn't sent.
     $typing = @(Get-TypingWindows)[0]
     if ($typing) { [Ui]::Watch($typing, @([Ui]::Parts($typing, 'EDIT'))[0]) }
     Open-Window "`$f.TopMost = `$true; `$t = [Windows.Forms.Timer]::new(); `$t.Interval = 300; `$t.Add_Tick({ `$f.TopMost = `$false; `$f.TopMost = `$true }); `$t.Start()"
@@ -578,19 +699,27 @@ try {
     elseif ($way -eq 'with real keys') {
         # For the day a digit is lost: who was in front at each key, and how many digits there were. Never which.
         $typing = @(Get-TypingWindows)[0]; $field = @([Ui]::Parts($typing, 'EDIT'))[0]; $seen = @(); $clock = [Diagnostics.Stopwatch]::StartNew()
-        foreach ($digit in $digits.ToCharArray()) {
-            $who = [Ui]::Front($typing, $field); [Ui]::Keys([byte][char]$digit); Start-Sleep -Milliseconds 250
-            $seen += "$($clock.ElapsedMilliseconds) ms: before the key $who; after it $([Ui]::Front($typing, $field)); $([Ui]::Read($field).Length) in the field"
+        foreach ($round in 1..4) {
+            foreach ($digit in $digits.ToCharArray()) {
+                $who = [Ui]::Front($typing, $field); [Ui]::Keys([byte][char]$digit); Start-Sleep -Milliseconds 250
+                $seen += "$($clock.ElapsedMilliseconds) ms: before the key $who; after it $([Ui]::Front($typing, $field)); $([Ui]::Read($field).Length) in the field"
+            }
+            $atEnter = [Ui]::Front($typing, $field); Send-Keys Enter; $seen += "$($clock.ElapsedMilliseconds) ms: Enter, round ${round}; before it $atEnter"; Start-Sleep 1
+            if ((Get-Words $typing) -notlike '*got in the way*') { break }
+            Write-Host "  round ${round}: the page asked for the PIN again"
+            Assert-Ok "round ${round}: what was typed is no try" ((Get-CountedPins) -eq $before)
         }
-        Send-Keys Enter
     }
     $opened20 = Wait-Until 20 { @(Get-TypingWindows).Count -eq 0 }
     Write-Host "  the PIN went $way"
+    # The page asks three times in a row at most. A fourth entry goes to the service, also when a digit was lost in it. Said apart, so
+    # that nobody reads a try that was counted for that reason as a wrong PIN.
+    if ($seen) { Write-Host "  rounds typed: ${round}; tries counted before ${before}, after $(Get-CountedPins)$(if ($round -eq 4 -and -not $opened20) { '; the fourth one was sent although keys may have been lost' })" }
     # Also when it is green: how often the front changed, and whether a part had the keys each time.
     $changes = @([Ui]::Watched()); Write-Host "  each change until the PIN was in ($($changes.Count)):"
     $changes | Select-Object -Last 60 | ForEach-Object { Write-Host "    $_" }
     if (-not $opened20) { if ($seen) { $seen | ForEach-Object { Write-Host "  $_" } }; Show-Entry $before }
-    Assert-Ok 'the PIN that was typed meanwhile is complete and opens the page' $opened20
+    Assert-Ok 'the PIN that was typed meanwhile opens the page, at the latest when it is typed for the fourth time' $opened20
     Close-Windows
     # The page comes while the second virtual desktop is there, and then somebody goes to it.
     Stop-Service 'OSRA Service'; Get-Trays | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }; Start-Service 'OSRA Service'
@@ -616,17 +745,32 @@ try {
     # The lock is still on. For a moment another program holds the pairing file, and the service starts just then.
     # Mutant: take a file that cannot be read for "not paired" or "no PIN".
     Stop-Service 'OSRA Service'
-    $held = [IO.File]::Open($pairing, 'Open', 'Read', 'None')
+    Assert-Ok 'the pairing file has a copy with the same content' ((Get-FileHash $copy).Hash -eq $pairingHash)
+    $held = @($pairing, $copy | ForEach-Object { [IO.File]::Open($_, 'Open', 'Read', 'None') })
     try {
         Start-Service 'OSRA Service'; Start-Sleep 8
         Show-Look 'while the pairing file is held'
         Assert-Ok 'while the pairing file cannot be read, nobody is asked to pair the computer' (@(Get-TypingWindows).Count -eq 0)
     }
-    finally { $held.Dispose() }
+    finally { $held | ForEach-Object { $_.Dispose() } }
     Assert-Ok 'when it can be read again, the lock page comes' (Wait-Until 60 { @(Get-TypingWindows).Count -ge 1 })
     Show-Look 'after that'
+    # Mutants: give up although the copy is good; leave the damaged file.
+    Stop-Service 'OSRA Service'; Set-Content $pairing '{ "deviceJwt": "ci-' ; Start-Service 'OSRA Service'
+    Assert-Ok 'a damaged pairing file is written again from its copy' (Wait-Until 30 { (Get-FileHash $pairing).Hash -eq $pairingHash })
+    Assert-OnlyTheService 'written again'
+    # Mutants: say nothing when neither can be read; cover the desktop.
+    $good = [IO.File]::ReadAllBytes($pairing)
+    Stop-Service 'OSRA Service'; Set-Content $pairing '{'; Set-Content $copy ''
+    Get-Trays | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+    Start-Service 'OSRA Service'
+    Assert-Ok 'when neither can be read, a window asks for a parent' (Wait-Until 60 { @(Get-Trays | ForEach-Object { [Ui]::Windows([uint32]$_.ProcessId) } | Where-Object { [Ui]::Read($_) -eq 'OSRA Kids needs a parent' }).Count -eq 1 })
+    Start-Sleep 30
+    Assert-Ok 'and nothing covers this desktop' (@(Get-TypingWindows).Count -eq 0)
+    Stop-Service 'OSRA Service'; [IO.File]::WriteAllBytes($pairing, $good); [IO.File]::WriteAllBytes($copy, $good)
+    Get-Trays | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
     # The PIN pages share one count. The right PIN above has cleared it.
-    Stop-Service 'OSRA Service'; Start-Service 'OSRA Service'
+    Start-Service 'OSRA Service'
     Assert-Ok 'the lock page comes again' (Wait-Until 60 { @(Get-TypingWindows).Count -ge 1 })
     # The page may be the one from before, and it needs its connection again.
     $page = @(Get-TypingWindows)[0]
@@ -680,13 +824,15 @@ try {
     Start-SecondTray 'before the removal'
 
     # Mutants: leave CloseTray out; close it only for the person who removes OSRA; let Windows look for open files.
+    $alive = -not $stranger.HasExited
     Invoke-WithWindow @('/x', $msi) 'removal'
     Assert-Ok 'after the removal no tray runs for anybody' (@(Get-Trays).Count -eq 0)
     # Without the first question PowerShell looks for this name in all of Program Files, for minutes.
     $left = @(if (Test-Path $installDir) { Get-ChildItem $installDir -Recurse -Force | ForEach-Object Name })
     # Mutant: leave the pairing file behind.
     Assert-Ok "after the removal nothing is left, not even the folder ($($left -join ', '))" (-not (Test-Path $installDir))
-    Assert-Ok 'another program with the same name still runs' (-not $stranger.HasExited)
+    $could = if ($alive) { '' } else { " (couldn't be measured: it had ended before the removal)" }
+    Assert-Ok "another program with the same name still runs$could" ($alive -and -not $stranger.HasExited)
 }
 finally {
     [IO.File]::WriteAllBytes($hosts, $hostsBefore); tzutil.exe /s $zone
